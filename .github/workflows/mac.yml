@@ -14,8 +14,12 @@ concurrency:
 
 jobs:
   mac:
-    # Intel machines have shorter queues; the app is built for both kinds of Mac.
-    runs-on: macos-15-intel
+    # GitHub's Mac machines can be scarce, so ask several pools; any one of them is enough.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-14, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         working-directory: mac
@@ -37,7 +41,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Mac-widget-pictures
+          name: Mac-widget-pictures-${{ matrix.os }}
           path: mac/shots
 
       - name: Build the app
@@ -61,7 +65,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: My-IONIQ-5-Mac
+          name: My-IONIQ-5-Mac-${{ matrix.os }}
           path: mac/My-IONIQ-5-Mac.zip
 
       # Like the screenshots branch: the newest app, pictures and logs in one place.
@@ -77,5 +81,5 @@ jobs:
           git init -q
           git checkout -q -b mac-build
           git add .
-          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "Mac build for ${GITHUB_SHA::7}"
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "Mac build for ${GITHUB_SHA::7} on ${{ matrix.os }}"
           git push -f -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" mac-build
