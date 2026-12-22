@@ -49,6 +49,13 @@
             android:excludeFromRecents="true"
             android:taskAffinity=""
             android:theme="@style/Theme.OpenBlue.Picker" />
+        <activity
+            android:name=".widget.UnlockActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
+            android:theme="@style/Theme.OpenBlue.Picker" />
         <receiver
             android:name=".update.InstallReceiver"
             android:exported="false" />

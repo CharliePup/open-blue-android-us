@@ -125,13 +125,21 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
             SectionTitle("Security")
             SettingSwitch(
                 "Confirm before unlocking",
-                "Ask for your fingerprint or screen lock before unlocking the car",
+                "Ask for your fingerprint or screen lock before unlocking the car, in the app and from the widget",
                 vm.confirmUnlock,
             ) { vm.changeConfirmUnlock(it) }
             ClickRow("Bluelink PIN", "Used for remote commands. Change it here if you change it on Bluelink.") { editingPin = true }
 
             HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))
             NotificationSettings(vm)
+
+            HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))
+            SectionTitle("Home-screen widget")
+            SettingSwitch(
+                "Choose climate settings each time",
+                "Off: the Climate button starts your last settings straight away. On: it asks which preset to use.",
+                vm.widgetAskClimate,
+            ) { vm.changeWidgetAskClimate(it) }
 
             HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))
             SectionTitle("Climate")

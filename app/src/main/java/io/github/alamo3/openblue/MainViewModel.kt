@@ -85,6 +85,8 @@ data class CommandProgress(val action: Action, val stage: Stage, val note: Strin
         PORT_CLOSE("Closing the charge port", "Charge port closed"),
         PRECONDITION_ON("Turning on battery preconditioning", "Battery preconditioning on"),
         PRECONDITION_OFF("Turning off battery preconditioning", "Battery preconditioning off"),
+        CHARGE_START("Starting charging", "Charging started"),
+        CHARGE_STOP("Stopping charging", "Charging stopped"),
         CHARGE_LIMITS("Saving charge limits", "Charge limits saved"),
         LOCATE("Asking the car where it is", "Found the car"),
         SCHEDULE_CLIMATE("Saving the climate schedule", "Climate schedule saved"),
@@ -1283,6 +1285,15 @@ class MainViewModel(
         { it.copy(chargePortOpen = open) },
     ) { if (isUs) throw ApiException(null, "Charge-port control isn't available for Hyundai USA yet") else api.chargePort(it.id, open) }
 
+    /** Starts or stops charging at whatever the car is plugged into (Hyundai USA only). */
+    fun carCharging(on: Boolean) = command(
+        if (on) CommandProgress.Action.CHARGE_START else CommandProgress.Action.CHARGE_STOP,
+        { it.copy(charging = on) },
+    ) {
+        if (!isUs) throw ApiException(null, "Starting and stopping charging is only available for Hyundai USA")
+        if (on) usa.startCharge(it.id) else usa.stopCharge(it.id)
+    }
+
     fun batteryPreconditioning(on: Boolean) = command(
         if (on) CommandProgress.Action.PRECONDITION_ON else CommandProgress.Action.PRECONDITION_OFF,
         { it.copy(preconditioning = on) },
@@ -1577,6 +1588,16 @@ class MainViewModel(
     fun changeConfirmUnlock(on: Boolean) {
         store.confirmUnlock = on
         confirmUnlock = on
+        updateWidgets()  // its Unlock button asks, or doesn't
+    }
+
+    var widgetAskClimate by mutableStateOf(store.widgetAskClimate)
+        private set
+
+    fun changeWidgetAskClimate(on: Boolean) {
+        store.widgetAskClimate = on
+        widgetAskClimate = on
+        updateWidgets()
     }
 
     // ------------------------------------------------------- 3D surroundings

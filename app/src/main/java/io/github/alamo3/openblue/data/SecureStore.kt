@@ -152,6 +152,21 @@ class SecureStore(private val prefs: SharedPreferences) {
         get() = read("widgetPending")
         set(v) = write("widgetPending", v)
 
+    /** How the last widget command went, shown until the next one or a refresh: "ok|millis|text". */
+    var widgetNote: String?
+        get() = read("widgetNote")
+        set(v) = write("widgetNote", v)
+
+    /** The widget's Climate button asks which settings to use instead of starting the last ones. */
+    var widgetAskClimate: Boolean
+        get() = prefs.getBoolean("widgetAskClimate", false)
+        set(v) = prefs.edit().putBoolean("widgetAskClimate", v).apply()
+
+    /** When the car last confirmed a climate start sent from the widget (0 after a stop). */
+    var climateStartedAt: Long
+        get() = prefs.getLong("climateStartedAt", 0L)
+        set(v) = prefs.edit().putLong("climateStartedAt", v).apply()
+
     /** Notify when a command finishes after you've left the app. */
     var notifyCommands: Boolean
         get() = prefs.getBoolean("notifyCommands", true)

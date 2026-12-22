@@ -20,6 +20,8 @@ android {
         targetSdk = 34
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "0.1.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
+        // Self-updates come from the repository whose CI built this APK.
+        buildConfigField("String", "UPDATE_REPO", "\"${System.getenv("GITHUB_REPOSITORY") ?: "hirenpathak/open-blue-android-us"}\"")
         // Filament ships native libraries; modern phones only need arm64.
         ndk { abiFilters += listOf("arm64-v8a") }
     }

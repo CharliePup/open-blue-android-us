@@ -169,9 +169,10 @@ data class ClimateSettings(
     }
 
     /** Short plain-language description, e.g. "22 °C for 10 min, defrost, 2 seats heated". */
-    fun summary(): String {
+    fun summary(fahrenheit: Boolean = false): String {
+        val temp = if (fahrenheit) "${Math.round(tempC * 9 / 5 + 32)} °F" else "${fmt(tempC)} °C"
         val parts = mutableListOf<String>()
-        parts += if (climateOn) "${fmt(tempC)} °C for $durationMin min" else "Fan only for $durationMin min"
+        parts += if (climateOn) "$temp for $durationMin min" else "Fan only for $durationMin min"
         if (defrost) parts += "defrost"
         if (heating != 0) parts += "heated wheel"
         val heated = seats.count { SeatLevel.of(it).isHeat }

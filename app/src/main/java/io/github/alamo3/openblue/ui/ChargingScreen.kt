@@ -80,6 +80,19 @@ fun ChargingScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
                 )
             }
 
+            // Start and stop: only the US API has these for ordinary (not paid in-app) charging.
+            if (vm.isUs) {
+                val on = st?.charging == true
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (st?.pluggedIn == true || on) "Plugged in" else "Not plugged in, as last reported",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ActionPill(if (on) "Stop charging" else "Start charging", enabled = vm.canAct, primary = !on) { vm.carCharging(!on) }
+                }
+            }
+
             // Charge port — hidden for Hyundai USA (no such control on the US API yet).
             if (!vm.isUs) {
             HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 20.dp))

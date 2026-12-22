@@ -24,7 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import io.github.alamo3.openblue.CommandProgress
+import io.github.alamo3.openblue.api.Brand
 import io.github.alamo3.openblue.api.ClimateSettings
 import io.github.alamo3.openblue.api.SeatWeather
 import io.github.alamo3.openblue.api.Weather
@@ -52,7 +52,7 @@ class ClimatePickerActivity : ComponentActivity() {
         }
         setContent {
             OpenBlueTheme {
-                Picker(options, weather, onPick = { start(store, it, weather) }, onDismiss = ::finish)
+                Picker(options, weather, fahrenheit = store.brand == Brand.HYUNDAI_USA, onPick = { start(store, it, weather) }, onDismiss = ::finish)
             }
         }
     }
@@ -61,8 +61,7 @@ class ClimatePickerActivity : ComponentActivity() {
         // Seats that don't suit the weather are left off, as the app's "start without them" does.
         val settings = picked.withoutMismatchedSeats(weather)
         store.lastClimate = picked
-        store.widgetPending = "${CommandProgress.Action.CLIMATE_START.name}|${System.currentTimeMillis()}"
-        WidgetAction.enqueue(this, WidgetAction.CLIMATE_START, Json.encodeToString(settings))
+        WidgetAction.send(this, WidgetAction.CLIMATE_START, Json.encodeToString(settings))
         finish()
     }
 }
@@ -71,6 +70,7 @@ class ClimatePickerActivity : ComponentActivity() {
 private fun Picker(
     options: List<Pair<String, ClimateSettings>>,
     weather: Weather?,
+    fahrenheit: Boolean,
     onPick: (ClimateSettings) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -95,7 +95,7 @@ private fun Picker(
                         if (i > 0) HorizontalDivider(color = scheme.outlineVariant)
                         Column(Modifier.fillMaxWidth().clickable { onPick(settings) }.padding(vertical = 12.dp)) {
                             Text(name, style = MaterialTheme.typography.titleMedium)
-                            Text(settings.summary(), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                            Text(settings.summary(fahrenheit), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                             if (SeatWeather.warning(settings.seats, weather) != null) {
                                 Text(
                                     "Seats that don't suit today's weather are left off.",
