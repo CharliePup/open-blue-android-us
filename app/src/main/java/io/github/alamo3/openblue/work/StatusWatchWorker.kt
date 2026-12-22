@@ -10,7 +10,9 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import io.github.alamo3.openblue.api.ApiException
 import io.github.alamo3.openblue.api.BluelinkClient
+import io.github.alamo3.openblue.api.Brand
 import io.github.alamo3.openblue.api.OtpRequiredException
+import io.github.alamo3.openblue.api.UsaBluelinkClient
 import io.github.alamo3.openblue.data.SecureStore
 import io.github.alamo3.openblue.ui.CarStatus
 import java.io.IOException
@@ -27,10 +29,13 @@ class StatusWatchWorker(context: Context, params: WorkerParameters) : CoroutineW
         if (!store.watchEnabled) return Result.success()
         val v = store.vehicle ?: return Result.success()
         if (store.username == null) return Result.success()
-        val api = BluelinkClient(store)
-
         val raw = try {
-            api.cachedStatus(v.id)
+            if (store.brand == Brand.HYUNDAI_USA) {
+                val usa = UsaBluelinkClient(store)
+                usa.cachedStatus(v.id).also { usa.lastStatusCoord?.let { c -> store.takeStatusLocation(c) } }
+            } else {
+                BluelinkClient(store).cachedStatus(v.id)
+            }
         } catch (e: OtpRequiredException) {
             return Result.success() // needs the user; the app will ask next time it's opened
         } catch (e: ApiException) {
@@ -56,6 +61,7 @@ class StatusWatchWorker(context: Context, params: WorkerParameters) : CoroutineW
 
     companion object {
         private const val NAME = "status-watch"
+        val US_MINUTES = listOf(180, 360, 720)
 
         /** Starts, reschedules or stops the background checks to match Settings. */
         fun sync(context: Context, store: SecureStore, replace: Boolean = false) {
@@ -64,7 +70,9 @@ class StatusWatchWorker(context: Context, params: WorkerParameters) : CoroutineW
                 wm.cancelUniqueWork(NAME)
                 return
             }
-            val req = PeriodicWorkRequestBuilder<StatusWatchWorker>(store.watchMinutes.coerceAtLeast(15).toLong(), TimeUnit.MINUTES)
+            // Hyundai USA allows roughly 30 calls a day in all, so check there only a few times.
+            val least = if (store.brand == Brand.HYUNDAI_USA) US_MINUTES.first() else 15
+            val req = PeriodicWorkRequestBuilder<StatusWatchWorker>(store.watchMinutes.coerceAtLeast(least).toLong(), TimeUnit.MINUTES)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
             wm.enqueueUniquePeriodicWork(

@@ -50,6 +50,7 @@ jobs:
       - name: Collect APK
         run: |
           cp app/build/outputs/apk/release/app-release.apk OpenBlue.apk
+          cp wear/build/outputs/apk/release/wear-release.apk OpenBlueWatch.apk
           # What the app's updater reads to decide whether there's something newer.
           jq -n --argjson code "$GITHUB_RUN_NUMBER" --arg name "0.1.$GITHUB_RUN_NUMBER" --arg commit "$GITHUB_SHA" \
             --arg message "$(git log -1 --format=%s)" --arg sha "$(sha256sum OpenBlue.apk | cut -d' ' -f1)" \
@@ -60,7 +61,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: OpenBlue-apk
-          path: OpenBlue.apk
+          path: |
+            OpenBlue.apk
+            OpenBlueWatch.apk
 
       # Publish to a rolling "latest" release so the APK can be downloaded on the phone directly.
       - name: Publish "latest" release
@@ -68,11 +71,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --cleanup-tag -y || true
-          gh release create latest OpenBlue.apk version.json \
+          gh release create latest OpenBlue.apk OpenBlueWatch.apk version.json \
             --prerelease \
             --target "$GITHUB_SHA" \
             --title "Latest build (${GITHUB_SHA::7})" \
-            --notes "Built from ${GITHUB_SHA} by run #${GITHUB_RUN_NUMBER}. Download OpenBlue.apk on your phone to install."
+            --notes "Built from ${GITHUB_SHA} by run #${GITHUB_RUN_NUMBER}. Download OpenBlue.apk on your phone to install. OpenBlueWatch.apk is the Wear OS app, for the watch only."
 
   # Renders every screen with demo data and publishes the PNGs to the `screenshots` branch.
   screenshots:

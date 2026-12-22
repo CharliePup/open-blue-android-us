@@ -84,6 +84,8 @@ class WidgetAction : ActionCallback {
         const val CHARGE_START = "chargeStart"
         const val CHARGE_STOP = "chargeStop"
         const val REFRESH = "refresh"
+        const val LOCATE = "locate"
+        const val LIGHTS = "lights"
 
         fun actionFor(what: String) = when (what) {
             LOCK -> CommandProgress.Action.LOCK
@@ -92,6 +94,8 @@ class WidgetAction : ActionCallback {
             CLIMATE_STOP -> CommandProgress.Action.CLIMATE_STOP
             CHARGE_START -> CommandProgress.Action.CHARGE_START
             CHARGE_STOP -> CommandProgress.Action.CHARGE_STOP
+            LOCATE -> CommandProgress.Action.LOCATE
+            LIGHTS -> CommandProgress.Action.LIGHTS
             else -> null
         }
     }
@@ -121,12 +125,16 @@ class WidgetCommandWorker(context: Context, params: WorkerParameters) : Coroutin
                     store.cachedStatus = usa.cachedStatus(v.id).toString()
                     usa.lastStatusCoord?.let { store.takeStatusLocation(it) }
                     store.widgetNote = null
+                } else if (action == CommandProgress.Action.LOCATE) {
+                    store.lastLocation = usa.locate(v.id)
+                    store.note(true, "Location updated")
                 } else {
                     val tx = when (action) {
                         CommandProgress.Action.LOCK -> usa.lock(v.id)
                         CommandProgress.Action.UNLOCK -> usa.unlock(v.id)
                         CommandProgress.Action.CLIMATE_START -> usa.startClimate(v, climateSettings(store))
                         CommandProgress.Action.CLIMATE_STOP -> usa.stopClimate(v.id)
+                        CommandProgress.Action.LIGHTS -> usa.hornLights(v.id, false)
                         CommandProgress.Action.CHARGE_START -> usa.startCharge(v.id)
                         CommandProgress.Action.CHARGE_STOP -> usa.stopCharge(v.id)
                         else -> error("Not a widget command: $action")
@@ -148,12 +156,16 @@ class WidgetCommandWorker(context: Context, params: WorkerParameters) : Coroutin
                 if (action == null) {
                     store.cachedStatus = api.cachedStatus(v.id).toString()
                     store.widgetNote = null
+                } else if (action == CommandProgress.Action.LOCATE) {
+                    store.lastLocation = api.locate(v.id, isEv = v.fuelKindCode.equals("E", ignoreCase = true))
+                    store.note(true, "Location updated")
                 } else {
                     val tx = when (action) {
                         CommandProgress.Action.LOCK -> api.lock(v.id)
                         CommandProgress.Action.UNLOCK -> api.unlock(v.id)
                         CommandProgress.Action.CLIMATE_START -> api.startClimate(v, climateSettings(store))
                         CommandProgress.Action.CLIMATE_STOP -> api.stopClimate(v.id)
+                        CommandProgress.Action.LIGHTS -> api.hornLights(v.id, false)
                         else -> error("Not a widget command in Canada: $action")
                     }
                     CommandWorker.enqueue(applicationContext, v.id, tx, action, car)

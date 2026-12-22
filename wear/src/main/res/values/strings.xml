@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Open Blue</string>
+    <string name="complication_name">Car battery</string>
+    <color name="ic_launcher_background">#0B3D91</color>
+</resources>

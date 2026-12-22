@@ -10,6 +10,7 @@ import io.github.alamo3.openblue.api.ClimateFormat
 import io.github.alamo3.openblue.api.ClimateSettings
 import io.github.alamo3.openblue.api.VehicleCaps
 import io.github.alamo3.openblue.api.VehicleInfo
+import io.github.alamo3.openblue.api.int
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.UUID
@@ -135,7 +136,54 @@ class SecureStore(private val prefs: SharedPreferences) {
 
     var cachedStatus: String?
         get() = read("cachedStatus")
-        set(v) = write("cachedStatus", v)
+        set(v) {
+            write("cachedStatus", v)
+            // Every status from the car passes through here, whoever asked for it.
+            if (v != null) runCatching { logCharge(v) }
+        }
+
+    var chargeLog: io.github.alamo3.openblue.work.ChargeLogState
+        get() = read("chargeLog")?.let { runCatching { json.decodeFromString<io.github.alamo3.openblue.work.ChargeLogState>(it) }.getOrNull() }
+            ?: io.github.alamo3.openblue.work.ChargeLogState()
+        set(v) = write("chargeLog", json.encodeToString(v))
+
+    var chargePrices: io.github.alamo3.openblue.work.ChargePrices
+        get() = read("chargePrices")?.let { runCatching { json.decodeFromString<io.github.alamo3.openblue.work.ChargePrices>(it) }.getOrNull() }
+            ?: io.github.alamo3.openblue.work.ChargePrices()
+        set(v) = write("chargePrices", json.encodeToString(v))
+
+    private fun logCharge(raw: String) {
+        val o = Json.parseToJsonElement(raw) as? kotlinx.serialization.json.JsonObject ?: return
+        val st = io.github.alamo3.openblue.ui.CarStatus.from(o, emptyList())
+        val before = chargeLog
+        val after = io.github.alamo3.openblue.work.ChargeLog.add(
+            before,
+            io.github.alamo3.openblue.work.ChargeReading(
+                at = st.updatedAt?.time ?: return, battery = st.battery ?: return,
+                plugged = st.pluggedIn, charging = st.charging,
+                dc = st.charging && o.int("evStatus.batteryPlugin") == 1,
+                // Without a saved home, count charges as home ones; each can be changed by hand.
+                home = carAtHome ?: true,
+            ),
+            chargePrices,
+        )
+        if (after != before) chargeLog = after
+    }
+
+    /** Climate starts timed for leaving. */
+    var departures: List<io.github.alamo3.openblue.work.Departure>
+        get() = read("departures")?.let { runCatching { json.decodeFromString<List<io.github.alamo3.openblue.work.Departure>>(it) }.getOrNull() } ?: emptyList()
+        set(v) = write("departures", json.encodeToString(v))
+
+    /** The paired watch may unlock the car (it asks to confirm, but can't check a fingerprint). */
+    var watchUnlock: Boolean
+        get() = prefs.getBoolean("watchUnlock", false)
+        set(v) = prefs.edit().putBoolean("watchUnlock", v).apply()
+
+    /** Hyundai USA's enrollment record per car, so background work doesn't fetch it every time. */
+    var usDetails: String?
+        get() = read("usDetails")
+        set(v) = write("usDetails", v)
 
     /** The last weather the app fetched (for the home-screen widget and the seat check). */
     /** The user's own World Labs API key, for generating 3D worlds (experimental). */

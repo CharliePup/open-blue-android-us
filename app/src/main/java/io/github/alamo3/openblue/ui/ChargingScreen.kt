@@ -121,6 +121,12 @@ fun ChargingScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
             }
             }
 
+            HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 16.dp))
+            NavRow(
+                Icons.Rounded.ReceiptLong, "Charging log", "Energy and estimated cost of each charge",
+                onClick = { open(Route.ChargeLog) },
+            )
+
             // Charge limits
             HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 16.dp))
             SectionTitle("Charge limits")

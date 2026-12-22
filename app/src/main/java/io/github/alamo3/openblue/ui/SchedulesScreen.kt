@@ -183,7 +183,7 @@ private fun ChargeEditor(vm: MainViewModel, saved: ChargeWindow) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TimeDialog(initial: TimeOfDay, onDismiss: () -> Unit, onPick: (TimeOfDay) -> Unit) {
+internal fun TimeDialog(initial: TimeOfDay, onDismiss: () -> Unit, onPick: (TimeOfDay) -> Unit) {
     val state = rememberTimePickerState(initialHour = initial.hour, initialMinute = initial.minute, is24Hour = false)
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,

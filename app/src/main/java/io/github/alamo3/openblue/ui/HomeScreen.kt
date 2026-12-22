@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.BatteryChargingFull
@@ -199,6 +200,17 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
             )
             NavRow(Icons.Rounded.DirectionsCar, "Vehicle", st?.let { vehicleLine(it) }, onClick = { open(Route.Vehicle) },
                 iconTint = if (st != null && needsAttention(st)) app.alert else MaterialTheme.colorScheme.onSurface)
+            NavRow(
+                Icons.Rounded.Alarm, "Leave by",
+                vm.departures.filter { it.on }.let { on ->
+                    when (on.size) {
+                        0 -> "Warm or cool the car before you go"
+                        1 -> "${io.github.alamo3.openblue.api.TimeOfDay(on[0].hour, on[0].minute).label} · ${departureDays(on[0].days)}"
+                        else -> "${on.size} departures"
+                    }
+                },
+                onClick = { open(Route.LeaveBy) },
+            )
             // Schedules use the Canadian service; for US accounts the screen could only show an error.
             if (!vm.isUs) NavRow(Icons.Rounded.Schedule, "Schedules", if (isEv) "Climate starts and a charging window" else "Climate starts", onClick = { open(Route.Schedules) })
             if (vm.brand.hasStore) {

@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "OpenBlue"
 include(":app")
+include(":wear")

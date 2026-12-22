@@ -23,6 +23,11 @@
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <!-- Leave-by climate has to start at the minute it's set for, also after a restart. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <!-- allowBackup is off: credentials are encrypted with a device-bound
          Keystore key, so a restored copy could not be decrypted anyway. -->
     <application
@@ -56,6 +61,26 @@
             android:taskAffinity=""
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
             android:theme="@style/Theme.OpenBlue.Picker" />
+        <receiver
+            android:name=".work.LeaveByReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <!-- Buttons pressed in the watch app. Google Play services delivers these, only from a
+             watch app with this app's id and signature. -->
+        <service
+            android:name=".watch.WatchCommands"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/car/do" />
+            </intent-filter>
+        </service>
         <receiver
             android:name=".update.InstallReceiver"
             android:exported="false" />

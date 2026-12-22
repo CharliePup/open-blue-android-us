@@ -196,6 +196,14 @@ class ScreenshotTest(private val night: Boolean) {
         shot { io.github.alamo3.openblue.ui.Surround3DScreen(vm, onBack = {}) }
     }
     @Test fun camera() = demoVm().let { vm -> shot { CameraScreen(vm, onBack = {}) } }
+    @Test fun leaveBy() = demoVm().let { vm ->
+        vm.saveDeparture(io.github.alamo3.openblue.work.Departure(1))
+        shot { io.github.alamo3.openblue.ui.LeaveByScreen(vm, onBack = {}) }
+    }
+    @Test fun chargeLog() = demoVm().let { vm ->
+        vm.showDemoChargeLog()
+        shot { io.github.alamo3.openblue.ui.ChargeLogScreen(vm, onBack = {}) }
+    }
     @Test fun login() = demoVm(signedIn = false).let { vm -> shot { LoginScreen(vm) } }
 
     /** Home screen driven by the developer panel's simulated car, with the panel open. */

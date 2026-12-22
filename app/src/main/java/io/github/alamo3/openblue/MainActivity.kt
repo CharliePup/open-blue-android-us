@@ -191,6 +191,8 @@ private fun App(vm: MainViewModel = viewModel(), climateRequest: Int = 0) {
                         Route.Sound -> io.github.alamo3.openblue.ui.SoundScreen(vm, onBack = ::back)
                         Route.Surround3D -> io.github.alamo3.openblue.ui.Surround3DScreen(vm, onBack = ::back)
                         Route.Store -> io.github.alamo3.openblue.ui.StoreScreen(vm, onBack = ::back)
+                        Route.LeaveBy -> io.github.alamo3.openblue.ui.LeaveByScreen(vm, onBack = ::back)
+                        Route.ChargeLog -> io.github.alamo3.openblue.ui.ChargeLogScreen(vm, onBack = ::back)
                         Route.Schedules -> io.github.alamo3.openblue.ui.SchedulesScreen(vm, onBack = ::back)
                     }
                 }

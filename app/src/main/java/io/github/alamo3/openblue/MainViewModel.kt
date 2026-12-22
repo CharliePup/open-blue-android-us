@@ -183,7 +183,8 @@ class MainViewModel(
         if (online && screen == Screen.Main && v != null) {
             runCatching {
                 io.github.alamo3.openblue.work.Notifier.createChannels(getApplication())
-                if (!isUs) StatusWatchWorker.sync(getApplication(), store)
+                StatusWatchWorker.sync(getApplication(), store)
+                io.github.alamo3.openblue.work.LeaveBy.schedule(getApplication(), store)
             }
             refreshing = true
             launchSafely(onDone = { refreshing = false }) {
@@ -359,8 +360,17 @@ class MainViewModel(
     }
 
     fun signOut() {
-        if (online) StatusWatchWorker.stop(getApplication())
+        if (online) {
+            StatusWatchWorker.stop(getApplication())
+            departures.forEach { io.github.alamo3.openblue.work.LeaveBy.cancel(getApplication(), it.id) }
+        }
         store.signOut()
+        departures = emptyList()
+        chargeLog = emptyList()
+        chargePrices = store.chargePrices
+        watchUnlock = store.watchUnlock
+        home = null
+        updateWidgets()
         notifyCommands = store.notifyCommands
         watchEnabled = store.watchEnabled
         watchMinutes = store.watchMinutes
@@ -424,6 +434,7 @@ class MainViewModel(
     private fun applyStatus(s: JsonObject) {
         realStatus = s
         store.cachedStatus = s.toString()
+        chargeLog = store.chargeLog.sessions
         // USA: if the status envelope carried the car's coordinates, seed the
         // map from them — no rate-limited findMyCar call needed.
         if (isUs) usa.lastStatusCoord?.let { if (store.takeStatusLocation(it)) location = it }
@@ -1249,6 +1260,17 @@ class MainViewModel(
         }.getOrNull()
     }
 
+    /** Screenshots: a few made-up charges this month. */
+    fun showDemoChargeLog() {
+        val now = System.currentTimeMillis()
+        val h = 3_600_000L
+        chargePrices = io.github.alamo3.openblue.work.ChargePrices(0.15, 0.48)
+        chargeLog = listOf(
+            io.github.alamo3.openblue.work.ChargeSession(now - 9 * h, now - 3 * h, 42, 80, true, false, 84.0, 0.15),
+            io.github.alamo3.openblue.work.ChargeSession(now - 2 * h, now - h, 30, 78, false, true, 84.0, 0.48),
+        )
+    }
+
     /** Screenshots: a made-up weather reading. */
     fun showDemoWeather(tempC: Double, code: Int = 2) {
         weather = io.github.alamo3.openblue.api.Weather(tempC, tempC - 2, code, true, System.currentTimeMillis())
@@ -1269,6 +1291,7 @@ class MainViewModel(
             val loc = if (isUs) usa.locate(v.id) else api.locate(v.id, isEv = v.fuelKindCode.equals("E", ignoreCase = true))
             store.lastLocation = loc
             location = loc
+            updateWidgets()
             finish(action, true)
             refreshWeather(force = true)
         }
@@ -1587,6 +1610,64 @@ class MainViewModel(
         store.confirmUnlock = on
         confirmUnlock = on
         updateWidgets()  // its Unlock button asks, or doesn't
+    }
+
+    /** Charges worked out from the car's reports, oldest first. */
+    var chargeLog by mutableStateOf(store.chargeLog.sessions)
+        private set
+    var chargePrices by mutableStateOf(store.chargePrices)
+        private set
+
+    fun changeChargePrices(p: io.github.alamo3.openblue.work.ChargePrices) {
+        // Charges logged before a price was set take the first one entered.
+        fun fill(old: Double?, new: Double?, home: Boolean, l: List<io.github.alamo3.openblue.work.ChargeSession>) =
+            if (old == null && new != null) l.map { if (it.home == home && it.rate == null) it.copy(rate = new) else it } else l
+        val filled = fill(chargePrices.away, p.away, false, fill(chargePrices.home, p.home, true, store.chargeLog.sessions))
+        store.chargePrices = p
+        chargePrices = p
+        saveChargeLog(filled)
+    }
+
+    private fun saveChargeLog(sessions: List<io.github.alamo3.openblue.work.ChargeSession>) {
+        store.chargeLog = store.chargeLog.copy(sessions = sessions)
+        chargeLog = sessions
+    }
+
+    /** Marks a charge as home or public (with that price), or removes it ([home] = null). */
+    fun changeCharge(s: io.github.alamo3.openblue.work.ChargeSession, home: Boolean?) = saveChargeLog(
+        store.chargeLog.sessions.mapNotNull {
+            when {
+                it != s -> it
+                home == null -> null
+                else -> it.copy(home = home, rate = if (home) chargePrices.home else chargePrices.away)
+            }
+        },
+    )
+
+    var departures by mutableStateOf(store.departures)
+        private set
+
+    fun saveDeparture(d: io.github.alamo3.openblue.work.Departure) =
+        saveDepartures(if (departures.any { it.id == d.id }) departures.map { if (it.id == d.id) d else it } else departures + d)
+
+    fun deleteDeparture(id: Int) {
+        if (online) io.github.alamo3.openblue.work.LeaveBy.cancel(getApplication(), id)
+        saveDepartures(departures.filter { it.id != id })
+    }
+
+    private fun saveDepartures(l: List<io.github.alamo3.openblue.work.Departure>) {
+        store.departures = l
+        departures = l
+        if (online) io.github.alamo3.openblue.work.LeaveBy.schedule(getApplication(), store)
+    }
+
+    var watchUnlock by mutableStateOf(store.watchUnlock)
+        private set
+
+    fun changeWatchUnlock(on: Boolean) {
+        store.watchUnlock = on
+        watchUnlock = on
+        updateWidgets()
     }
 
     var tempUnit by mutableStateOf(store.tempUnit)
@@ -2151,13 +2232,13 @@ class MainViewModel(
         watchEnabled = on
         // Start fresh, so a state that was already there doesn't count as a change.
         if (on) store.watchMemory = io.github.alamo3.openblue.work.WatchMemory()
-        if (online && !isUs) StatusWatchWorker.sync(getApplication(), store, replace = true)
+        if (online) StatusWatchWorker.sync(getApplication(), store, replace = true)
     }
 
     fun changeWatchMinutes(minutes: Int) {
         store.watchMinutes = minutes
         watchMinutes = minutes
-        if (online && !isUs) StatusWatchWorker.sync(getApplication(), store, replace = true)
+        if (online) StatusWatchWorker.sync(getApplication(), store, replace = true)
     }
 
     fun changeAlert(kind: AlertKind, on: Boolean) {

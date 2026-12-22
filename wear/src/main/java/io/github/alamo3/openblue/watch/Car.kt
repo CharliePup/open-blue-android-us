@@ -1,0 +1,75 @@
+package io.github.alamo3.openblue.watch
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester
+import com.google.android.gms.wearable.DataEvent
+import com.google.android.gms.wearable.DataEventBuffer
+import com.google.android.gms.wearable.DataMapItem
+import com.google.android.gms.wearable.Wearable
+import com.google.android.gms.wearable.WearableListenerService
+import io.github.alamo3.openblue.shared.CarSnapshot
+import io.github.alamo3.openblue.shared.WatchLink
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.tasks.await
+import kotlinx.serialization.json.Json
+
+/** The car as the phone last described it, kept on the watch so it shows straight away. */
+object Car {
+    private const val KEY = "json"
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private fun prefs(context: Context) = context.getSharedPreferences("car", Context.MODE_PRIVATE)
+
+    fun load(context: Context): CarSnapshot? =
+        prefs(context).getString(KEY, null)?.let { runCatching { json.decodeFromString<CarSnapshot>(it) }.getOrNull() }
+
+    fun save(context: Context, raw: String) {
+        prefs(context).edit().putString(KEY, raw).apply()
+        runCatching {
+            ComplicationDataSourceUpdateRequester.create(context, ComponentName(context, BatteryComplication::class.java)).requestUpdateAll()
+        }
+    }
+
+    fun flow(context: Context): Flow<CarSnapshot?> = callbackFlow {
+        val p = prefs(context)
+        val l = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(load(context)) }
+        p.registerOnSharedPreferenceChangeListener(l)
+        trySend(load(context))
+        awaitClose { p.unregisterOnSharedPreferenceChangeListener(l) }
+    }
+
+    /** Picks up what the phone sent while this app wasn't installed or running. */
+    suspend fun fetch(context: Context) {
+        runCatching {
+            val items = Wearable.getDataClient(context).dataItems.await()
+            try {
+                items.filter { it.uri.path == WatchLink.STATE }
+                    .firstNotNullOfOrNull { DataMapItem.fromDataItem(it).dataMap.getString(WatchLink.KEY_JSON) }
+                    ?.let { save(context, it) }
+            } finally {
+                items.release()
+            }
+        }
+    }
+
+    /** Asks the phone to do [what]. False when no phone is reachable. */
+    suspend fun send(context: Context, what: String): Boolean = runCatching {
+        val nodes = Wearable.getNodeClient(context).connectedNodes.await()
+        val phone = nodes.firstOrNull { it.isNearby } ?: nodes.firstOrNull() ?: return false
+        Wearable.getMessageClient(context).sendMessage(phone.id, WatchLink.DO, what.encodeToByteArray()).await()
+        true
+    }.getOrDefault(false)
+}
+
+/** Receives the car's state from the phone, whether or not the app is open. */
+class CarListener : WearableListenerService() {
+    override fun onDataChanged(events: DataEventBuffer) {
+        events.filter { it.type == DataEvent.TYPE_CHANGED && it.dataItem.uri.path == WatchLink.STATE }
+            .mapNotNull { DataMapItem.fromDataItem(it.dataItem).dataMap.getString(WatchLink.KEY_JSON) }
+            .lastOrNull()?.let { Car.save(this, it) }
+    }
+}

@@ -61,6 +61,7 @@ import io.github.alamo3.openblue.ui.CarPaint
 import io.github.alamo3.openblue.ui.CarStatus
 import io.github.alamo3.openblue.ui.Units
 import io.github.alamo3.openblue.ui.formatMinutes
+import io.github.alamo3.openblue.watch.WatchSync
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -104,6 +105,7 @@ data class WidgetData(
     val place: String = "",
     /** When the car last reported, as a time (or a date if that wasn't today). */
     val updated: String? = null,
+    val updatedAt: Long? = null,
 ) {
     companion object {
         /** A command still waiting after this long is shown as done; the notification says how it went. */
@@ -182,6 +184,7 @@ data class WidgetData(
                     if (st?.driving == true) "Driving" else "Parked",
                     "Home".takeIf { st?.driving != true && store.carAtHome == true },
                 ).joinToString(" · "),
+                updatedAt = st?.updatedAt?.time,
                 updated = st?.updatedAt?.let {
                     if (DateUtils.isToday(it.time)) DateFormat.getTimeInstance(DateFormat.SHORT).format(it)
                     else DateUtils.formatDateTime(context, it.time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_ALL)
@@ -214,8 +217,11 @@ class CarWidget : GlanceAppWidget() {
     }
 
     companion object {
-        /** Redraws every Open Blue widget from what's stored now. */
-        suspend fun updateAll(context: Context) = CarWidget().updateAll(context)
+        /** Redraws every Open Blue widget, and the watch, from what's stored now. */
+        suspend fun updateAll(context: Context) {
+            withContext(Dispatchers.IO) { WatchSync.push(context) }
+            CarWidget().updateAll(context)
+        }
     }
 }
 

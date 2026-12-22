@@ -113,3 +113,7 @@ Seat codes: `0` off, `6/7/8` heat low/medium/high, `3/4/5` cool low/medium/high.
 ## Disclaimer
 
 Not affiliated with or endorsed by Hyundai. This uses an undocumented API that can change at any time. Use at your own risk, and avoid hammering "wake car", since each live refresh wakes the car's modem and draws on the 12V battery.
+
+## Watch app (Wear OS)
+
+`:wear` is a companion for Wear OS 3 and later: battery, range, status and the widget's buttons, plus **Find car**, an arrow and distance to where the car was last reported, with walking directions, the hazard lights and a location update. There's also a battery complication for watch faces. It talks only to the phone app (over Google's Wearable Data Layer), which must be the same build and signature; the watch never holds the Hyundai sign-in. CI publishes it as `OpenBlueWatch.apk`; install that on the watch, not the phone.

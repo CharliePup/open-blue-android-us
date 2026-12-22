@@ -159,6 +159,11 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
                 "Ask for your fingerprint or screen lock before unlocking the car, in the app and from the widget",
                 vm.confirmUnlock,
             ) { vm.changeConfirmUnlock(it) }
+            SettingSwitch(
+                "Unlock from the watch",
+                "Lets the Open Blue watch app unlock the car. The watch asks you to confirm, but not for a fingerprint.",
+                vm.watchUnlock,
+            ) { vm.changeWatchUnlock(it) }
             ClickRow("Bluelink PIN", "Used for remote commands. Change it here if you change it on Bluelink.") { editingPin = true }
 
             HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))
@@ -406,9 +411,9 @@ private fun NotificationSettings(vm: MainViewModel) {
     if (vm.watchEnabled) {
         Picker(
             label = "How often",
-            options = listOf(15, 30, 60),
-            selected = vm.watchMinutes,
-            optionLabel = { if (it < 60) "Every $it minutes" else "Every hour" },
+            options = if (vm.isUs) io.github.alamo3.openblue.work.StatusWatchWorker.US_MINUTES else listOf(15, 30, 60),
+            selected = if (vm.isUs) vm.watchMinutes.coerceAtLeast(io.github.alamo3.openblue.work.StatusWatchWorker.US_MINUTES.first()) else vm.watchMinutes,
+            optionLabel = { if (it < 60) "Every $it minutes" else if (it == 60) "Every hour" else "Every ${it / 60} hours" },
             onSelect = { vm.changeWatchMinutes(it) },
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         )
@@ -416,7 +421,8 @@ private fun NotificationSettings(vm: MainViewModel) {
             SettingSwitch(kind.label, kind.detail, vm.alertsOn[kind] != false) { vm.changeAlert(kind, it) }
         }
         Text(
-            "Android decides the exact timing and may wait longer when the phone is idle or saving battery. " +
+            (if (vm.isUs) "Hyundai USA limits how often apps can ask, so checks are a few hours apart. " else "") +
+                "Android decides the exact timing and may wait longer when the phone is idle or saving battery. " +
                 "Alerts are only as fresh as what the car last sent Bluelink.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

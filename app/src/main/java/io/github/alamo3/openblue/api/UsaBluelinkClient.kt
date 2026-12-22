@@ -71,7 +71,16 @@ class UsaBluelinkClient(private val store: SecureStore) {
     private val jsonMedia = "application/json".toMediaType()
 
     /** regid -> vehicleDetails object from the last enrollment fetch. */
-    private val detailsCache = ConcurrentHashMap<String, JsonObject>()
+    private val detailsCache = ConcurrentHashMap<String, JsonObject>().apply {
+        runCatching {
+            store.usDetails?.let { raw ->
+                Json.parseToJsonElement(raw).jsonObject.forEach { (id, d) -> (d as? JsonObject)?.let { put(id, it) } }
+            }
+        }
+    }
+
+    /** Whether [detailsCache] was fetched by this client, not just read back from the last time. */
+    @Volatile private var detailsFresh = false
 
     /** transactionId -> getRunningStatus service_type, set when a command is sent. */
     private val serviceTypes = ConcurrentHashMap<String, String>()
@@ -335,6 +344,8 @@ class UsaBluelinkClient(private val store: SecureStore) {
                 kindCode = details.str("modelCode"),
             )
         }
+        store.usDetails = JsonObject(detailsCache.toMap()).toString()
+        detailsFresh = true
         result
     }
 
@@ -361,6 +372,8 @@ class UsaBluelinkClient(private val store: SecureStore) {
 
     /** Capabilities from enrollment details, in the shape the UI expects. */
     suspend fun capsFor(vehicle: VehicleInfo): VehicleCaps {
+        // The odometer lives here too, so don't settle for the stored copy.
+        if (!detailsFresh) vehicles()
         val d = detailsFor(vehicle.id)
         val seatConfigs = d.at("seatConfigurations.seatConfigs") as? kotlinx.serialization.json.JsonArray
         val seatOptions: List<Int?> = if (seatConfigs == null) {
