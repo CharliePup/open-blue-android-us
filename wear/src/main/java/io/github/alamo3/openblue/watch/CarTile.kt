@@ -27,7 +27,7 @@ import androidx.wear.protolayout.ModifiersBuilders.Modifiers
 import androidx.wear.protolayout.ModifiersBuilders.Semantics
 import androidx.wear.protolayout.ResourceBuilders
 import androidx.wear.protolayout.TimelineBuilders.Timeline
-import androidx.wear.protolayout.TypeBuilders.stringProp
+import androidx.wear.protolayout.TypeBuilders.StringProp
 import androidx.wear.protolayout.material.CircularProgressIndicator
 import androidx.wear.protolayout.material.ProgressIndicatorColors
 import androidx.wear.tiles.EventBuilders
@@ -170,7 +170,7 @@ object TileLayout {
     private fun button(icon: String, about: String, tint: Int, background: Int, click: Clickable, size: Float = 38f): LayoutElement =
         Box.Builder().setWidth(dp(size)).setHeight(dp(size)).setModifiers(
             Modifiers.Builder().setClickable(click)
-                .setSemantics(Semantics.Builder().setContentDescription(stringProp(about)).build())
+                .setSemantics(Semantics.Builder().setContentDescription(StringProp.Builder(about).build()).build())
                 .setBackground(Background.Builder().setColor(argb(background)).setCorner(Corner.Builder().setRadius(dp(size / 2)).build()).build())
                 .build(),
         ).addContent(
