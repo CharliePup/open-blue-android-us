@@ -2249,6 +2249,13 @@ class MainViewModel(
     fun loadDiagnostics() {
         val v = vehicle ?: return
         task("Fetching vehicle data") {
+            if (isUs) {
+                diagnostics = prettyJson.encodeToString(
+                    JsonElement.serializer(),
+                    io.github.alamo3.openblue.api.Redact.json(usa.rawData(v.id)),
+                )
+                return@task
+            }
             val raw = api.selectVehicle(v.id)
             // What the climate start depends on: the vehicle list entry (vehicleGeneration), the
             // key chosen from it, and the last command sent with its answer.

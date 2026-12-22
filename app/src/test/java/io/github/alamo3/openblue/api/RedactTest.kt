@@ -25,4 +25,17 @@ class RedactTest {
         // What helps debugging stays.
         for (s in listOf("IONIQ 5 EV", "2023", "G3", "drvSeatHeatOption", "featureName", "doorLock")) assert(s in out) { s }
     }
+
+    @Test fun usRawDataKeepsReadingsAndDropsOwnerDetails() {
+        val status = Json.parseToJsonElement(
+            """{"vehicleStatus":{"evStatus":{"batteryStatus":61,"realTimePower":7.2},"tirePressure":{"tirePressureFrontLeft":36},
+               "vehicleLocation":{"coord":{"lat":43.65,"lon":-79.38}},"note":"KM8KRDAF0PU000001"}}""",
+        ).jsonObject
+        val details = Json.parseToJsonElement(
+            """{"regid":"AbC123","nickName":"Omar's car","vin":"KM8KRDAF0PU000001","enrollmentId":"E-999","modelCode":"IONIQ 5"}""",
+        ).jsonObject
+        val out = Redact.json(shareableData(status, details)).toString()
+        for (s in listOf("AbC123", "Omar", "000001", "E-999", "43.65", "-79.38")) assertFalse("$s left in $out", s in out)
+        for (s in listOf("realTimePower", "7.2", "tirePressureFrontLeft", "36", "IONIQ 5")) assert(s in out) { s }
+    }
 }

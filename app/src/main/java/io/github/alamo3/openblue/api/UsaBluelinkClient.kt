@@ -416,6 +416,18 @@ class UsaBluelinkClient(private val store: SecureStore) {
     /** GET rcs/rvs/vehicleStatus (cached copy), translated to the Canada status shape. */
     suspend fun cachedStatus(vehicleId: String): JsonObject = authed { fetchStatus(vehicleId, refresh = false) }
 
+    /**
+     * For Settings > Show raw vehicle data: the stored status exactly as Hyundai USA sends it,
+     * before translation, so fields the app doesn't read yet are visible. Doesn't wake the car.
+     * The caller must pass it through [Redact] before showing it.
+     */
+    suspend fun rawData(vehicleId: String): JsonObject = authed {
+        val details = detailsFor(vehicleId)
+        val headers = vehicleHeaders(vehicleId) + mapOf("REFRESH" to "false")
+        val reply = request("GET", "${API_BASE}rcs/rvs/vehicleStatus", null, headers)
+        shareableData(reply.body, details)
+    }
+
     /** GET rcs/rvs/vehicleStatus with REFRESH: true (wakes the car — use sparingly). */
     suspend fun liveStatus(vehicleId: String): JsonObject = authed { fetchStatus(vehicleId, refresh = true) }
 
@@ -737,4 +749,16 @@ class UsaBluelinkClient(private val store: SecureStore) {
         }
         return CommandResult.TIMEOUT
     }
+}
+
+/** The vehicle details worth sharing: what kind of car it is, nothing about its owner. */
+private val SHARED_DETAILS = listOf(
+    "modelCode", "modelYear", "series", "trim", "color", "evStatus", "vehicleGeneration",
+    "odometer", "steeringWheelHeatCapable", "seatConfigurations",
+)
+
+/** The status reply plus a short list of vehicle details. The VIN is included so [Redact] can mask it everywhere. */
+internal fun shareableData(status: JsonObject, details: JsonObject): JsonObject = buildJsonObject {
+    put("vehicleStatusReply", status)
+    put("vehicleDetails", JsonObject(details.filterKeys { it in SHARED_DETAILS || it == "vin" }))
 }
