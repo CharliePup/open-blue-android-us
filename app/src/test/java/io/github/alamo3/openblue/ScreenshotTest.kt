@@ -95,7 +95,9 @@ class ScreenshotTest(private val night: Boolean) {
 
     private fun shot(content: @Composable () -> Unit) = paparazzi.snapshot {
         OpenBlueTheme {
-            Surface(color = MaterialTheme.colorScheme.background) { content() }
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides NoopRegistryOwner) {
+                Surface(color = MaterialTheme.colorScheme.background) { content() }
+            }
         }
     }
 
@@ -167,6 +169,12 @@ class ScreenshotTest(private val night: Boolean) {
         val vm = demoVm()
         shot { SettingsScreen(vm, onBack = {}, startPage = io.github.alamo3.openblue.ui.SettingsPage.APPEARANCE) }
     }
+    @Test fun settingsAccount() {
+        tall()
+        val vm = demoVm()
+        vm.showDemoUpdate()
+        shot { SettingsScreen(vm, onBack = {}, startPage = io.github.alamo3.openblue.ui.SettingsPage.ACCOUNT) }
+    }
     @Test fun settingsCar() {
         tall()
         val vm = demoVm()
@@ -186,12 +194,7 @@ class ScreenshotTest(private val night: Boolean) {
             deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 3600, nightMode = if (night) NightMode.NIGHT else NightMode.NOTNIGHT),
         )
         val vm = demoVm().apply { changeWatch(true) }
-        vm.showDemoUpdate()
-        shot {
-            CompositionLocalProvider(LocalActivityResultRegistryOwner provides NoopRegistryOwner) {
-                SettingsScreen(vm, onBack = {})
-            }
-        }
+        shot { SettingsScreen(vm, onBack = {}, startPage = io.github.alamo3.openblue.ui.SettingsPage.NOTIFICATIONS) }
     }
     @Test fun sound() = demoVm().let { vm ->
         vm.showDemoSound()
