@@ -383,14 +383,7 @@ class UsaBluelinkClient(private val store: SecureStore) {
                 val seat = seatConfigs.firstOrNull {
                     (it as? JsonObject)?.int("seatLocationID") == loc
                 } as? JsonObject ?: return@map null
-                val heat = seat.bool("heatingCapable") == true
-                val vent = seat.bool("ventCapable") == true
-                when {
-                    heat && vent -> 6
-                    heat -> 2
-                    vent -> 3
-                    else -> 0
-                }
+                usSeatOption(seat)
             }
         }
         return VehicleCaps(
@@ -748,6 +741,34 @@ class UsaBluelinkClient(private val store: SecureStore) {
             }
         }
         return CommandResult.TIMEOUT
+    }
+}
+
+/**
+ * The seatHeatVent option for one entry of the USA seatConfigs. Capabilities arrive as "YES"/"NO",
+ * and supportedLevels lists the seat codes it takes ("2,6,8"; 2 is the car's own "off").
+ */
+internal fun usSeatOption(seat: JsonObject): Int {
+    fun yes(key: String) = seat.str(key).equals("YES", ignoreCase = true) || seat.bool(key) == true
+    val levels = seat.str("supportedLevels").orEmpty().split(',')
+        .mapNotNull { it.trim().toIntOrNull() }.filter { it in 3..8 }.toSet()
+    when (levels) {
+        setOf(6, 8) -> return 1
+        setOf(6, 7, 8) -> return 2
+        setOf(3, 5) -> return 3
+        setOf(3, 4, 5) -> return 4
+        setOf(3, 5, 6, 8) -> return 5
+        setOf(3, 4, 5, 6, 7, 8) -> return 6
+        setOf(8) -> return 8
+        setOf(5, 8) -> return 9
+    }
+    val heat = yes("heatingCapable")
+    val vent = yes("ventCapable")
+    return when {
+        heat && vent -> 6
+        heat -> 2
+        vent -> 3
+        else -> 0
     }
 }
 
