@@ -88,7 +88,10 @@ class DocsTest {
         }
     }
 
-    @Test fun home() = vm().let { vm -> vm.showDemoHistory(); screen { HomeScreen(vm, open = {}, onUnlock = {}) } }
+    @Test fun home() = vm().let { vm -> vm.showDemoHistory(); screen {
+        // The still picture of the car: 3D can't run here.
+        CompositionLocalProvider(androidx.compose.ui.platform.LocalInspectionMode provides true) { HomeScreen(vm, open = {}, onUnlock = {}) }
+    } }
     @Test fun climate() = vm().let { vm -> screen { ClimateScreen(vm, onBack = {}) } }
     @Test fun charging() = vm().let { vm -> screen { ChargingScreen(vm, onBack = {}) } }
     @Test fun vehicle() = vm().let { vm -> screen { VehicleScreen(vm, onBack = {}) } }
@@ -125,7 +128,7 @@ class DocsTest {
     }
 
     @Test fun widgetlarge() = widget(360, 290)
-    @Test fun widgetmedium() = widget(360, 200)
+    @Test fun widgetmedium() = widget(360, 230)
 }
 
 /** Minimal in-memory SharedPreferences for tests. */

@@ -461,7 +461,7 @@ private fun Hero(context: Context, d: WidgetData, width: Float, height: Float) {
                 Spacer(GlanceModifier.width(12.dp))
                 Text(
                     d.pending ?: d.note?.takeUnless { d.noteOk } ?: alert ?: d.note
-                        ?: (if (d.charging) d.line else d.limit?.let { "Charge limit $it%" }).orEmpty(),
+                        ?: (if (d.charging) d.line.substringAfter(", ") else d.limit?.let { "Charge limit $it%" }).orEmpty(),
                     style = TextStyle(color = WHITE, fontSize = 14.sp), maxLines = 1, modifier = GlanceModifier.defaultWeight(),
                 )
             }

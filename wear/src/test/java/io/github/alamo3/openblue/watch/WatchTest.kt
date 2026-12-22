@@ -39,6 +39,10 @@ class WatchTest {
         paparazzi.snapshot(frame)
     }
 
+    @Test fun findnear() = shot {
+        FindScreen(car, android.location.Location("demo").apply { latitude = 40.0012; longitude = -75.0008 }, 0f, true, {}, {}, {})
+    }
+
     @Test fun distances() {
         assertEquals("160 ft", distanceText(50f, true))
         assertEquals("0.3 mi", distanceText(480f, true))
