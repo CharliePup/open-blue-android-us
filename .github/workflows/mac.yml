@@ -14,7 +14,8 @@ concurrency:
 
 jobs:
   mac:
-    runs-on: macos-15
+    # Intel machines have shorter queues; the app is built for both kinds of Mac.
+    runs-on: macos-15-intel
     defaults:
       run:
         working-directory: mac

@@ -149,7 +149,7 @@ final class CarModel: ObservableObject {
     }
 
     private func countChecks(adding n: Int) {
-        let day = Date().formatted(.iso8601.year().month().day())
+        let day = String(Int(Calendar.current.startOfDay(for: Date()).timeIntervalSince1970))
         checksToday = (prefs.string(forKey: "checksDay") == day ? prefs.integer(forKey: "checks") : 0) + n
         prefs.set(day, forKey: "checksDay")
         prefs.set(checksToday, forKey: "checks")
