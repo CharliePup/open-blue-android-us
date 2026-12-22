@@ -64,6 +64,7 @@ dependencies {
     implementation("com.google.android.gms:play-services-wearable:18.2.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.2")
+    debugImplementation("com.google.guava:guava:33.0.0-android")
     debugImplementation("androidx.wear.tiles:tiles-renderer:1.4.0")
     testImplementation("junit:junit:4.13.2")
 }
