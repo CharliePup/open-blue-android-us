@@ -45,6 +45,7 @@ class DocsTest {
         deviceConfig = DeviceConfig.PIXEL_5.copy(nightMode = NightMode.NIGHT),
         theme = "android:Theme.Material.NoActionBar",
         maxPercentDifference = 1.0,
+        appCompatEnabled = false, // widgets are RemoteViews, which refuse AppCompat's stand-in views
     )
 
     private fun vm(): MainViewModel {
