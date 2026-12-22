@@ -25,8 +25,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import io.github.alamo3.openblue.MainViewModel
 import io.github.alamo3.openblue.api.SeatLevel
@@ -48,7 +46,7 @@ fun VehicleScreen(vm: MainViewModel, onBack: () -> Unit) {
             fun state(open: Boolean) = if (open) "Open" else "Closed"
 
             Freshness(st.updatedAt)
-            CarFromAbove(st, CarBody.current(LocalContext.current).takeUnless { LocalInspectionMode.current } ?: CarBody.IONIQ5, vm.carPaint)
+            CarFromAbove(st, vm.carBody, vm.carPaint)
 
             SectionTitle("Doors and windows")
             DetailRow("Locks", when (st.locked) { true -> "Locked"; false -> "Unlocked"; null -> "Unknown" },
