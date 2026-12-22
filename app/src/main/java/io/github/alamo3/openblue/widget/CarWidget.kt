@@ -453,7 +453,7 @@ private fun Hero(context: Context, d: WidgetData, width: Float, height: Float) {
         Spacer(GlanceModifier.height(8.dp))
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             val chips = listOfNotNull(
-                d.battery12v?.let { Chip(R.drawable.ic_w_battery12, "$it%", if (it < 40) RED else WHITE, "12-volt battery") },
+                d.battery12v?.let { Chip(R.drawable.ic_w_battery12, "12V $it%", if (it < 40) RED else WHITE, "12-volt battery") },
                 d.odometer?.let { Chip(R.drawable.ic_w_odometer, it, WHITE, "Odometer") },
                 d.tempOutside?.let { Chip(R.drawable.ic_w_temp, it, WHITE, "Outside temperature") },
                 Chip(R.drawable.ic_w_refresh, d.updated ?: "Refresh", WHITE, "Refresh. Last updated", refresh = true),
