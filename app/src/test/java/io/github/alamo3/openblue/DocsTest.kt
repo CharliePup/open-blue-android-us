@@ -1,6 +1,11 @@
 package io.github.alamo3.openblue
 
 import android.app.Application
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.core.app.ActivityOptionsCompat
 import android.content.SharedPreferences
 import android.widget.FrameLayout
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -76,7 +81,7 @@ class DocsTest {
         paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = height, nightMode = NightMode.NIGHT))
         paparazzi.snapshot {
             OpenBlueTheme {
-                CompositionLocalProvider(LocalActivityResultRegistryOwner provides DocsRegistryOwner) {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides DocsRegistry) {
                     Surface(color = MaterialTheme.colorScheme.background) { content() }
                 }
             }
@@ -161,7 +166,7 @@ private class DocsPrefs : SharedPreferences {
     }
 }
 
-private object DocsRegistryOwner : ActivityResultRegistryOwner {
+private object DocsRegistry : ActivityResultRegistryOwner {
     override val activityResultRegistry: ActivityResultRegistry = object : ActivityResultRegistry() {
         override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {}
     }
