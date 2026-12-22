@@ -81,7 +81,7 @@ enum class CarPaint(val label: String, val rgb: FloatArray, val swatch: Long, /*
     BLACK("Black", floatArrayOf(0.012f, 0.012f, 0.014f), 0xFF17181A, R.drawable.car_side_black),
     BLUE("Blue", floatArrayOf(0.02f, 0.07f, 0.22f), 0xFF234C86, R.drawable.car_side_blue),
     // Hyundai USA's 2026 IONIQ 5 colours, matched by eye.
-    LUCID_BLUE("Lucid Blue Pearl", floatArrayOf(0.022f, 0.045f, 0.095f), 0xFF2A3D57, R.drawable.car_side_lucid_blue),
+    LUCID_BLUE("Lucid Blue Pearl", floatArrayOf(0.085f, 0.175f, 0.265f), 0xFF52748C, R.drawable.car_side_lucid_blue),
     COSMIC_BLUE("Cosmic Blue Pearl", floatArrayOf(0.012f, 0.045f, 0.13f), 0xFF1D3D66, R.drawable.car_side_cosmic_blue),
     DIGITAL_TEAL("Digital Teal", floatArrayOf(0.03f, 0.075f, 0.075f), 0xFF314D4D, R.drawable.car_side_digital_teal),
     RED("Red", floatArrayOf(0.35f, 0.012f, 0.012f), 0xFFA3202A, R.drawable.car_side_red),
