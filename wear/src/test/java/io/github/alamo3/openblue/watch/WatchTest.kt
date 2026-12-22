@@ -29,6 +29,16 @@ class WatchTest {
     @Test fun find() = shot { FindScreen(car, null, null, false, {}, {}, {}) }
     @Test fun unlock() = shot { UnlockScreen(car.name, {}, {}) }
 
+    /** The tile is drawn by the system from a layout, so render it with the tiles renderer. */
+    @Test fun tile() {
+        val context = paparazzi.context
+        val frame = android.widget.FrameLayout(context).apply { setBackgroundColor(android.graphics.Color.BLACK) }
+        val layout = androidx.wear.protolayout.LayoutElementBuilders.Layout.Builder()
+            .setRoot(TileLayout.build(context.packageName, car.copy(battery = 62, range = "192 mi"), true, System.currentTimeMillis())).build()
+        androidx.wear.tiles.renderer.TileRenderer(context, { it.run() }, {}).inflateAsync(layout, TileLayout.resources(), frame)
+        paparazzi.snapshot(frame)
+    }
+
     @Test fun distances() {
         assertEquals("160 ft", distanceText(50f, true))
         assertEquals("0.3 mi", distanceText(480f, true))
