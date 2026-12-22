@@ -28,7 +28,7 @@ class InstallReceiver : BroadcastReceiver() {
                     runCatching { context.startActivity(confirm) }
                 } else {
                     val tap = PendingIntent.getActivity(context, 7, confirm, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-                    Notifier.post(context, Notifier.CHANNEL_UPDATES, 7300, "Open Blue update ready", "Tap to install it.", tap)
+                    Notifier.post(context, Notifier.CHANNEL_UPDATES, 7300, "My IONIQ 5 update ready", "Tap to install it.", tap)
                 }
             }
             PackageInstaller.STATUS_SUCCESS -> Unit // the app restarts; UpdatedReceiver says what changed
@@ -36,7 +36,7 @@ class InstallReceiver : BroadcastReceiver() {
                 val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "status $status"
                 UpdateState.lastError = "Couldn't install the update: $msg"
                 if (status != PackageInstaller.STATUS_FAILURE_ABORTED) {
-                    Notifier.post(context, Notifier.CHANNEL_UPDATES, 7301, "Open Blue update didn't install", msg)
+                    Notifier.post(context, Notifier.CHANNEL_UPDATES, 7301, "My IONIQ 5 update didn't install", msg)
                 }
             }
         }
@@ -46,6 +46,7 @@ class InstallReceiver : BroadcastReceiver() {
 /** Runs in the new version right after an update: say what it brought. */
 class UpdatedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        io.github.alamo3.openblue.ui.AppIcon.apply(context, io.github.alamo3.openblue.ui.CarPaint.current(context))
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         // A widget keeps the picture it had until redrawn, so redraw it for the new version.
         val pending = goAsync()
@@ -53,7 +54,7 @@ class UpdatedReceiver : BroadcastReceiver() {
             try { CarWidget.updateAll(context) } finally { pending.finish() }
         }
         val (name, msg) = UpdateState.takeInstalledNote(context) ?: return
-        Notifier.post(context, Notifier.CHANNEL_UPDATES, 7302, "Open Blue updated to $name", msg.ifBlank { "Tap to open." })
+        Notifier.post(context, Notifier.CHANNEL_UPDATES, 7302, "My IONIQ 5 updated to $name", msg.ifBlank { "Tap to open." })
         UpdateWorker.schedule(context)
     }
 }

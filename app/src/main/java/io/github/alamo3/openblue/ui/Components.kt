@@ -194,8 +194,10 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 /** Screen header with a back arrow. */
 @Composable
 fun ScreenHeader(title: String, onBack: () -> Unit, trailing: @Composable () -> Unit = {}) {
+    val tab = LocalIsTab.current
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
+        if (tab) Spacer(Modifier.width(16.dp).height(48.dp))
+        else IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
         Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
         trailing()
     }

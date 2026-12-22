@@ -45,6 +45,7 @@ object WatchSync {
                 noteOk = d.noteOk, alert = d.details.firstOrNull { it.alert }?.text, battery12v = d.battery12v, limit = d.limit,
                 odometer = d.odometer, place = d.place, updatedAt = d.updatedAt, canCharge = d.canCharge, canUnlock = store.watchUnlock,
                 lat = loc?.lat, lon = loc?.lon, locatedAt = loc?.fetchedAt, miles = Units.of(store).miles,
+                power = d.power, parked = loc != null && loc.fetchedAt == store.parkedAt,
             )
             val req = PutDataMapRequest.create(WatchLink.STATE).apply { dataMap.putString(WatchLink.KEY_JSON, Json.encodeToString(snap)) }
             Wearable.getDataClient(context).putDataItem(req.asPutDataRequest().setUrgent())

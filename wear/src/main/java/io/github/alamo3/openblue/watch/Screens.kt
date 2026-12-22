@@ -56,7 +56,7 @@ fun CarScreen(
 ) {
     val scroll = rememberScrollState()
     if (car == null || !car.signedIn) {
-        Message(if (car == null) "Open the Open Blue app on your phone once to connect." else "Sign in to Open Blue on your phone.")
+        Message(if (car == null) "Open the My IONIQ 5 app on your phone once to connect." else "Sign in to My IONIQ 5 on your phone.")
         return
     }
     Scaffold(positionIndicator = { PositionIndicator(scroll) }) {
@@ -79,6 +79,7 @@ fun CarScreen(
                         }
                     }
                     Spacer(Modifier.height(12.dp))
+                    car.power?.let { Line("Charging at", it, Green) }
                     car.limit?.let { Line("Charge limit", "$it%") }
                     car.battery12v?.let { Line("12V battery", "$it%", if (it < 40) Red else Color.White) }
                     car.outside?.let { Line("Outside", it) }
@@ -176,7 +177,7 @@ fun FindScreen(
                         Text(
                             car.pending ?: listOfNotNull(
                                 "Home".takeIf { car.place.endsWith("Home") },
-                                car.locatedAt?.let { if (car.place.endsWith("Home")) ago(it) else "Located ${ago(it)}" },
+                                car.locatedAt?.let { if (car.place.endsWith("Home")) ago(it) else "${if (car.parked) "Parked spot," else "Located"} ${ago(it)}" },
                             ).joinToString(" · ").replaceFirstChar { it.uppercase() },
                             color = if (car.pending != null) Blue else Muted, fontSize = 12.sp, textAlign = TextAlign.Center,
                         )

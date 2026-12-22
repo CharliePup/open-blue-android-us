@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Open Blue</string>
+    <string name="app_name">My IONIQ 5</string>
     <string name="widget_name">Your car</string>
     <string name="widget_description">Battery, range and 12V, with lock, unlock, climate and charging</string>
 </resources>

@@ -72,7 +72,7 @@ fun SoundAutoStart(vm: MainViewModel) {
     val askBluetooth = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
     val askBluetoothThenPick = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         tick++
-        if (ok) picking = true else vm.soundMessage("Open Blue needs the Nearby devices permission to see your paired car.")
+        if (ok) picking = true else vm.soundMessage("My IONIQ 5 needs the Nearby devices permission to see your paired car.")
     }
     val askBackground = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         tick++
@@ -195,7 +195,7 @@ private fun openAppSettings(context: Context) {
 }
 
 @android.annotation.SuppressLint("MissingPermission")
-private fun pairedDevices(context: Context): List<Pair<String, String>> = runCatching {
+internal fun pairedDevices(context: Context): List<Pair<String, String>> = runCatching {
     val adapter = context.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter
     adapter?.bondedDevices.orEmpty().map { it.address.uppercase() to (runCatching { it.name }.getOrNull() ?: it.address) }
         .sortedBy { it.second.lowercase() }

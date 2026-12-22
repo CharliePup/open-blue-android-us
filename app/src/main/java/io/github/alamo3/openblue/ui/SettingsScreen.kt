@@ -1,5 +1,6 @@
 package io.github.alamo3.openblue.ui
 
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -56,8 +57,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 
 @Composable
-fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit = {}) {
+fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit = {}, startPage: SettingsPage? = null) {
     val app = AppTheme.colors
+    var page by remember { mutableStateOf(startPage) }
+    if (!LocalInspectionMode.current) androidx.activity.compose.BackHandler(enabled = page != null) { page = null }
     var editingPin by remember { mutableStateOf(false) }
     var editingWorldKey by remember { mutableStateOf(false) }
     var confirmSignOut by remember { mutableStateOf(false) }
@@ -67,22 +70,13 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
     fun pickPhoto() = picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Settings", onBack)
+        ScreenHeader(page?.title ?: "Settings", { if (page == null) onBack() else page = null })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 48.dp)) {
-            SectionTitle("Account")
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(vm.caps.photoUrl, vm.vehicle?.nickname.orEmpty(), onClick = { pickPhoto() }, size = 56.dp)
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(vm.username ?: "Unknown", style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = { pickPhoto() }, enabled = vm.busy == null, contentPadding = PaddingValues(0.dp)) {
-                        Text("Change car photo")
-                    }
-                }
+            if (page == null) {
+                SettingsPage.entries.forEach { p -> ClickRow(p.title, p.detail) { page = p } }
             }
-            vm.vehicle?.let { DetailRow("Vehicle", it.nickname) }
-            ClickRow("Change vehicle", "Pick another car on this account", enabled = vm.busy == null) { vm.changeVehicle() }
-
+            if (page == SettingsPage.CAR) {
+            ParkingSettings(vm)
             HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))
             SectionTitle("Your car in 3D")
             val auto = CarBody.forModel(vm.vehicle?.model)
@@ -132,7 +126,42 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp),
             )
-
+            HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 16.dp))
+            SectionTitle("Security")
+            SettingSwitch(
+                "Confirm before unlocking",
+                "Ask for your fingerprint or screen lock before unlocking the car, in the app and from the widget",
+                vm.confirmUnlock,
+            ) { vm.changeConfirmUnlock(it) }
+            SettingSwitch(
+                "Unlock from the watch",
+                "Lets the My IONIQ 5 watch app unlock the car. The watch asks you to confirm, but not for a fingerprint.",
+                vm.watchUnlock,
+            ) { vm.changeWatchUnlock(it) }
+            ClickRow("Bluelink PIN", "Used for remote commands. Change it here if you change it on Bluelink.") { editingPin = true }
+            HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))
+            SectionTitle("Climate")
+            Picker(
+                label = "Request format",
+                options = ClimateFormat.entries.toList(),
+                selected = vm.climateFormat,
+                optionLabel = { it.label },
+                onSelect = { vm.setFormat(it) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                "Automatic matches the official app: \"remoteControl\" for Gen3 cars, \"hvacInfo\" for older ones. " +
+                    "Your car reports ${vm.caps.genHeader?.takeIf { it.isNotEmpty() } ?: vm.caps.genType ?: "an unknown generation"}, so climate starts use \"${vm.climateKey}\".",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            }
+            if (page == SettingsPage.NOTIFICATIONS) {
+            HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))
+            NotificationSettings(vm)
+            }
+            if (page == SettingsPage.APPEARANCE) {
+            AppearanceSettings(vm)
             HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 16.dp))
             SectionTitle("Units")
             Picker(
@@ -151,24 +180,6 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
                 onSelect = { vm.changeDistanceUnit(it) },
                 modifier = Modifier.fillMaxWidth(),
             )
-
-            HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 16.dp))
-            SectionTitle("Security")
-            SettingSwitch(
-                "Confirm before unlocking",
-                "Ask for your fingerprint or screen lock before unlocking the car, in the app and from the widget",
-                vm.confirmUnlock,
-            ) { vm.changeConfirmUnlock(it) }
-            SettingSwitch(
-                "Unlock from the watch",
-                "Lets the Open Blue watch app unlock the car. The watch asks you to confirm, but not for a fingerprint.",
-                vm.watchUnlock,
-            ) { vm.changeWatchUnlock(it) }
-            ClickRow("Bluelink PIN", "Used for remote commands. Change it here if you change it on Bluelink.") { editingPin = true }
-
-            HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))
-            NotificationSettings(vm)
-
             HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))
             SectionTitle("Home-screen widget")
             SettingSwitch(
@@ -176,43 +187,21 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
                 "Off: the Climate button starts your last settings straight away. On: it asks which preset to use.",
                 vm.widgetAskClimate,
             ) { vm.changeWidgetAskClimate(it) }
-
-            HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))
-            SectionTitle("Climate")
-            Picker(
-                label = "Request format",
-                options = ClimateFormat.entries.toList(),
-                selected = vm.climateFormat,
-                optionLabel = { it.label },
-                onSelect = { vm.setFormat(it) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Text(
-                "Automatic matches the official app: \"remoteControl\" for Gen3 cars, \"hvacInfo\" for older ones. " +
-                    "Your car reports ${vm.caps.genHeader?.takeIf { it.isNotEmpty() } ?: vm.caps.genType ?: "an unknown generation"}, so climate starts use \"${vm.climateKey}\".",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 16.dp))
-            SectionTitle("Experiments")
-            ClickRow(
-                "World Labs API key",
-                if (vm.worldLabsKeySet) "Saved. The 3D view can have World Labs generate a full 3D world from your photos (billed to your key)."
-                else "Add your own key to have World Labs generate full 3D worlds from the 3D view's photos",
-            ) { editingWorldKey = true }
-
-            HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 16.dp))
-            SectionTitle("Developer")
-            SettingSwitch(
-                "Developer mode",
-                "Shows a floating panel on every screen for simulating the car's state and testing commands without the car",
-                vm.developerMode,
-            ) { vm.changeDeveloperMode(it) }
-            if (vm.developerMode) {
-                ClickRow("Endpoint probe", "Look for Bluelink endpoints the official app doesn't use") { open(Route.Probe) }
             }
-
+            if (page == SettingsPage.ACCOUNT) {
+            SectionTitle("Account")
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Avatar(vm.caps.photoUrl, vm.vehicle?.nickname.orEmpty(), onClick = { pickPhoto() }, size = 56.dp)
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(vm.username ?: "Unknown", style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = { pickPhoto() }, enabled = vm.busy == null, contentPadding = PaddingValues(0.dp)) {
+                        Text("Change car photo")
+                    }
+                }
+            }
+            vm.vehicle?.let { DetailRow("Vehicle", it.nickname) }
+            ClickRow("Change vehicle", "Pick another car on this account", enabled = vm.busy == null) { vm.changeVehicle() }
             HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))
             SectionTitle("App updates")
             SettingSwitch(
@@ -241,7 +230,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
             }
             if (!allowed) {
                 ClickRow(
-                    "Allow Open Blue to install updates",
+                    "Allow My IONIQ 5 to install updates",
                     "Android needs this once (\"Install unknown apps\"). Turn it on, then come back.",
                 ) { requestInstallPermission(thenInstall = false) }
             }
@@ -256,13 +245,12 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
             (u.error ?: io.github.alamo3.openblue.update.UpdateState.lastError)?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = app.alert)
             }
-
             HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))
             SectionTitle("Help")
             ClickRow("Show raw vehicle data", "What ${vm.brand.serviceName} reports for your car, for troubleshooting", enabled = vm.busy == null) { vm.loadDiagnostics() }
             Spacer(Modifier.height(8.dp))
             Text(
-                "Open Blue ${BuildConfig.VERSION_NAME}. An unofficial app, not affiliated with Hyundai or Kia. " +
+                "My IONIQ 5 ${BuildConfig.VERSION_NAME}, based on Open Blue. An unofficial app, not affiliated with Hyundai or Kia. " +
                     "Set in Barlow, licensed under the SIL Open Font License. " +
                     "3D car based on \"2024 Hyundai Ioniq 5 N\" by Ddiaz Design (sketchfab.com/ddiaz-design), " +
                     "licensed under CC BY-NC 4.0 and modified (doors, frunk and tailgate separated, repainted, simplified, shadow and charging cable added).",
@@ -270,9 +258,28 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
+            HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 16.dp))
+            SectionTitle("Experiments")
+            ClickRow(
+                "World Labs API key",
+                if (vm.worldLabsKeySet) "Saved. The 3D view can have World Labs generate a full 3D world from your photos (billed to your key)."
+                else "Add your own key to have World Labs generate full 3D worlds from the 3D view's photos",
+            ) { editingWorldKey = true }
+
+            HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 16.dp))
+            SectionTitle("Developer")
+            SettingSwitch(
+                "Developer mode",
+                "Shows a floating panel on every screen for simulating the car's state and testing commands without the car",
+                vm.developerMode,
+            ) { vm.changeDeveloperMode(it) }
+            if (vm.developerMode) {
+                ClickRow("Endpoint probe", "Look for Bluelink endpoints the official app doesn't use") { open(Route.Probe) }
+            }
             Spacer(Modifier.height(24.dp))
             TextButton(onClick = { confirmSignOut = true }) {
                 Text("Sign out", color = app.alert, style = MaterialTheme.typography.labelLarge)
+            }
             }
         }
     }
@@ -389,8 +396,12 @@ private fun NotificationSettings(vm: MainViewModel) {
     }
 
     SectionTitle("Notifications")
+    SettingSwitch("Charging notification", "Stays while the car charges, with level, speed and finish time", vm.chargingNotice) {
+        vm.changeChargingNotice(it)
+        if (it) ensureAllowed()
+    }
     if (!allowed && (vm.notifyCommands || vm.watchEnabled)) {
-        ClickRow("Allow notifications", "Android is blocking them for Open Blue, so nothing below will show") { ensureAllowed() }
+        ClickRow("Allow notifications", "Android is blocking them for My IONIQ 5, so nothing below will show") { ensureAllowed() }
     }
     SettingSwitch(
         "Command results",
@@ -427,6 +438,91 @@ private fun NotificationSettings(vm: MainViewModel) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+}
+
+/** The pages Settings is split into. */
+enum class SettingsPage(val title: String, val detail: String) {
+    CAR("Car", "Look in 3D, unlocking, PIN and climate"),
+    NOTIFICATIONS("Notifications", "Alerts and background checks"),
+    APPEARANCE("Appearance", "Theme, units, home screen and widget"),
+    ACCOUNT("Account", "Vehicle, updates and help"),
+}
+
+/** Theme and accent, and which tiles and buttons the home screen and widget show, in what order. */
+@Composable
+private fun AppearanceSettings(vm: MainViewModel) {
+    SectionTitle("Theme")
+    Picker(
+        label = "Light or dark", options = ThemeMode.entries.toList(), selected = vm.themeMode,
+        optionLabel = { it.label }, onSelect = { vm.changeThemeMode(it) }, modifier = Modifier.fillMaxWidth(),
+    )
+    SettingSwitch("Accent matches the paint", "Buttons and highlights take your car's color", vm.accentFromPaint) { vm.changeAccentFromPaint(it) }
+    OrderedChoice("Home buttons", HomeButton.entries, vm.homeButtons, { it.label }) { vm.changeHomeButtons(it) }
+    OrderedChoice("Home tiles", HomeTile.entries, vm.homeTiles, { it.label }) { vm.changeHomeTiles(it) }
+    OrderedChoice("Widget buttons", WidgetButton.entries, vm.widgetButtons, { it.label }) { vm.changeWidgetButtons(it) }
+}
+
+/** A switch for each item; the ones that are on can be moved up. */
+@Composable
+private fun <T> OrderedChoice(title: String, all: List<T>, chosen: List<T>, label: (T) -> String, onChange: (List<T>) -> Unit) {
+    SectionTitle(title)
+    (chosen + all.filter { it !in chosen }).forEach { item ->
+        val i = chosen.indexOf(item)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label(item), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            if (i > 0) androidx.compose.material3.IconButton(onClick = { onChange(chosen.toMutableList().apply { add(i - 1, removeAt(i)) }) }) {
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowUp, "Move ${label(item)} up")
+            }
+            androidx.compose.material3.Switch(checked = i >= 0, onCheckedChange = { on -> onChange(if (on) chosen + item else chosen - item) })
+        }
+    }
+}
+
+/** Which Bluetooth device is the car, so the phone can save the parking spot when it drops off. */
+@Composable
+private fun ParkingSettings(vm: MainViewModel) {
+    val context = LocalContext.current
+    var picking by remember { mutableStateOf(false) }
+    fun has(p: String) = androidx.core.content.ContextCompat.checkSelfPermission(context, p) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    var tick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { tick++ }
+    val askBackground = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
+    SectionTitle("Parking spot")
+    ClickRow(
+        vm.parkCarName?.let { "Car's Bluetooth: $it" } ?: "Pick your car's Bluetooth",
+        "When your phone disconnects from it, that place is saved as where the car is",
+    ) {
+        if (Build.VERSION.SDK_INT >= 31 && !has(Manifest.permission.BLUETOOTH_CONNECT) || !has(Manifest.permission.ACCESS_FINE_LOCATION)) {
+            ask.launch(
+                listOfNotNull(
+                    Manifest.permission.BLUETOOTH_CONNECT.takeIf { Build.VERSION.SDK_INT >= 31 },
+                    Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION,
+                ).toTypedArray(),
+            )
+        } else picking = true
+    }
+    if (tick >= 0 && vm.parkCarName != null) {
+        if (Build.VERSION.SDK_INT >= 29 && !LocalInspectionMode.current && !has(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {
+            ClickRow("Allow location all the time", "Needed because the app is closed when you park. Choose \"Allow all the time\".") {
+                askBackground.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+            }
+        }
+        ClickRow("Stop saving the parking spot", null) { vm.setParkCar(null, null) }
+    }
+    if (picking) {
+        val paired = remember { pairedDevices(context) }
+        AlertDialog(
+            onDismissRequest = { picking = false },
+            title = { Text("Which is your car?") },
+            text = {
+                if (paired.isEmpty()) Text("No paired Bluetooth devices found. Pair the phone with the car first.")
+                else Column(Modifier.verticalScroll(rememberScrollState())) {
+                    paired.forEach { (address, name) -> ClickRow(name, address) { vm.setParkCar(address, name); picking = false } }
+                }
+            },
+            confirmButton = { TextButton(onClick = { picking = false }) { Text("Cancel") } },
         )
     }
 }

@@ -146,6 +146,32 @@ class ScreenshotTest(private val night: Boolean) {
     /** Bluelink Store when the token comes back without an address (the case Hyundai hides the store for). */
     @Test fun storeWithoutAddress() = demoVm().let { vm -> vm.showDemoStoreWithoutAddress(); shot { io.github.alamo3.openblue.ui.StoreScreen(vm, onBack = {}) } }
     @Test fun vehicle() = demoVm().let { vm -> shot { VehicleScreen(vm, onBack = {}) } }
+    private fun tall(height: Int = 3000) = paparazzi.unsafeUpdateConfig(
+        deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = height, nightMode = if (night) NightMode.NIGHT else NightMode.NOTNIGHT),
+    )
+    @Test fun data() = demoVm().let { vm -> shot { io.github.alamo3.openblue.ui.DataScreen(vm, onBack = {}, open = {}) } }
+    @Test fun batteries() { tall(); val vm = demoVm().apply { showDemoHistory() }; shot { io.github.alamo3.openblue.ui.BatteryScreen(vm, onBack = {}) } }
+    @Test fun driving() { tall(); val vm = demoVm().apply { showDemoHistory() }; shot { io.github.alamo3.openblue.ui.DrivingScreen(vm, onBack = {}) } }
+    @Test fun tires() = demoVm().let { vm -> vm.showDemoHistory(); shot { io.github.alamo3.openblue.ui.TiresScreen(vm, onBack = {}) } }
+    @Test fun report() = demoVm().let { vm -> vm.showDemoHistory(); vm.changeGas(3.10, 28.0); shot { io.github.alamo3.openblue.ui.ReportScreen(vm, onBack = {}) } }
+    @Test fun chargeGraph() = demoVm().let { vm -> vm.showDemoHistory(); shot { io.github.alamo3.openblue.ui.ChargeLogScreen(vm, onBack = {}) } }
+    @Test fun leaveByWeather() {
+        tall()
+        val vm = demoVm()
+        vm.saveDeparture(io.github.alamo3.openblue.work.Departure(id = 1, belowC = 0.0, aboveC = 29.0, ask = true))
+        shot { io.github.alamo3.openblue.ui.LeaveByScreen(vm, onBack = {}) }
+    }
+    @Test fun homeTall() { tall(); val vm = demoVm().apply { showDemoHistory() }; shot { HomeScreen(vm, open = {}, onUnlock = {}) } }
+    @Test fun settingsAppearance() {
+        tall()
+        val vm = demoVm()
+        shot { SettingsScreen(vm, onBack = {}, startPage = io.github.alamo3.openblue.ui.SettingsPage.APPEARANCE) }
+    }
+    @Test fun settingsCar() {
+        tall()
+        val vm = demoVm()
+        shot { SettingsScreen(vm, onBack = {}, startPage = io.github.alamo3.openblue.ui.SettingsPage.CAR) }
+    }
     @Test fun settings() = demoVm().let { vm ->
         shot {
             // The photo picker needs an activity-result registry, which the renderer doesn't provide.
@@ -250,12 +276,12 @@ private const val DEMO_STATUS = """
  "doorOpen":{"frontLeft":0,"frontRight":0,"backLeft":0,"backRight":0},
  "windowOpen":{"frontLeft":0,"frontRight":0,"backLeft":0,"backRight":0},
  "trunkOpen":false,"hoodOpen":false,"defrost":false,"airTemp":{"value":"10H","unit":0},
- "evStatus":{"batteryCharge":true,"batteryStatus":62,"batteryPlugin":1,
+ "evStatus":{"batteryCharge":true,"realTimePower":7.5,"batteryStatus":62,"batteryPlugin":1,
    "remainTime2":{"atc":{"value":95,"unit":1}},
    "drvDistance":[{"rangeByFuel":{"totalAvailableRange":{"value":309.0,"unit":1},"evModeRange":{"value":309.0,"unit":1}},"type":2}],
    "reservChargeInfos":{"targetSOClist":[{"plugType":0,"targetSOClevel":90},{"plugType":1,"targetSOClevel":80}]}},
  "steerWheelHeat":1,"sideBackWindowHeat":1,
- "battery":{"batSoc":89},"tirePressureLamp":{"tirePressureLampAll":0},
+ "battery":{"batSoc":89},"odometer":1234,"tirePressure":{"tirePressureFrontLeft":37,"tirePressureFrontRight":37,"tirePressureRearLeft":36,"tirePressureRearRight":37},"tirePressureLamp":{"tirePressureLampAll":0},
  "seatHeaterVentInfo":{"drvSeatHeatState":8,"astSeatHeatState":3,"rlSeatHeatState":2,"rrSeatHeatState":2}}
 """
 

@@ -35,6 +35,10 @@ data class CarSnapshot(
     val lon: Double? = null,
     val locatedAt: Long? = null,
     val miles: Boolean = true,
+    /** "7.5 kW" while charging. */
+    val power: String? = null,
+    /** The location is a parking spot the phone saved. */
+    val parked: Boolean = false,
 )
 
 /** Paths and commands shared by the phone and watch apps. */

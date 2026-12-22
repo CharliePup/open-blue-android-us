@@ -79,7 +79,7 @@ fun LoginScreen(vm: MainViewModel) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Spacer(Modifier.height(56.dp))
-        Text("Open Blue", style = MaterialTheme.typography.displayMedium)
+        Text("My IONIQ 5", style = MaterialTheme.typography.displayMedium)
         Text(
             if (brand == Brand.HYUNDAI_USA) {
                 "Sign in with your MyHyundai account (USA), the same one you use in the MyHyundai app."
@@ -125,7 +125,7 @@ fun LoginScreen(vm: MainViewModel) {
         Spacer(Modifier.height(4.dp))
         PrimaryButton("Sign in", enabled = ready && !busy, loading = busy) { vm.login(email, password, pin, brand) }
         Text(
-            "Your details are stored encrypted on this phone and sent only to ${brand.host}. Open Blue is unofficial and not affiliated with ${brand.company}.",
+            "Your details are stored encrypted on this phone and sent only to ${brand.host}. My IONIQ 5 is unofficial and not affiliated with ${brand.company}.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp, bottom = 32.dp),

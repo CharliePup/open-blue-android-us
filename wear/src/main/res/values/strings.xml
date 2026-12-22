@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Open Blue</string>
+    <string name="app_name">My IONIQ 5</string>
     <string name="complication_name">Car battery</string>
     <string name="tile_description">Battery, range and status, with Find car, Lock and Climate</string>
-    <color name="ic_launcher_background">#0B3D91</color>
+    <color name="ic_launcher_background">#121A26</color>
 </resources>

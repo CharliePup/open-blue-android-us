@@ -79,11 +79,7 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
                     Text(v?.nickname ?: "Your car", style = MaterialTheme.typography.headlineMedium)
-                    Text(
-                        "Updated ${relativeTime(st?.updatedAt)}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Freshness(st?.updatedAt)
                     PlaceAndWeather(vm, onClick = { open(Route.Location) })
                 }
                 Avatar(caps.photoUrl, v?.nickname.orEmpty(), onClick = { open(Route.Settings) })
@@ -122,8 +118,8 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
 
             // One-tap controls, three to a row.
             val isEv = v?.fuelKindCode.equals("E", ignoreCase = true)
-            val controls = buildList<@Composable () -> Unit> {
-                add {
+            val buttons = buildMap<HomeButton, @Composable () -> Unit> {
+                put(HomeButton.LOCK) {
                     val locked = st?.locked
                     RoundControl(
                         icon = if (locked == false) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
@@ -134,7 +130,7 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
                         onClick = { if (locked == true) onUnlock() else vm.lock() },
                     )
                 }
-                add {
+                put(HomeButton.CLIMATE) {
                     // Tap opens the climate screen; press and hold starts or stops with the last settings.
                     val climateOn = st?.climateOn == true
                     RoundControl(
@@ -146,7 +142,7 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
                         onLongClick = { if (vm.canAct) { if (climateOn) vm.stopClimate() else vm.startClimate() } },
                     )
                 }
-                if (isEv && !vm.isUs) add {
+                if (isEv && !vm.isUs) put(HomeButton.PORT) {
                     val portOpen = st?.chargePortOpen == true
                     RoundControl(
                         icon = Icons.Rounded.EvStation,
@@ -157,16 +153,17 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
                         onClick = { vm.chargePort(open = !portOpen) },
                     )
                 }
-                add {
+                put(HomeButton.HORN) {
                     RoundControl(icon = Icons.Rounded.Campaign, label = "Horn & lights", enabled = vm.canAct, onClick = { hornDialog = true })
                 }
-                if (caps.hasSvm) add {
+                if (caps.hasSvm) put(HomeButton.CAMERA) {
                     RoundControl(icon = Icons.Rounded.PhotoCamera, label = "Camera", onClick = { open(Route.Camera) })
                 }
-                add {
+                put(HomeButton.WAKE) {
                     RoundControl(icon = Icons.Rounded.Sync, label = "Wake car", enabled = vm.canAct, onClick = { vm.wakeCar() })
                 }
             }
+            val controls = vm.homeButtons.mapNotNull { buttons[it] }
             controls.chunked(3).forEach { row ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
                     row.forEach { c -> Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { c() } }
@@ -174,18 +171,12 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
                 }
             }
 
+            HomeTiles(vm, st, open)
+
             Spacer(Modifier.height(8.dp))
             HorizontalDivider(color = app.hairline)
             Spacer(Modifier.height(8.dp))
 
-            if (isEv) {
-                NavRow(
-                    Icons.Rounded.BatteryChargingFull, "Charging",
-                    st?.let { s -> listOfNotNull(chargingLine(s), limitsLine(s)).joinToString(" · ") },
-                    onClick = { open(Route.Charging) },
-                    iconTint = if (st?.charging == true) app.charge else MaterialTheme.colorScheme.onSurface,
-                )
-            }
             NavRow(
                 Icons.Rounded.Place, "Location",
                 vm.location?.let { l -> listOfNotNull(if (vm.carAtHome == true) "Home" else vm.place, "located ${relativeTime(java.util.Date(l.fetchedAt))}").joinToString(" · ").replaceFirstChar { it.uppercase() } }
@@ -239,8 +230,10 @@ fun limitsLine(st: CarStatus): String? =
     else "AC ${st.chargeLimitAc ?: "–"}% · DC ${st.chargeLimitDc ?: "–"}%"
 
 fun chargingLine(st: CarStatus): String = when {
-    st.charging && st.chargeMinutesLeft != null -> "Charging, full in ${formatMinutes(st.chargeMinutesLeft)}"
-    st.charging -> "Charging"
+    st.charging -> listOfNotNull(
+        "Charging" + (st.chargeKw?.let { " at ${powerText(it)}" } ?: ""),
+        st.chargeMinutesLeft?.let { "done in ${formatMinutes(it)}" },
+    ).joinToString(", ")
     st.pluggedIn -> "Plugged in, not charging"
     else -> "Not plugged in"
 }
@@ -285,3 +278,50 @@ private fun PlaceAndWeather(vm: MainViewModel, onClick: () -> Unit) {
         )
     }
 }
+
+/** At-a-glance tiles, two to a row; Settings chooses which. */
+@Composable
+private fun HomeTiles(vm: MainViewModel, st: CarStatus?, open: (Route) -> Unit) {
+    val app = AppTheme.colors
+    val zone = java.time.ZoneId.systemDefault()
+    val plain = MaterialTheme.colorScheme.onSurface
+    val tiles = vm.homeTiles.map { tile ->
+        when (tile) {
+            HomeTile.TIRES -> {
+                val psi = st?.tirePsi?.filterNotNull().orEmpty()
+                val value = when {
+                    psi.isEmpty() -> if (st?.tireWarning == true) "Check tires" else "OK"
+                    psi.min() == psi.max() -> "${psi.min()} psi"
+                    else -> "${psi.min()}–${psi.max()} psi"
+                }
+                TileData(tile.label, value, if (st?.tireWarning == true) app.alert else plain, Route.Tires)
+            }
+            HomeTile.BATTERY_12V -> TileData(
+                tile.label, st?.battery12v?.let { "$it%" } ?: "–",
+                if ((st?.battery12v ?: 100) < 50) app.alert else plain, Route.Battery,
+            )
+            HomeTile.TODAY -> {
+                val today = java.time.LocalDate.now(zone)
+                val pack = vm.chargePrices.packKwh
+                val kwh = (io.github.alamo3.openblue.work.History.drives(vm.history, pack).filter { io.github.alamo3.openblue.work.History.day(it.at, zone) == today }.sumOf { it.kwh }) +
+                    io.github.alamo3.openblue.work.History.drains(vm.history).filter { io.github.alamo3.openblue.work.History.day(it.at, zone) == today }.sumOf { it.battery * pack / 100 }
+                TileData(tile.label, "%.1f kWh".format(kwh), plain, Route.Driving)
+            }
+            HomeTile.LEAVE_BY -> {
+                val next = vm.departures.mapNotNull { it.nextStart(java.time.ZonedDateTime.now()) }.minOrNull()
+                TileData(tile.label, next?.format(java.time.format.DateTimeFormatter.ofPattern("EEE h:mm a")) ?: "None set", plain, Route.LeaveBy)
+            }
+        }
+    }
+    tiles.chunked(2).forEach { row ->
+        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+            row.forEachIndexed { i, t ->
+                if (i > 0) Spacer(Modifier.width(10.dp))
+                StatTile(t.label, t.value, Modifier.weight(1f), t.color) { open(t.route) }
+            }
+            if (row.size == 1) { Spacer(Modifier.width(10.dp)); Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
+private class TileData(val label: String, val value: String, val color: androidx.compose.ui.graphics.Color, val route: Route)

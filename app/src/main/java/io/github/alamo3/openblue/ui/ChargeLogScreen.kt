@@ -57,6 +57,22 @@ fun ChargeLogScreen(vm: MainViewModel, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Charging log", onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 120.dp)) {
+            var months by remember { mutableStateOf<Int?>(6) }
+            var showCost by remember { mutableStateOf(false) }
+            val byMonth = vm.chargeLog.groupBy { YearMonth.from(Instant.ofEpochMilli(it.end).atZone(zone)) }
+            val now = YearMonth.now()
+            val count = months ?: (byMonth.keys.minOrNull()?.let { java.time.temporal.ChronoUnit.MONTHS.between(it, now).toInt() + 1 } ?: 1)
+            val graphed = (count - 1 downTo 0).map { now.minusMonths(it.toLong()) }
+            Chips(listOf(false, true), showCost, { if (it) "Estimated cost" else "Energy (kWh)" }) { showCost = it }
+            Chips(listOf(6, 12, null), months, { it?.let { n -> "$n months" } ?: "All" }) { months = it }
+            BarChart(
+                graphed.map { it.format(DateTimeFormatter.ofPattern("MMM yyyy")) },
+                graphed.map { m -> byMonth[m].orEmpty().sumOf { if (showCost) it.cost ?: 0.0 else it.kwh } },
+                { if (showCost) money.format(it) else "%.0f kWh".format(it) },
+                selected = graphed.indexOf(month).takeIf { it >= 0 },
+                onSelect = { month = graphed[it] },
+            )
+
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { month = month.minusMonths(1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous month") }
                 Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))

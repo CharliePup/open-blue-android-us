@@ -140,7 +140,22 @@ class SecureStore(private val prefs: SharedPreferences) {
             write("cachedStatus", v)
             // Every status from the car passes through here, whoever asked for it.
             if (v != null) runCatching { logCharge(v) }
+            if (v != null) runCatching { keepReading(v) }
         }
+
+    /** Past reports from the car, oldest first, for the graphs. */
+    var history: List<io.github.alamo3.openblue.work.Reading>
+        get() = read("history")?.let { runCatching { json.decodeFromString<List<io.github.alamo3.openblue.work.Reading>>(it) }.getOrNull() } ?: emptyList()
+        set(v) = write("history", json.encodeToString(v))
+
+    private fun keepReading(raw: String) {
+        val o = Json.parseToJsonElement(raw) as? kotlinx.serialization.json.JsonObject ?: return
+        val st = io.github.alamo3.openblue.ui.CarStatus.from(o, emptyList())
+        val r = io.github.alamo3.openblue.work.History.reading(st, caps?.odometer, caps?.odometerUnit == 3) ?: return
+        val before = history
+        val after = io.github.alamo3.openblue.work.History.add(before, r)
+        if (after !== before) history = after
+    }
 
     var chargeLog: io.github.alamo3.openblue.work.ChargeLogState
         get() = read("chargeLog")?.let { runCatching { json.decodeFromString<io.github.alamo3.openblue.work.ChargeLogState>(it) }.getOrNull() }
@@ -293,12 +308,12 @@ class SecureStore(private val prefs: SharedPreferences) {
 
     /** Check the car's last reported status in the background and alert on changes. */
     var watchEnabled: Boolean
-        get() = prefs.getBoolean("watchEnabled", false)
+        get() = prefs.getBoolean("watchEnabled", brand == Brand.HYUNDAI_USA)
         set(v) = prefs.edit().putBoolean("watchEnabled", v).apply()
 
     /** Minutes between background checks (Android's minimum is 15). */
     var watchMinutes: Int
-        get() = prefs.getInt("watchMinutes", 30)
+        get() = prefs.getInt("watchMinutes", if (brand == Brand.HYUNDAI_USA) 180 else 30)
         set(v) = prefs.edit().putInt("watchMinutes", v).apply()
 
     fun alertOn(alert: String): Boolean = prefs.getBoolean("alert.$alert", true)
@@ -309,6 +324,56 @@ class SecureStore(private val prefs: SharedPreferences) {
         get() = read("watchMemory")?.let { runCatching { json.decodeFromString<io.github.alamo3.openblue.work.WatchMemory>(it) }.getOrNull() }
             ?: io.github.alamo3.openblue.work.WatchMemory()
         set(v) = write("watchMemory", json.encodeToString(v))
+
+    // ---------------------------------------------------------------- appearance and layout
+
+    var themeMode: io.github.alamo3.openblue.ui.ThemeMode
+        get() = io.github.alamo3.openblue.ui.ThemeMode.entries.firstOrNull { it.name == read("themeMode") } ?: io.github.alamo3.openblue.ui.ThemeMode.PHONE
+        set(v) = write("themeMode", v.name)
+
+    var accentFromPaint: Boolean
+        get() = prefs.getBoolean("accentFromPaint", true)
+        set(v) = prefs.edit().putBoolean("accentFromPaint", v).apply()
+
+    /** A saved, ordered choice of things to show, by name; [all] until the user changes it. */
+    private fun <T : Enum<T>> choice(key: String, all: List<T>): List<T> =
+        read(key)?.split(',')?.mapNotNull { n -> all.firstOrNull { it.name == n } } ?: all
+
+    var homeTiles: List<io.github.alamo3.openblue.ui.HomeTile>
+        get() = choice("homeTiles", io.github.alamo3.openblue.ui.HomeTile.entries)
+        set(v) = write("homeTiles", v.joinToString(",") { it.name })
+
+    var homeButtons: List<io.github.alamo3.openblue.ui.HomeButton>
+        get() = choice("homeButtons", io.github.alamo3.openblue.ui.HomeButton.entries)
+        set(v) = write("homeButtons", v.joinToString(",") { it.name })
+
+    var widgetButtons: List<io.github.alamo3.openblue.ui.WidgetButton>
+        get() = choice("widgetButtons", io.github.alamo3.openblue.ui.WidgetButton.entries)
+        set(v) = write("widgetButtons", v.joinToString(",") { it.name })
+
+    /** For "saved over gas" in the monthly report: price per gallon and the gas car's mpg. */
+    var gasPrice: Double?
+        get() = read("gasPrice")?.toDoubleOrNull()
+        set(v) = write("gasPrice", v?.toString())
+    var gasMpg: Double?
+        get() = read("gasMpg")?.toDoubleOrNull()
+        set(v) = write("gasMpg", v?.toString())
+
+    /** The car's Bluetooth, for saving where you parked. */
+    var parkCarAddress: String?
+        get() = read("parkCarAddress")
+        set(v) = write("parkCarAddress", v)
+    var parkCarName: String?
+        get() = read("parkCarName")
+        set(v) = write("parkCarName", v)
+    /** When the phone last saved the parking spot (it is then the car's location too). */
+    var parkedAt: Long
+        get() = prefs.getLong("parkedAt", 0L)
+        set(v) = prefs.edit().putLong("parkedAt", v).apply()
+
+    var chargingNotice: Boolean
+        get() = prefs.getBoolean("chargingNotice", true)
+        set(v) = prefs.edit().putBoolean("chargingNotice", v).apply()
 
     /** Signs out but keeps the device ID (so the next login won't need a code) and local presets. */
     fun signOut() {

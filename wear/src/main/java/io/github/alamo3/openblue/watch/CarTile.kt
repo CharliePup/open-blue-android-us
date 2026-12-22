@@ -125,7 +125,7 @@ object TileLayout {
             car.pending != null -> car.pending to BLUE
             car.note != null && !car.noteOk -> car.note to RED
             car.alert != null -> car.alert to RED
-            car.charging -> "Charging" to GREEN
+            car.charging -> listOfNotNull("Charging", car.power).joinToString(" ") to GREEN
             else -> when (car.locked) { true -> "Locked"; false -> "Unlocked"; null -> "" } to MUTED
         }
         return box

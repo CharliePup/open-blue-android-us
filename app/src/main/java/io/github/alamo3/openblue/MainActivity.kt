@@ -71,6 +71,8 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         takeClimateRequest(intent)
+        io.github.alamo3.openblue.ui.Look.load(this)
+        io.github.alamo3.openblue.ui.AppIcon.apply(this, io.github.alamo3.openblue.ui.CarPaint.current(this))
         setContent {
             OpenBlueTheme {
                 App(climateRequest = climateRequests.intValue)
@@ -111,6 +113,13 @@ private fun App(vm: MainViewModel = viewModel(), climateRequest: Int = 0) {
     fun open(r: Route) {
         forward = true
         stack.add(r)
+    }
+
+    fun tab(t: io.github.alamo3.openblue.ui.Tab) {
+        forward = t.route != Route.Home
+        stack.clear()
+        stack.add(Route.Home)
+        if (t.route != Route.Home) stack.add(t.route)
     }
 
     fun back() {
@@ -156,7 +165,14 @@ private fun App(vm: MainViewModel = viewModel(), climateRequest: Int = 0) {
         }
     }
 
-    Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = MaterialTheme.colorScheme.background) { padding ->
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            val tabbed = stack.size <= 2 && io.github.alamo3.openblue.ui.Tab.entries.any { it.route == stack.last() }
+            if (screen == Screen.Main && tabbed) io.github.alamo3.openblue.ui.BottomTabs(stack.last(), ::tab)
+        },
+        containerColor = MaterialTheme.colorScheme.background,
+    ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (screen) {
                 Screen.Login -> LoginScreen(vm)
@@ -176,6 +192,8 @@ private fun App(vm: MainViewModel = viewModel(), climateRequest: Int = 0) {
                     },
                     label = "route",
                 ) { route ->
+                    val isTab = stack.size <= 2 && io.github.alamo3.openblue.ui.Tab.entries.any { it.route == route }
+                    androidx.compose.runtime.CompositionLocalProvider(io.github.alamo3.openblue.ui.LocalIsTab provides isTab) {
                     when (route) {
                         Route.Home -> HomeScreen(vm, open = ::open, onUnlock = ::unlock)
                         Route.Climate -> ClimateScreen(vm, onBack = ::back)
@@ -194,6 +212,12 @@ private fun App(vm: MainViewModel = viewModel(), climateRequest: Int = 0) {
                         Route.LeaveBy -> io.github.alamo3.openblue.ui.LeaveByScreen(vm, onBack = ::back)
                         Route.ChargeLog -> io.github.alamo3.openblue.ui.ChargeLogScreen(vm, onBack = ::back)
                         Route.Schedules -> io.github.alamo3.openblue.ui.SchedulesScreen(vm, onBack = ::back)
+                        Route.Data -> io.github.alamo3.openblue.ui.DataScreen(vm, onBack = ::back, open = ::open)
+                        Route.Battery -> io.github.alamo3.openblue.ui.BatteryScreen(vm, onBack = ::back)
+                        Route.Driving -> io.github.alamo3.openblue.ui.DrivingScreen(vm, onBack = ::back)
+                        Route.Tires -> io.github.alamo3.openblue.ui.TiresScreen(vm, onBack = ::back)
+                        Route.Report -> io.github.alamo3.openblue.ui.ReportScreen(vm, onBack = ::back)
+                    }
                     }
                 }
             }

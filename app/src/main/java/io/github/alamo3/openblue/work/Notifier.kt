@@ -23,6 +23,7 @@ object Notifier {
     const val CHANNEL_COMMANDS = "commands"
     const val CHANNEL_ALERTS = "alerts"
     const val CHANNEL_UPDATES = "updates"
+    const val CHANNEL_CHARGING = "charging"
     const val CHANNEL_WORLDS = "worlds"
     private const val CHANNEL_WORKING = "working"
 
@@ -40,8 +41,13 @@ object Notifier {
             },
         )
         nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_CHARGING, "Charging", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Stays while the car charges, with the level and finish time"
+            },
+        )
+        nm.createNotificationChannel(
             NotificationChannel(CHANNEL_UPDATES, "App updates", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "A new Open Blue build is ready or was installed"
+                description = "A new My IONIQ 5 build is ready or was installed"
             },
         )
         nm.createNotificationChannel(
@@ -55,6 +61,11 @@ object Notifier {
             },
         )
     }
+
+    /** The car in its chosen colour, shown inside notifications. */
+    fun carPicture(context: Context): android.graphics.Bitmap? = runCatching {
+        android.graphics.BitmapFactory.decodeResource(context.resources, io.github.alamo3.openblue.ui.CarPaint.current(context).icon)
+    }.getOrNull()
 
     fun allowed(context: Context): Boolean =
         (Build.VERSION.SDK_INT < 33 ||
@@ -76,6 +87,7 @@ object Notifier {
         )
         val n = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
+            .setLargeIcon(carPicture(context))
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))

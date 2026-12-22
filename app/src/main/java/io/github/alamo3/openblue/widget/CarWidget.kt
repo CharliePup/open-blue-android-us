@@ -60,6 +60,7 @@ import io.github.alamo3.openblue.ui.CarBody
 import io.github.alamo3.openblue.ui.CarPaint
 import io.github.alamo3.openblue.ui.CarStatus
 import io.github.alamo3.openblue.ui.Units
+import io.github.alamo3.openblue.ui.WidgetButton
 import io.github.alamo3.openblue.ui.formatMinutes
 import io.github.alamo3.openblue.watch.WatchSync
 import kotlinx.coroutines.Dispatchers
@@ -100,6 +101,9 @@ data class WidgetData(
     val canCharge: Boolean = false,
     /** AC or DC limit, whichever applies to how it's plugged in. */
     val limit: Int? = null,
+    val buttons: List<io.github.alamo3.openblue.ui.WidgetButton> = io.github.alamo3.openblue.ui.WidgetButton.entries,
+    /** "7.5 kW" while charging. */
+    val power: String? = null,
     val odometer: String? = null,
     /** "Parked · Home". */
     val place: String = "",
@@ -143,8 +147,10 @@ data class WidgetData(
             )
             val line = when {
                 st == null -> "Open the app to load the car"
-                st.charging && st.chargeMinutesLeft != null -> "Charging, full in ${formatMinutes(st.chargeMinutesLeft)}"
-                st.charging -> "Charging"
+                st.charging -> listOfNotNull(
+                    "Charging" + (st.chargeKw?.let { " ${io.github.alamo3.openblue.ui.powerText(it)}" } ?: ""),
+                    st.chargeMinutesLeft?.let { "${formatMinutes(it)} left" },
+                ).joinToString(", ")
                 else -> st.updatedAt?.let { "Updated " + DateFormat.getTimeInstance(DateFormat.SHORT).format(it) } ?: ""
             }
             // Most urgent first: the tall layout shows the first few.
@@ -196,6 +202,8 @@ data class WidgetData(
                 noteOk = note?.first() != "false",
                 confirmUnlock = store.confirmUnlock,
                 askClimate = store.widgetAskClimate,
+                buttons = store.widgetButtons,
+                power = st?.chargeKw?.let { io.github.alamo3.openblue.ui.powerText(it) },
                 canCharge = isUs && v != null && v.fuelKindCode.uppercase() in setOf("E", "P"),
             )
         }
@@ -219,7 +227,10 @@ class CarWidget : GlanceAppWidget() {
     companion object {
         /** Redraws every Open Blue widget, and the watch, from what's stored now. */
         suspend fun updateAll(context: Context) {
-            withContext(Dispatchers.IO) { WatchSync.push(context) }
+            withContext(Dispatchers.IO) {
+                WatchSync.push(context)
+                io.github.alamo3.openblue.work.ChargingNotice.update(context)
+            }
             CarWidget().updateAll(context)
         }
     }
@@ -259,7 +270,7 @@ internal fun Content(context: Context, d: WidgetData) {
     ) {
         if (!d.signedIn) {
             Column(GlanceModifier.fillMaxSize().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Open Blue", style = TextStyle(color = c.onSurface, fontWeight = FontWeight.Bold, fontSize = 16.sp))
+                Text("My IONIQ 5", style = TextStyle(color = c.onSurface, fontWeight = FontWeight.Bold, fontSize = 16.sp))
                 Text("Sign in to see your car here", style = TextStyle(color = c.onSurfaceVariant, fontSize = 13.sp))
             }
             return@Box
@@ -378,33 +389,31 @@ private fun Buttons(context: Context, d: WidgetData, dark: Boolean = false) {
     val bg = if (dark) PANEL else c.secondaryContainer
     val text = if (dark) WHITE else c.onSecondaryContainer
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        // Lock and Unlock are both always there: the stored state can be out of date.
-        Button(
-            R.drawable.ic_w_lock, "Lock", if (d.locked == true) GREEN else plain,
-            run(WidgetAction.LOCK), GlanceModifier.defaultWeight(), bg, text,
-        )
-        Spacer(GlanceModifier.width(8.dp))
-        Button(
-            R.drawable.ic_w_lock_open, "Unlock", if (d.locked == false) RED else plain,
-            if (d.confirmUnlock) openUnlock(context) else run(WidgetAction.UNLOCK), GlanceModifier.defaultWeight(), bg, text,
-        )
-        Spacer(GlanceModifier.width(8.dp))
-        Button(
-            R.drawable.ic_w_air, if (d.climateOn) "Stop" else "Climate", if (d.climateOn) ORANGE else plain,
-            when {
-                d.climateOn -> run(WidgetAction.CLIMATE_STOP)
-                d.askClimate -> openPicker(context)
-                else -> run(WidgetAction.CLIMATE_START)
-            },
-            GlanceModifier.defaultWeight(), bg, text,
-        )
-        if (d.canCharge) {
-            Spacer(GlanceModifier.width(8.dp))
-            Button(
-                R.drawable.ic_w_bolt, if (d.charging) "Stop" else "Charge", if (d.charging) GREEN else plain,
-                run(if (d.charging) WidgetAction.CHARGE_STOP else WidgetAction.CHARGE_START),
-                GlanceModifier.defaultWeight(), bg, text,
-            )
+        // The buttons chosen in Settings, in that order.
+        val shown = d.buttons.filter { it != WidgetButton.CHARGE || d.canCharge }
+        shown.forEachIndexed { i, b ->
+            if (i > 0) Spacer(GlanceModifier.width(8.dp))
+            val each = GlanceModifier.defaultWeight()
+            when (b) {
+                WidgetButton.LOCK -> Button(R.drawable.ic_w_lock, "Lock", if (d.locked == true) GREEN else plain, run(WidgetAction.LOCK), each, bg, text)
+                WidgetButton.UNLOCK -> Button(
+                    R.drawable.ic_w_lock_open, "Unlock", if (d.locked == false) RED else plain,
+                    if (d.confirmUnlock) openUnlock(context) else run(WidgetAction.UNLOCK), each, bg, text,
+                )
+                WidgetButton.CLIMATE -> Button(
+                    R.drawable.ic_w_air, if (d.climateOn) "Stop" else "Climate", if (d.climateOn) ORANGE else plain,
+                    when {
+                        d.climateOn -> run(WidgetAction.CLIMATE_STOP)
+                        d.askClimate -> openPicker(context)
+                        else -> run(WidgetAction.CLIMATE_START)
+                    },
+                    each, bg, text,
+                )
+                WidgetButton.CHARGE -> Button(
+                    R.drawable.ic_w_bolt, if (d.charging) "Stop" else "Charge", if (d.charging) GREEN else plain,
+                    run(if (d.charging) WidgetAction.CHARGE_STOP else WidgetAction.CHARGE_START), each, bg, text,
+                )
+            }
         }
     }
 }
@@ -448,6 +457,7 @@ private fun Hero(context: Context, d: WidgetData, width: Float, height: Float) {
             Row(GlanceModifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(d.battery?.let { "$it%" } ?: "–", style = TextStyle(color = WHITE, fontWeight = FontWeight.Bold, fontSize = 26.sp))
                 if (d.charging) Image(ImageProvider(R.drawable.ic_w_bolt), "Charging", GlanceModifier.size(20.dp), colorFilter = ColorFilter.tint(WHITE))
+                d.power?.let { Text(it, style = TextStyle(color = WHITE, fontWeight = FontWeight.Medium, fontSize = 15.sp), maxLines = 1) }
                 Spacer(GlanceModifier.width(12.dp))
                 Text(
                     d.pending ?: d.note?.takeUnless { d.noteOk } ?: alert ?: d.note

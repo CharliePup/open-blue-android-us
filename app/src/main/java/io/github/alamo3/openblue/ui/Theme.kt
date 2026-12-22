@@ -135,10 +135,19 @@ private val AppShapes = Shapes(
 
 @Composable
 fun OpenBlueTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+    val dark = when (Look.mode) {
+        ThemeMode.PHONE -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+    val base = if (dark) DarkScheme else LightScheme
+    val accent = Look.accentColor(dark)
     CompositionLocalProvider(LocalAppColors provides if (dark) DarkApp else LightApp) {
         MaterialTheme(
-            colorScheme = if (dark) DarkScheme else LightScheme,
+            colorScheme = if (accent == null) base else base.copy(
+                primary = accent,
+                onPrimary = if (dark) Color(0xFF101418) else Color.White,
+            ),
             typography = AppTypography,
             shapes = AppShapes,
             content = content,

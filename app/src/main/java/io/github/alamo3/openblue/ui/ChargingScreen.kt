@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Box
 import io.github.alamo3.openblue.MainViewModel
 import kotlin.math.roundToInt
 
@@ -56,7 +57,9 @@ fun ChargingScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 120.dp),
         ) {
+            Freshness(st?.updatedAt, Modifier.padding(bottom = 8.dp))
             vm.session?.let { SessionCard(vm, it) }
+            if (st?.charging == true) LiveCharge(st)
 
             // Battery
             Row(verticalAlignment = Alignment.Bottom) {
@@ -369,5 +372,31 @@ private fun SessionFigure(label: String, value: String, modifier: Modifier) {
     Column(modifier) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.titleLarge)
+    }
+}
+
+/** While charging: the level as a ring, with power, finish time and limit. */
+@Composable
+private fun LiveCharge(st: CarStatus) {
+    val app = AppTheme.colors
+    val limit = st.chargeLimitAc ?: st.chargeLimitDc
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
+            androidx.compose.foundation.Canvas(Modifier.matchParentSize().padding(10.dp)) {
+                val stroke = androidx.compose.ui.graphics.drawscope.Stroke(16.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                drawArc(app.hairline, -90f, 360f, false, style = stroke)
+                drawArc(app.charge, -90f, 3.6f * (st.battery ?: 0), false, style = stroke)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(st.battery?.let { "$it%" } ?: "–", style = MaterialTheme.typography.displayMedium)
+                st.chargeKw?.let { Text(powerText(it), style = MaterialTheme.typography.titleLarge, color = app.charge) }
+            }
+        }
+        finishTime(st)?.let {
+            Text(
+                "Done around ${java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(it)}" + (limit?.let { l -> " · limit $l%" } ?: ""),
+                style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp),
+            )
+        }
     }
 }

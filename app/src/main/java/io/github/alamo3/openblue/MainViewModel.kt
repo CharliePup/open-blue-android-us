@@ -367,6 +367,7 @@ class MainViewModel(
         store.signOut()
         departures = emptyList()
         chargeLog = emptyList()
+        history = emptyList()
         chargePrices = store.chargePrices
         watchUnlock = store.watchUnlock
         home = null
@@ -435,6 +436,7 @@ class MainViewModel(
         realStatus = s
         store.cachedStatus = s.toString()
         chargeLog = store.chargeLog.sessions
+        history = store.history
         // USA: if the status envelope carried the car's coordinates, seed the
         // map from them — no rate-limited findMyCar call needed.
         if (isUs) usa.lastStatusCoord?.let { if (store.takeStatusLocation(it)) location = it }
@@ -1644,6 +1646,108 @@ class MainViewModel(
         },
     )
 
+    /** Past reports from the car, for the graphs. */
+    var history by mutableStateOf(store.history)
+        private set
+
+    var themeMode by mutableStateOf(store.themeMode)
+        private set
+    var accentFromPaint by mutableStateOf(store.accentFromPaint)
+        private set
+    var homeTiles by mutableStateOf(store.homeTiles)
+        private set
+    var homeButtons by mutableStateOf(store.homeButtons)
+        private set
+    var widgetButtons by mutableStateOf(store.widgetButtons)
+        private set
+    var gasPrice by mutableStateOf(store.gasPrice)
+        private set
+    var gasMpg by mutableStateOf(store.gasMpg)
+        private set
+
+    fun changeThemeMode(m: io.github.alamo3.openblue.ui.ThemeMode) {
+        store.themeMode = m
+        themeMode = m
+        io.github.alamo3.openblue.ui.Look.mode = m
+    }
+
+    fun changeAccentFromPaint(on: Boolean) {
+        store.accentFromPaint = on
+        accentFromPaint = on
+        io.github.alamo3.openblue.ui.Look.accent = if (on) carPaint.swatch else null
+    }
+
+    fun changeHomeTiles(l: List<io.github.alamo3.openblue.ui.HomeTile>) {
+        store.homeTiles = l
+        homeTiles = l
+    }
+
+    fun changeHomeButtons(l: List<io.github.alamo3.openblue.ui.HomeButton>) {
+        store.homeButtons = l
+        homeButtons = l
+    }
+
+    fun changeWidgetButtons(l: List<io.github.alamo3.openblue.ui.WidgetButton>) {
+        store.widgetButtons = l
+        widgetButtons = l
+        updateWidgets()
+    }
+
+    fun changeGas(price: Double?, mpg: Double?) {
+        store.gasPrice = price
+        store.gasMpg = mpg
+        gasPrice = price
+        gasMpg = mpg
+    }
+
+    /** Screenshots: two months of made-up reports. */
+    fun showDemoHistory() {
+        val now = System.currentTimeMillis()
+        val day = 24 * 3_600_000L
+        var odo = 1000.0
+        var level = 80
+        history = (60 downTo 0).flatMap { d ->
+            val used = 6 + (d * 7) % 11
+            val miles = used * 2.6 + d % 4
+            if (level - used < 25) level = 80
+            val morning = level
+            level -= used
+            odo += miles
+            listOf(
+                io.github.alamo3.openblue.work.Reading(now - d * day - 12 * 3_600_000L, morning, morning * 2.8 - d % 5, odo - miles, 88 - d % 6, tires = listOf(37, 37, 36, 37)),
+                io.github.alamo3.openblue.work.Reading(now - d * day - 3 * 3_600_000L, level, level * 2.8, odo, 86 - d % 5, tires = listOf(37 - d % 2, 37, 36 - (d % 9) / 8, 37)),
+                io.github.alamo3.openblue.work.Reading(now - d * day, level - 1, (level - 1) * 2.8, odo, 85 - d % 4, tires = listOf(37, 37, 36, 37)),
+            )
+        }
+        val h = 3_600_000L
+        chargePrices = io.github.alamo3.openblue.work.ChargePrices(0.15, 0.48)
+        chargeLog = (11 downTo 0).flatMap { m ->
+            (0..3).map { i ->
+                val end = now - m * 30 * day - i * 7 * day - 5 * h
+                io.github.alamo3.openblue.work.ChargeSession(end - 6 * h, end, 30 + (m + i) % 4 * 5, 80, i != 3, i == 3, 84.0, if (i == 3) 0.48 else 0.15)
+            }
+        }.sortedBy { it.end }
+    }
+
+    var parkCarName by mutableStateOf(store.parkCarName)
+        private set
+    var parkedAt by mutableStateOf(store.parkedAt)
+        private set
+    var chargingNotice by mutableStateOf(store.chargingNotice)
+        private set
+
+    fun setParkCar(address: String?, name: String?) {
+        store.parkCarAddress = address
+        store.parkCarName = name
+        parkCarName = name
+    }
+
+    fun changeChargingNotice(on: Boolean) {
+        store.chargingNotice = on
+        chargingNotice = on
+        updateWidgets()
+    }
+
     var departures by mutableStateOf(store.departures)
         private set
 
@@ -1952,6 +2056,8 @@ class MainViewModel(
     fun changeCarPaint(paint: io.github.alamo3.openblue.ui.CarPaint) {
         carPaint = paint
         if (online) io.github.alamo3.openblue.ui.CarPaint.set(getApplication(), paint)
+        if (accentFromPaint) io.github.alamo3.openblue.ui.Look.accent = paint.swatch
+        if (online) io.github.alamo3.openblue.ui.AppIcon.apply(getApplication(), paint)
         updateWidgets()
     }
 
@@ -2000,7 +2106,7 @@ class MainViewModel(
             runCatching { withContext(Dispatchers.IO) { io.github.alamo3.openblue.update.Updater.check() } }
                 .onSuccess { r ->
                     update = UpdateUi(release = r.takeIf { it.isNewer }, upToDate = !r.isNewer)
-                    if (quiet && r.isNewer) message = "Open Blue ${r.versionName} is available. Settings has it."
+                    if (quiet && r.isNewer) message = "My IONIQ 5 ${r.versionName} is available. Settings has it."
                 }
                 .onFailure { update = UpdateUi(error = if (quiet) null else "Couldn't check: ${it.message}") }
         }

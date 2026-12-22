@@ -106,5 +106,29 @@ private fun DepartureEditor(vm: MainViewModel, d: Departure) {
             d.onlyHome && vm.home != null,
         ) { if (vm.home != null) vm.saveDeparture(d.copy(onlyHome = it)) }
     }
+    if (d.on) WeatherRule(vm, d)
     TextButton(onClick = { vm.deleteDeparture(d.id) }) { Text("Delete", color = AppTheme.colors.alert) }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WeatherRule(vm: MainViewModel, d: Departure) {
+    val f = vm.units.fahrenheit
+    fun c(t: Int) = if (f) (t - 32) * 5.0 / 9.0 else t.toDouble()
+    SettingSwitch("Only in cold or hot weather", "Off: it runs whatever the weather", d.hasWeatherRule) { on ->
+        vm.saveDeparture(d.copy(belowC = if (on) c(if (f) 32 else 0) else null, aboveC = if (on) c(if (f) 85 else 29) else null))
+    }
+    if (d.hasWeatherRule) {
+        @Composable
+        fun Row(label: String, options: List<Int>, value: Double?, set: (Double?) -> Unit) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OptionPill("Off", value == null, { set(null) })
+                options.forEach { t -> OptionPill("$t°", value != null && kotlin.math.abs(value - c(t)) < 0.1, { set(c(t)) }) }
+            }
+        }
+        Row("Colder than", if (f) listOf(25, 32, 40, 50) else listOf(-5, 0, 5, 10), d.belowC) { vm.saveDeparture(d.copy(belowC = it)) }
+        Row("Warmer than", if (f) listOf(70, 75, 85, 90) else listOf(21, 24, 29, 32), d.aboveC) { vm.saveDeparture(d.copy(aboveC = it)) }
+    }
+    SettingSwitch("Ask me first", "Sends a notification with a Start button instead of starting by itself", d.ask) { vm.saveDeparture(d.copy(ask = it)) }
 }

@@ -75,7 +75,7 @@ fun LocationScreen(vm: MainViewModel, onBack: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(20.dp).padding(bottom = 96.dp)) {
             Text(address ?: loc?.let { "%.5f, %.5f".format(Locale.US, it.lat, it.lon) } ?: "–", style = MaterialTheme.typography.titleLarge)
             Text(
-                loc?.let { "Located ${relativeTime(Date(it.fetchedAt))}" } ?: "Not located yet",
+                loc?.let { (if (it.fetchedAt == vm.parkedAt) "Parking spot saved by your phone " else "Located ") + relativeTime(Date(it.fetchedAt)) } ?: "Not located yet",
                 style = MaterialTheme.typography.bodyMedium,
                 color = scheme.onSurfaceVariant,
             )
