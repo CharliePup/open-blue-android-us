@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -100,8 +101,14 @@ fun BarChart(
                 val x = slot * i + (slot - bar) / 2
                 val r = CornerRadius(4.dp.toPx().coerceAtMost(bar / 2))
                 val c = if (i == at) color else color.copy(alpha = 0.5f)
-                drawRoundRect(c, Offset(x, size.height - h), Size(bar, h), r)
-                drawRect(c, Offset(x, size.height - minOf(h, r.y)), Size(bar, minOf(h, r.y))) // square at the baseline
+                // Rounded on top, square at the baseline, painted once so the see-through ones stay even.
+                val round = CornerRadius(minOf(r.x, h))
+                drawPath(
+                    Path().apply {
+                        addRoundRect(RoundRect(x, size.height - h, x + bar, size.height, topLeftCornerRadius = round, topRightCornerRadius = round))
+                    },
+                    c,
+                )
             }
         }
         AxisEnds(labels.first(), labels.last())
@@ -131,13 +138,13 @@ fun LineChart(
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Text(LocalDate.ofEpochDay(at).format(dateFmt), style = MaterialTheme.typography.bodySmall, color = muted)
         // The readout doubles as the legend.
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             series.forEachIndexed { i, (name, points) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (series.size > 1) Canvas(Modifier.padding(end = 6.dp).size(10.dp).clip(CircleShape)) { drawRect(colors[i % colors.size]) }
                     Text(
                         (if (series.size > 1) "$name " else "") + (nearest(points)?.let { format(it.second) } ?: "–"),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = if (series.size > 1) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
                     )
                 }
             }

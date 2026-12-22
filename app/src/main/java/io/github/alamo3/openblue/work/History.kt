@@ -35,13 +35,14 @@ object History {
     private const val MILES_PER_KM = 0.621371
 
     /** A reading from a status; null when the status has no time or nothing worth keeping. */
-    fun reading(st: CarStatus, odometerFallback: Double? = null, fallbackMiles: Boolean = true): Reading? {
+    fun reading(st: CarStatus): Reading? {
         val at = st.updatedAt?.time ?: return null
         if (st.battery == null && st.battery12v == null) return null
         val toMiles = if (st.rangeUnit == "mi") 1.0 else MILES_PER_KM
         return Reading(
             at = at, battery = st.battery, range = st.range?.let { it * toMiles },
-            odometer = st.odometer?.let { it * toMiles } ?: odometerFallback?.let { if (fallbackMiles) it else it * MILES_PER_KM },
+            // Only the status's own odometer: an older one would make driving look like loss while parked.
+            odometer = st.odometer?.let { it * toMiles },
             v12 = st.battery12v, charging = st.charging, kw = st.chargeKw, tires = st.tirePsi,
         )
     }

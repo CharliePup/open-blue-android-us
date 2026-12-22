@@ -151,7 +151,7 @@ class SecureStore(private val prefs: SharedPreferences) {
     private fun keepReading(raw: String) {
         val o = Json.parseToJsonElement(raw) as? kotlinx.serialization.json.JsonObject ?: return
         val st = io.github.alamo3.openblue.ui.CarStatus.from(o, emptyList())
-        val r = io.github.alamo3.openblue.work.History.reading(st, caps?.odometer, caps?.odometerUnit == 3) ?: return
+        val r = io.github.alamo3.openblue.work.History.reading(st) ?: return
         val before = history
         val after = io.github.alamo3.openblue.work.History.add(before, r)
         if (after !== before) history = after
