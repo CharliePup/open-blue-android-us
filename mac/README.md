@@ -8,7 +8,7 @@ menu bar app that signs in and fetches it. Needs macOS 14 or later. US Hyundai a
 - The account stays in the app's Keychain item. The widget reads `~/Library/Application Support/My IONIQ 5/widget.json`,
   which has no account, VIN or location in it.
 
-The "Build Mac app" workflow builds it: open the latest run and download `My-IONIQ-5-Mac`. It isn't
+The "Build Mac app" workflow builds it: the newest one is `My-IONIQ-5-Mac.zip` on the `mac-build` branch. It isn't
 notarized by Apple, so macOS asks once under System Settings > Privacy & Security.
 
 To build it yourself: `brew install xcodegen && xcodegen generate`, then open `MyIoniq5.xcodeproj`.

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: mac-${{ github.ref }}
@@ -29,8 +29,9 @@ jobs:
       - name: Build and run the checks
         run: |
           set -o pipefail
-          xcodebuild -project MyIoniq5.xcodeproj -scheme Check -configuration Debug -derivedDataPath build build -quiet
-          CAR_PNG=Resources/car.png build/Build/Products/Debug/Check shots
+          mkdir -p shots
+          xcodebuild -project MyIoniq5.xcodeproj -scheme Check -configuration Debug -derivedDataPath build build -quiet 2>&1 | tee shots/check-build.txt
+          CAR_PNG=Resources/car.png build/Build/Products/Debug/Check shots 2>&1 | tee shots/checks.txt
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -39,16 +40,19 @@ jobs:
           path: mac/shots
 
       - name: Build the app
+        if: ${{ !cancelled() }}
         run: |
+          set -o pipefail
           xcodebuild -project MyIoniq5.xcodeproj -scheme MyIoniq5 -configuration Release -derivedDataPath build \
-            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" ONLY_ACTIVE_ARCH=NO build -quiet
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" ONLY_ACTIVE_ARCH=NO build -quiet 2>&1 | tee shots/app-build.txt
 
       - name: Verify and zip it
         run: |
+          exec > >(tee shots/verify.txt) 2>&1
           APP="build/Build/Products/Release/My IONIQ 5.app"
           EXT="$APP/Contents/PlugIns/MyIoniq5Widget.appex"
           codesign --verify --deep --strict --verbose=2 "$APP"
-          codesign -d --entitlements - "$EXT" | tee /dev/stderr | grep -q app-sandbox
+          codesign -d --entitlements - "$EXT" > /tmp/ent.txt; cat /tmp/ent.txt; grep -q app-sandbox /tmp/ent.txt
           test -f "$EXT/Contents/Resources/car.png"
           test -d "$EXT/Contents/Resources/Metadata.appintents"
           lipo -archs "$APP/Contents/MacOS/My IONIQ 5"
@@ -58,3 +62,19 @@ jobs:
         with:
           name: My-IONIQ-5-Mac
           path: mac/My-IONIQ-5-Mac.zip
+
+      # Like the screenshots branch: the newest app, pictures and logs in one place.
+      - name: Publish to the mac-build branch
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir out
+          cp -R shots/. out/ || true
+          cp My-IONIQ-5-Mac.zip out/ || true
+          cd out
+          git init -q
+          git checkout -q -b mac-build
+          git add .
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "Mac build for ${GITHUB_SHA::7}"
+          git push -f -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" mac-build
