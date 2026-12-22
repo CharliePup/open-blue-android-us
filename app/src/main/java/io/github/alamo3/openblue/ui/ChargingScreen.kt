@@ -59,28 +59,31 @@ fun ChargingScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
         ) {
             Freshness(st?.updatedAt, Modifier.padding(bottom = 8.dp))
             vm.session?.let { SessionCard(vm, it) }
-            if (st?.charging == true) LiveCharge(st)
+            if (st?.charging == true) LiveCharge(st, st.range?.let { vm.units.distanceText(it.toDouble(), st.rangeUnit) })
 
-            // Battery
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(st?.battery?.let { "$it%" } ?: "–", style = MaterialTheme.typography.displaySmall)
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    st?.range?.let { vm.units.distanceText(it.toDouble(), st.rangeUnit) } ?: "",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 6.dp),
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-            BatteryBar(st?.battery, st?.charging == true, Modifier.fillMaxWidth())
-            if (st != null) {
-                Text(
-                    chargingLine(st),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (st.charging) app.charge else scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
+            // The ring above already shows the level while charging.
+            if (st?.charging != true) {
+                // Battery
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(st?.battery?.let { "$it%" } ?: "–", style = MaterialTheme.typography.displaySmall)
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        st?.range?.let { vm.units.distanceText(it.toDouble(), st.rangeUnit) } ?: "",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 6.dp),
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                BatteryBar(st?.battery, st?.charging == true, Modifier.fillMaxWidth())
+                if (st != null) {
+                    Text(
+                        chargingLine(st),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (st.charging) app.charge else scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
             }
 
             // Start and stop: only the US API has these for ordinary (not paid in-app) charging.
@@ -377,7 +380,7 @@ private fun SessionFigure(label: String, value: String, modifier: Modifier) {
 
 /** While charging: the level as a ring, with power, finish time and limit. */
 @Composable
-private fun LiveCharge(st: CarStatus) {
+private fun LiveCharge(st: CarStatus, range: String?) {
     val app = AppTheme.colors
     val limit = st.chargeLimitAc ?: st.chargeLimitDc
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -392,6 +395,7 @@ private fun LiveCharge(st: CarStatus) {
                 st.chargeKw?.let { Text(powerText(it), style = MaterialTheme.typography.titleLarge, color = app.charge) }
             }
         }
+        range?.let { Text("$it of range", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
         finishTime(st)?.let {
             Text(
                 "Done around ${java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(it)}" + (limit?.let { l -> " · limit $l%" } ?: ""),
