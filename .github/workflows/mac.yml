@@ -1,0 +1,60 @@
+name: Build Mac app
+
+on:
+  push:
+    paths: ["mac/**", ".github/workflows/mac.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: mac
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Make the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build and run the checks
+        run: |
+          set -o pipefail
+          xcodebuild -project MyIoniq5.xcodeproj -scheme Check -configuration Debug -derivedDataPath build build -quiet
+          CAR_PNG=Resources/car.png build/Build/Products/Debug/Check shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Mac-widget-pictures
+          path: mac/shots
+
+      - name: Build the app
+        run: |
+          xcodebuild -project MyIoniq5.xcodeproj -scheme MyIoniq5 -configuration Release -derivedDataPath build \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" ONLY_ACTIVE_ARCH=NO build -quiet
+
+      - name: Verify and zip it
+        run: |
+          APP="build/Build/Products/Release/My IONIQ 5.app"
+          EXT="$APP/Contents/PlugIns/MyIoniq5Widget.appex"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          codesign -d --entitlements - "$EXT" | tee /dev/stderr | grep -q app-sandbox
+          test -f "$EXT/Contents/Resources/car.png"
+          test -d "$EXT/Contents/Resources/Metadata.appintents"
+          lipo -archs "$APP/Contents/MacOS/My IONIQ 5"
+          ditto -c -k --keepParent "$APP" "My-IONIQ-5-Mac.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: My-IONIQ-5-Mac
+          path: mac/My-IONIQ-5-Mac.zip
