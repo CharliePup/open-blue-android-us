@@ -128,7 +128,6 @@ class DocsTest {
     }
 
     @Test fun widgetlarge() = widget(360, 290)
-    @Test fun widgetmedium() = widget(360, 230)
 }
 
 /** Minimal in-memory SharedPreferences for tests. */

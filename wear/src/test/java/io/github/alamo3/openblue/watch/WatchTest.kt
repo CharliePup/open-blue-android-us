@@ -40,7 +40,7 @@ class WatchTest {
     }
 
     @Test fun findnear() = shot {
-        FindScreen(car, android.location.Location("demo").apply { latitude = 40.0012; longitude = -75.0008 }, 0f, true, {}, {}, {})
+        FindScreen(car, android.location.Location("demo").apply { latitude = 40.0012; longitude = -75.0008 }, null, true, {}, {}, {})
     }
 
     @Test fun distances() {
