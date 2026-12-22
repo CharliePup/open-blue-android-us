@@ -27,6 +27,10 @@ Source: "2024 Hyundai Ioniq 5 N" by Ddiaz Design (Sketchfab), CC BY-NC 4.0. Outp
 5. `cabinview.py car.glb studio.hdr cabin.png 1.08 700 1500 -2.4 2.4` cuts the roof off at
    1.08 m and renders the cabin from above for the climate screen
    (`res/drawable-nodpi/cabin_top.webp`); seat positions are in `ui/CabinView.kt`.
+6. `debadge.py car.glb` takes the N badges and the plate's N off, in place (no Blender needed).
+7. `sideview/side.py` renders the widget's side views (`res/drawable-nodpi/car_side_<paint>.webp`)
+   with a small software renderer, one per `CarPaint`. From the repo root:
+   `gcc -O3 -shared -fPIC tools/model/sideview/ras.c -o tools/model/sideview/ras.so -lm && python3 $PWD/tools/model/sideview/side.py`.
 
 Run with Blender's Python module (`pip install bpy`). Part names and hinge axes are mirrored in
 `ui/CarModel.kt` (`Part`).

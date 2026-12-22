@@ -35,6 +35,9 @@ object TempTables {
         table.firstOrNull { it.hex.equals(hex, true) }?.celsiusValue
             ?: listOf(TYPE_1, TYPE_0, TYPE_OTHER).firstNotNullOfOrNull { t -> t.firstOrNull { it.hex.equals(hex, true) }?.celsiusValue }
 
+    /** The °F the car shows for a set-point in °C, e.g. "74" for 23. */
+    fun fahrenheitFor(celsius: Double, table: List<Entry> = TYPE_1): String = nearest(table, celsius).fahrenheit
+
     fun nearest(table: List<Entry>, celsius: Double): Entry {
         val numeric = table.filterNot { it.isLimit }
         return numeric.minByOrNull { kotlin.math.abs((it.celsiusValue ?: 0.0) - celsius) } ?: table.first()

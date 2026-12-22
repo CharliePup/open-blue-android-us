@@ -24,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import io.github.alamo3.openblue.api.Brand
 import io.github.alamo3.openblue.api.ClimateSettings
 import io.github.alamo3.openblue.api.SeatWeather
 import io.github.alamo3.openblue.api.Weather
@@ -32,6 +31,7 @@ import io.github.alamo3.openblue.api.withoutMismatchedSeats
 import io.github.alamo3.openblue.data.SecureStore
 import io.github.alamo3.openblue.ui.AppTheme
 import io.github.alamo3.openblue.ui.OpenBlueTheme
+import io.github.alamo3.openblue.ui.Units
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -52,7 +52,7 @@ class ClimatePickerActivity : ComponentActivity() {
         }
         setContent {
             OpenBlueTheme {
-                Picker(options, weather, fahrenheit = store.brand == Brand.HYUNDAI_USA, onPick = { start(store, it, weather) }, onDismiss = ::finish)
+                Picker(options, weather, fahrenheit = Units.of(store).fahrenheit, onPick = { start(store, it, weather) }, onDismiss = ::finish)
             }
         }
     }

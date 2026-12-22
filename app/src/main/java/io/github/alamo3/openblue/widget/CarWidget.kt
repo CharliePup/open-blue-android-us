@@ -2,9 +2,16 @@ package io.github.alamo3.openblue.widget
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Shader
+import android.text.format.DateUtils
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
@@ -48,14 +55,17 @@ import io.github.alamo3.openblue.MainActivity
 import io.github.alamo3.openblue.R
 import io.github.alamo3.openblue.api.Brand
 import io.github.alamo3.openblue.data.SecureStore
+import io.github.alamo3.openblue.api.int
+import io.github.alamo3.openblue.ui.CarBody
+import io.github.alamo3.openblue.ui.CarPaint
 import io.github.alamo3.openblue.ui.CarStatus
+import io.github.alamo3.openblue.ui.Units
 import io.github.alamo3.openblue.ui.formatMinutes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import java.text.DateFormat
-import kotlin.math.roundToInt
 
 /** One extra status line on the widget. */
 data class Detail(val text: String, val alert: Boolean = false)
@@ -70,7 +80,7 @@ data class WidgetData(
     val line: String,
     val locked: Boolean?,
     val climateOn: Boolean,
-    val tempOutside: Int?,
+    val tempOutside: String?,
     /** "Locking…" while a command from the widget waits for the car. */
     val pending: String?,
     /** Extra status lines for the tall layout; [Detail.alert] ones need attention. */
@@ -87,6 +97,13 @@ data class WidgetData(
     val askClimate: Boolean = false,
     /** The account's API can start and stop charging. */
     val canCharge: Boolean = false,
+    /** AC or DC limit, whichever applies to how it's plugged in. */
+    val limit: Int? = null,
+    val odometer: String? = null,
+    /** "Parked · Home". */
+    val place: String = "",
+    /** When the car last reported, as a time (or a date if that wasn't today). */
+    val updated: String? = null,
 ) {
     companion object {
         /** A command still waiting after this long is shown as done; the notification says how it went. */
@@ -111,9 +128,13 @@ data class WidgetData(
             }
             val weather = store.lastWeather?.takeIf { now - it.fetchedAt < 3 * 3600_000L }
             val isUs = store.brand == Brand.HYUNDAI_USA
-            fun degrees(c: Double) = (if (isUs) c * 9 / 5 + 32 else c).roundToInt()
+            val units = Units.of(store)
+            val rawNote = store.widgetNote?.split('|', limit = 3)?.takeIf { it.size == 3 }
+            // "Refreshing…" is a state, not a result; ignore one left behind by a killed process.
+            val refreshing = rawNote?.get(2)?.endsWith("…") == true
             val pending = pendingAction(store, now)?.let { "${it.doing}…" }
-            val note = store.widgetNote?.split('|', limit = 3)?.takeIf { it.size == 3 }
+                ?: rawNote?.takeIf { refreshing && now - (it[1].toLongOrNull() ?: 0) < 60_000 }?.get(2)
+            val note = rawNote?.takeUnless { refreshing }
             // US accounts have no background checks, so an old "climate on" would stay forever.
             val climateOn = st?.climateOn == true && (
                 st.updatedAt == null || now - st.updatedAt.time < CLIMATE_MS || now - store.climateStartedAt < CLIMATE_MS
@@ -132,26 +153,39 @@ data class WidgetData(
                 if (open.isNotEmpty()) add(Detail("Open: " + open.joinToString(", "), alert = true))
                 if (st.locked == false) add(Detail("Unlocked", alert = true))
                 if (st.tireWarning) add(Detail("Tire pressure low", alert = true))
-                if (climateOn) add(Detail("Climate on" + (st.setTempC?.let { " · ${degrees(it)}°" } ?: "")))
+                if (climateOn) add(Detail("Climate on" + (st.setTempC?.let { " · ${units.setPoint(it)}°" } ?: "")))
                 if (st.pluggedIn && !st.charging) add(Detail("Plugged in"))
                 if (st.locked == true) add(Detail(if (open.isEmpty()) "Locked · all closed" else "Locked"))
                 if (!st.tireWarning) add(Detail("Tires OK"))
                 val limits = listOfNotNull(st.chargeLimitAc?.let { "AC $it%" }, st.chargeLimitDc?.let { "DC $it%" })
                 if (limits.isNotEmpty()) add(Detail("Limit " + limits.joinToString(" · ")))
             }
+            val body = CarBody.current(context)
+            val dcFast = st?.charging == true && st.chargeLimitDc != null &&
+                Json.parseToJsonElement(store.cachedStatus.orEmpty()).int("evStatus.batteryPlugin") == 1
             return WidgetData(
                 signedIn = signedIn,
                 name = v?.nickname?.ifBlank { null } ?: "Your car",
                 battery = st?.battery,
-                range = st?.range?.let { "$it ${st.rangeUnit}" },
+                range = st?.range?.let { units.distanceText(it.toDouble(), st.rangeUnit) },
                 charging = st?.charging == true,
                 line = line,
                 locked = st?.locked,
                 climateOn = climateOn,
-                tempOutside = weather?.tempC?.let(::degrees),
+                tempOutside = weather?.tempC?.let(units::temp),
                 pending = pending,
                 details = details,
-                still = io.github.alamo3.openblue.ui.CarBody.current(context).still,
+                still = if (body == CarBody.IONIQ5) CarPaint.current(context).side else body.still,
+                limit = if (dcFast) st?.chargeLimitDc else st?.chargeLimitAc,
+                odometer = store.caps?.let { c -> c.odometer?.let { units.distanceText(it, if (c.odometerUnit == 3) "mi" else "km") } },
+                place = listOfNotNull(
+                    if (st?.driving == true) "Driving" else "Parked",
+                    "Home".takeIf { st?.driving != true && store.carAtHome == true },
+                ).joinToString(" · "),
+                updated = st?.updatedAt?.let {
+                    if (DateUtils.isToday(it.time)) DateFormat.getTimeInstance(DateFormat.SHORT).format(it)
+                    else DateUtils.formatDateTime(context, it.time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_ALL)
+                },
                 battery12v = st?.battery12v,
                 note = note?.let { (_, at, text) ->
                     "$text at " + DateFormat.getTimeInstance(DateFormat.SHORT).format(at.toLongOrNull() ?: now)
@@ -171,7 +205,8 @@ data class WidgetData(
  * for a fingerprint over the home screen when "Confirm before unlocking" is on.
  */
 class CarWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Responsive(setOf(SMALL, WIDE, LARGE))
+    // The real size: the battery bar is drawn to fit, and a widget stack fixes the size anyway.
+    override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val data = withContext(Dispatchers.IO) { WidgetData.load(context) }
@@ -179,10 +214,6 @@ class CarWidget : GlanceAppWidget() {
     }
 
     companion object {
-        private val SMALL = DpSize(110.dp, 48.dp)
-        private val WIDE = DpSize(250.dp, 110.dp)
-        private val LARGE = DpSize(250.dp, 200.dp)
-
         /** Redraws every Open Blue widget from what's stored now. */
         suspend fun updateAll(context: Context) = CarWidget().updateAll(context)
     }
@@ -213,7 +244,7 @@ private fun openUnlock(context: Context) = actionStartActivity(
 private fun run(what: String) = actionRunCallback<WidgetAction>(actionParametersOf(WidgetAction.WHAT to what))
 
 @Composable
-private fun Content(context: Context, d: WidgetData) {
+internal fun Content(context: Context, d: WidgetData) {
     val size = LocalSize.current
     val c = GlanceTheme.colors
     Box(
@@ -227,7 +258,11 @@ private fun Content(context: Context, d: WidgetData) {
             }
             return@Box
         }
-        if (size.height < 100.dp) Small(d) else Full(context, d, tall = size.height >= 190.dp)
+        when {
+            size.height < 100.dp -> Small(d)
+            size.height >= 260.dp && size.width >= 280.dp -> Hero(context, d, size.width.value - 2 * HERO_PAD, size.height.value)
+            else -> Full(context, d, tall = size.height >= 190.dp)
+        }
     }
 }
 
@@ -259,7 +294,7 @@ private fun Header(d: WidgetData) {
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(d.name, style = TextStyle(color = c.onSurface, fontWeight = FontWeight.Medium, fontSize = 15.sp), maxLines = 1)
         Spacer(GlanceModifier.defaultWeight())
-        d.tempOutside?.let { Text("$it°", style = TextStyle(color = c.onSurfaceVariant, fontSize = 14.sp)) }
+        d.tempOutside?.let { Text(it, style = TextStyle(color = c.onSurfaceVariant, fontSize = 14.sp)) }
         Image(
             ImageProvider(R.drawable.ic_w_refresh), "Refresh",
             GlanceModifier.size(32.dp).padding(6.dp).clickable(run(WidgetAction.REFRESH)),
@@ -325,55 +360,170 @@ private fun Full(context: Context, d: WidgetData, tall: Boolean) {
             Header(d)
             Spacer(GlanceModifier.defaultWeight())
         }
-        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            // Lock and Unlock are both always there: the stored state can be out of date.
+        Buttons(context, d)
+    }
+}
+
+/** [dark] = on the large layout, which has its own dark colours. */
+@Composable
+private fun Buttons(context: Context, d: WidgetData, dark: Boolean = false) {
+    val c = GlanceTheme.colors
+    val plain = if (dark) WHITE else c.onSurface
+    val bg = if (dark) PANEL else c.secondaryContainer
+    val text = if (dark) WHITE else c.onSecondaryContainer
+    Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        // Lock and Unlock are both always there: the stored state can be out of date.
+        Button(
+            R.drawable.ic_w_lock, "Lock", if (d.locked == true) GREEN else plain,
+            run(WidgetAction.LOCK), GlanceModifier.defaultWeight(), bg, text,
+        )
+        Spacer(GlanceModifier.width(8.dp))
+        Button(
+            R.drawable.ic_w_lock_open, "Unlock", if (d.locked == false) RED else plain,
+            if (d.confirmUnlock) openUnlock(context) else run(WidgetAction.UNLOCK), GlanceModifier.defaultWeight(), bg, text,
+        )
+        Spacer(GlanceModifier.width(8.dp))
+        Button(
+            R.drawable.ic_w_air, if (d.climateOn) "Stop" else "Climate", if (d.climateOn) ORANGE else plain,
+            when {
+                d.climateOn -> run(WidgetAction.CLIMATE_STOP)
+                d.askClimate -> openPicker(context)
+                else -> run(WidgetAction.CLIMATE_START)
+            },
+            GlanceModifier.defaultWeight(), bg, text,
+        )
+        if (d.canCharge) {
+            Spacer(GlanceModifier.width(8.dp))
             Button(
-                icon = R.drawable.ic_w_lock, label = "Lock",
-                tint = if (d.locked == true) GREEN else c.onSurface,
-                action = run(WidgetAction.LOCK),
-                modifier = GlanceModifier.defaultWeight(),
+                R.drawable.ic_w_bolt, if (d.charging) "Stop" else "Charge", if (d.charging) GREEN else plain,
+                run(if (d.charging) WidgetAction.CHARGE_STOP else WidgetAction.CHARGE_START),
+                GlanceModifier.defaultWeight(), bg, text,
             )
-            Spacer(GlanceModifier.width(6.dp))
-            Button(
-                icon = R.drawable.ic_w_lock_open, label = "Unlock",
-                tint = if (d.locked == false) RED else c.onSurface,
-                action = if (d.confirmUnlock) openUnlock(context) else run(WidgetAction.UNLOCK),
-                modifier = GlanceModifier.defaultWeight(),
-            )
-            Spacer(GlanceModifier.width(6.dp))
-            Button(
-                icon = R.drawable.ic_w_air,
-                label = if (d.climateOn) "Stop" else "Climate",
-                tint = if (d.climateOn) ORANGE else c.onSurface,
-                action = when {
-                    d.climateOn -> run(WidgetAction.CLIMATE_STOP)
-                    d.askClimate -> openPicker(context)
-                    else -> run(WidgetAction.CLIMATE_START)
-                },
-                modifier = GlanceModifier.defaultWeight(),
-            )
-            if (d.canCharge) {
-                Spacer(GlanceModifier.width(6.dp))
-                Button(
-                    icon = R.drawable.ic_w_bolt,
-                    label = if (d.charging) "Stop" else "Charge",
-                    tint = if (d.charging) GREEN else c.onSurface,
-                    action = run(if (d.charging) WidgetAction.CHARGE_STOP else WidgetAction.CHARGE_START),
-                    modifier = GlanceModifier.defaultWeight(),
-                )
-            }
         }
     }
 }
 
+private const val HERO_PAD = 16f
+private const val BAR_HEIGHT = 58f
+private val WHITE = ColorProvider(Color(0xFFF4F6F8))
+private val MUTED = ColorProvider(Color(0xFFA3ABB3))
+private val PANEL = ColorProvider(Color(0xFF262B31))
+
+/**
+ * The large layout (a full-size widget stack): the car from the side with its range, a battery bar
+ * across the whole width with the charge limit marked, a row of details, and the buttons.
+ */
 @Composable
-private fun Button(icon: Int, label: String, tint: ColorProvider, action: androidx.glance.action.Action, modifier: GlanceModifier) {
+private fun Hero(context: Context, d: WidgetData, width: Float, height: Float) {
+    val alert = d.details.firstOrNull { it.alert }?.text
+    Column(GlanceModifier.fillMaxSize().background(ColorProvider(Color(0xFF15181C))).padding(HERO_PAD.dp)) {
+        Row(GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
+            Image(
+                ImageProvider(d.still), d.name, GlanceModifier.defaultWeight().fillMaxHeight(),
+                contentScale = ContentScale.Fit,
+            )
+            Spacer(GlanceModifier.width(10.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Text(d.name, style = TextStyle(color = MUTED, fontWeight = FontWeight.Medium, fontSize = 14.sp), maxLines = 1)
+                Text(d.place, style = TextStyle(color = WHITE, fontSize = 13.sp), maxLines = 1)
+                val (number, unit) = (d.range ?: "– ").split(' ', limit = 2)
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(number, style = TextStyle(color = WHITE, fontSize = 44.sp), maxLines = 1)
+                    Text(unit, style = TextStyle(color = MUTED, fontSize = 16.sp), modifier = GlanceModifier.padding(start = 3.dp, bottom = 8.dp), maxLines = 1)
+                }
+            }
+        }
+        Spacer(GlanceModifier.height(8.dp))
+        Box(GlanceModifier.fillMaxWidth().height(BAR_HEIGHT.dp), contentAlignment = Alignment.CenterStart) {
+            Image(
+                ImageProvider(batteryBar(width, d.battery, d.limit, d.charging)),
+                "Battery ${d.battery ?: "unknown"}%", GlanceModifier.fillMaxSize(), contentScale = ContentScale.FillBounds,
+            )
+            Row(GlanceModifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(d.battery?.let { "$it%" } ?: "–", style = TextStyle(color = WHITE, fontWeight = FontWeight.Bold, fontSize = 26.sp))
+                if (d.charging) Image(ImageProvider(R.drawable.ic_w_bolt), "Charging", GlanceModifier.size(20.dp), colorFilter = ColorFilter.tint(WHITE))
+                Spacer(GlanceModifier.width(12.dp))
+                Text(
+                    d.pending ?: d.note?.takeUnless { d.noteOk } ?: alert ?: d.note
+                        ?: (if (d.charging) d.line else d.limit?.let { "Charge limit $it%" }).orEmpty(),
+                    style = TextStyle(color = WHITE, fontSize = 14.sp), maxLines = 1, modifier = GlanceModifier.defaultWeight(),
+                )
+            }
+        }
+        Spacer(GlanceModifier.height(8.dp))
+        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val chips = listOfNotNull(
+                d.battery12v?.let { Chip(R.drawable.ic_w_battery12, "$it%", if (it < 40) RED else WHITE, "12-volt battery") },
+                d.odometer?.let { Chip(R.drawable.ic_w_odometer, it, WHITE, "Odometer") },
+                d.tempOutside?.let { Chip(R.drawable.ic_w_temp, it, WHITE, "Outside temperature") },
+                Chip(R.drawable.ic_w_refresh, d.updated ?: "Refresh", WHITE, "Refresh. Last updated", refresh = true),
+            )
+            chips.forEachIndexed { i, chip ->
+                Row(
+                    GlanceModifier.defaultWeight().height(34.dp).padding(end = if (i < chips.lastIndex) 6.dp else 0.dp),
+                ) {
+                    Row(
+                        GlanceModifier.fillMaxSize().background(PANEL).cornerRadius(17.dp)
+                            .let { if (chip.refresh) it.clickable(run(WidgetAction.REFRESH)) else it },
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Image(ImageProvider(chip.icon), chip.about, GlanceModifier.size(16.dp), colorFilter = ColorFilter.tint(MUTED))
+                        Spacer(GlanceModifier.width(5.dp))
+                        Text(chip.text, style = TextStyle(color = chip.color, fontWeight = FontWeight.Medium, fontSize = 13.sp), maxLines = 1)
+                    }
+                }
+            }
+        }
+        Spacer(GlanceModifier.height(if (height >= 300f) 10.dp else 6.dp))
+        Buttons(context, d, dark = true)
+    }
+}
+
+private class Chip(val icon: Int, val text: String, val color: ColorProvider, val about: String, val refresh: Boolean = false)
+
+/** The battery bar as a picture [width] dp wide: a rounded track, the charge, and a tick at the limit. */
+private fun batteryBar(width: Float, battery: Int?, limit: Int?, charging: Boolean): Bitmap {
+    val scale = 2f
+    val w = (width.coerceIn(100f, 900f) * scale)
+    val h = BAR_HEIGHT * scale
+    val bmp = Bitmap.createBitmap(w.toInt(), h.toInt(), Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bmp)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    canvas.clipPath(Path().apply { addRoundRect(RectF(0f, 0f, w, h), h * 0.36f, h * 0.36f, Path.Direction.CW) })
+    paint.color = 0xFF262B31.toInt()
+    canvas.drawRect(0f, 0f, w, h, paint)
+    if (battery != null) {
+        val (from, to) = when {
+            charging -> 0xFF14693F to 0xFF23965C
+            battery <= 10 -> 0xFF8E2B26 to 0xFFC4423B
+            battery <= 20 -> 0xFF8A4A1D to 0xFFBF6A2C
+            else -> 0xFF1F4A82 to 0xFF2F6DB8
+        }
+        val end = w * battery.coerceIn(0, 100) / 100f
+        paint.shader = LinearGradient(0f, 0f, end.coerceAtLeast(1f), 0f, from.toInt(), to.toInt(), Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, end, h, paint)
+        paint.shader = null
+    }
+    if (limit != null && limit in 1..99) {
+        paint.color = 0xB3FFFFFF.toInt()
+        val x = w * limit / 100f
+        canvas.drawRoundRect(RectF(x - 2f, h * 0.24f, x + 2f, h * 0.76f), 2f, 2f, paint)
+    }
+    return bmp
+}
+
+@Composable
+private fun Button(
+    icon: Int, label: String, tint: ColorProvider, action: androidx.glance.action.Action, modifier: GlanceModifier,
+    background: ColorProvider = GlanceTheme.colors.secondaryContainer,
+    text: ColorProvider = GlanceTheme.colors.onSecondaryContainer,
+) {
     Column(
-        modifier.height(48.dp).background(GlanceTheme.colors.secondaryContainer).cornerRadius(16.dp).clickable(action),
+        modifier.height(48.dp).background(background).cornerRadius(16.dp).clickable(action),
         verticalAlignment = Alignment.CenterVertically,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Image(ImageProvider(icon), null, GlanceModifier.size(20.dp), colorFilter = ColorFilter.tint(tint))
-        Text(label, style = TextStyle(color = GlanceTheme.colors.onSecondaryContainer, fontSize = 11.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+        Text(label, style = TextStyle(color = text, fontSize = 11.sp, fontWeight = FontWeight.Medium), maxLines = 1)
     }
 }

@@ -46,7 +46,7 @@ fun VehicleScreen(vm: MainViewModel, onBack: () -> Unit) {
             HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))
             SectionTitle("Battery and charging")
             DetailRow("Battery", st.battery?.let { "$it%" } ?: "Unknown")
-            DetailRow("Range", st.range?.let { "$it ${st.rangeUnit}" } ?: "Unknown")
+            DetailRow("Range", st.range?.let { vm.units.distanceText(it.toDouble(), st.rangeUnit) } ?: "Unknown")
             DetailRow("Charging", chargingLine(st), if (st.charging) app.charge else MaterialTheme.colorScheme.onSurface)
             if (st.chargeLimitAc != null) DetailRow("Charge limit, AC", "${st.chargeLimitAc}%")
             if (st.chargeLimitDc != null) DetailRow("Charge limit, DC fast", "${st.chargeLimitDc}%")
@@ -64,7 +64,7 @@ fun VehicleScreen(vm: MainViewModel, onBack: () -> Unit) {
             HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))
             SectionTitle("Car")
             DetailRow("Tire pressure", if (st.tireWarning) "Check tires" else "OK", if (st.tireWarning) app.alert else MaterialTheme.colorScheme.onSurface)
-            caps.odometer?.let { DetailRow("Odometer", "${it.toInt()} ${if (caps.odometerUnit == 3) "mi" else "km"}") }
+            caps.odometer?.let { DetailRow("Odometer", vm.units.distanceText(it, if (caps.odometerUnit == 3) "mi" else "km")) }
             if (v != null) DetailRow("Model", listOfNotNull(v.year, v.model.ifBlank { null }, caps.trim).joinToString(" "))
             if (v != null) DetailRow("VIN", v.vin)
 

@@ -426,9 +426,7 @@ class MainViewModel(
         store.cachedStatus = s.toString()
         // USA: if the status envelope carried the car's coordinates, seed the
         // map from them — no rate-limited findMyCar call needed.
-        if (isUs && location == null) {
-            usa.lastStatusCoord?.let { location = it; store.lastLocation = it }
-        }
+        if (isUs) usa.lastStatusCoord?.let { if (store.takeStatusLocation(it)) location = it }
         updateWidgets()
     }
 
@@ -556,7 +554,7 @@ class MainViewModel(
 
     /** Why [settings]' seats don't suit the weather right now, or null. */
     fun seatWarning(settings: ClimateSettings = editor): String? =
-        io.github.alamo3.openblue.api.SeatWeather.warning(settings.seats, weather?.takeIf { fresh(it.fetchedAt, 3 * 60) })
+        io.github.alamo3.openblue.api.SeatWeather.warning(settings.seats, weather?.takeIf { fresh(it.fetchedAt, 3 * 60) }, units.fahrenheit)
 
     /**
      * Starts climate, unless the seats don't suit the weather (heated on a warm day, cooled on a
@@ -1591,6 +1589,38 @@ class MainViewModel(
         updateWidgets()  // its Unlock button asks, or doesn't
     }
 
+    var tempUnit by mutableStateOf(store.tempUnit)
+        private set
+    var distanceUnit by mutableStateOf(store.distanceUnit)
+        private set
+    /** Units for the whole app; read on every draw, so a change on the phone is picked up too. */
+    val units: io.github.alamo3.openblue.ui.Units get() = io.github.alamo3.openblue.ui.Units.of(tempUnit, distanceUnit)
+
+    fun changeTempUnit(u: io.github.alamo3.openblue.ui.TempUnit) {
+        store.tempUnit = u
+        tempUnit = u
+        updateWidgets()
+    }
+
+    fun changeDistanceUnit(u: io.github.alamo3.openblue.ui.DistanceUnit) {
+        store.distanceUnit = u
+        distanceUnit = u
+        updateWidgets()
+    }
+
+    var home by mutableStateOf(store.homeLocation)
+        private set
+    /** Whether the car's last known location is the saved home (null when either is unknown). */
+    val carAtHome: Boolean? get() = home?.let { h -> location?.let { it.metresTo(h) < 150 } }
+
+    /** Saves the car's current location as home, or forgets it. */
+    fun changeHome(set: Boolean) {
+        val h = if (set) location ?: return else null
+        store.homeLocation = h
+        home = h
+        updateWidgets()
+    }
+
     var widgetAskClimate by mutableStateOf(store.widgetAskClimate)
         private set
 
@@ -1841,6 +1871,7 @@ class MainViewModel(
     fun changeCarPaint(paint: io.github.alamo3.openblue.ui.CarPaint) {
         carPaint = paint
         if (online) io.github.alamo3.openblue.ui.CarPaint.set(getApplication(), paint)
+        updateWidgets()
     }
 
     /** Screenshots: show another body and colour. */
@@ -2017,6 +2048,10 @@ class MainViewModel(
         store.soundPlacement = p
         soundCtl?.padSign = p.takeIf { it != 0 }
     }
+
+    /** Hidden for an IONIQ 5 that isn't an N; a sound that's already playing can still be stopped. */
+    val showEngineSound: Boolean
+        get() = soundOn || autoSound || !io.github.alamo3.openblue.ui.CarBody.isPlainIoniq5(vehicle?.model, vehicle?.nickname, caps.trim)
 
     var autoSound by mutableStateOf(store.autoSound)
         private set

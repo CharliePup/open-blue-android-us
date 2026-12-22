@@ -75,15 +75,11 @@ fun ClimateScreen(vm: MainViewModel, onBack: () -> Unit) {
     val st = vm.status?.let { CarStatus.from(it, vm.tempTable) }
     val running = st?.climateOn == true
     val temps = vm.tempTable.filterNot { it.isLimit }.mapNotNull { it.celsiusValue }.distinct().sorted()
-    // Hyundai USA accounts think in Fahrenheit: the temp table carries both scales, so
-    // render the Fahrenheit label of the entry nearest the Celsius working value.
-    val usF = vm.isUs
-    fun disp(c: Double): String = if (usF) {
-        vm.tempTable.filterNot { it.isLimit }
-            .minByOrNull { kotlin.math.abs((it.celsiusValue ?: 0.0) - c) }?.fahrenheit
-            ?: ClimateSettings.fmt(c * 9.0 / 5.0 + 32.0)
+    val units = vm.units
+    fun disp(c: Double): String = if (units.fahrenheit) {
+        io.github.alamo3.openblue.api.TempTables.fahrenheitFor(c, vm.tempTable)
     } else ClimateSettings.fmt(c)
-    val unit = if (usF) "°F" else "°C"
+    val unit = units.tempLabel
     var saving by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(Unit) { vm.refreshWeather() }
 
@@ -166,7 +162,7 @@ fun ClimateScreen(vm: MainViewModel, onBack: () -> Unit) {
             )
             vm.weather?.let { w ->
                 if (seatWarning == null) Text(
-                    "${ClimateSettings.fmt(Math.round(if (usF) w.tempC * 9.0 / 5.0 + 32.0 else w.tempC).toDouble())}° outside" + (if (vm.weatherNearPhone) " near you" else "") +
+                    "${units.temp(w.tempC)} outside" + (if (vm.weatherNearPhone) " near you" else "") +
                         w.summary.takeIf { it.isNotBlank() }?.let { ", ${it.lowercase()}" }.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant,
@@ -228,6 +224,7 @@ fun ClimateScreen(vm: MainViewModel, onBack: () -> Unit) {
                     presets.forEach { (p, fromServer, isDefault) ->
                         PresetCard(
                             settings = p,
+                            fahrenheit = units.fahrenheit,
                             caption = when {
                                 isDefault -> "Bluelink default"
                                 fromServer -> "From Bluelink"
@@ -251,7 +248,7 @@ fun ClimateScreen(vm: MainViewModel, onBack: () -> Unit) {
             title = { Text("Save preset") },
             text = {
                 Column {
-                    Text(e.summary(), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+                    Text(e.summary(units.fahrenheit), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
                     Spacer(Modifier.height(12.dp))
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true)
                 }
@@ -299,6 +296,7 @@ private fun PowerButton(running: Boolean, enabled: Boolean, onClick: () -> Unit)
 @Composable
 private fun PresetCard(
     settings: ClimateSettings,
+    fahrenheit: Boolean,
     caption: String,
     enabled: Boolean,
     onStart: () -> Unit,
@@ -317,7 +315,7 @@ private fun PresetCard(
         Text(settings.name, style = MaterialTheme.typography.titleMedium)
         Text(caption, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
-        Text(settings.summary(), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, minLines = 3, maxLines = 3)
+        Text(settings.summary(fahrenheit), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, minLines = 3, maxLines = 3)
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(

@@ -40,6 +40,8 @@ data class CarStatus(
     val battery12v: Int?,
     val tireWarning: Boolean,
     val updatedAt: Date?,
+    /** Switched on by the driver, as far as the last report says (not for remote climate). */
+    val driving: Boolean = false,
 ) {
     companion object {
         private val DOORS = listOf("front left" to "frontLeft", "front right" to "frontRight", "rear left" to "backLeft", "rear right" to "backRight")
@@ -79,6 +81,7 @@ data class CarStatus(
                 battery12v = s.int("battery.batSoc"),
                 tireWarning = (s.int("tirePressureLamp.tirePressureLampAll") ?: 0) != 0,
                 updatedAt = s.str("lastStatusDate")?.let { parseDate(it) },
+                driving = s.bool("engine") == true && s.bool("airCtrlOn") != true,
             )
         }
 

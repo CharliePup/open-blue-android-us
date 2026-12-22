@@ -14,3 +14,7 @@ build/
 
 # US fork working files (reference clones, not part of the app)
 research/
+
+tools/model/sideview/ras.so
+sides.png
+__pycache__/

@@ -94,13 +94,13 @@ object SeatWeather {
     /** At or below this, cooled seats are probably a mistake. */
     const val COLD_C = 12.0
 
-    fun warning(seats: List<Int>, weather: Weather?): String? {
+    fun warning(seats: List<Int>, weather: Weather?, fahrenheit: Boolean = false): String? {
         weather ?: return null
         val t = weather.tempC
         val levels = seats.map { SeatLevel.of(it) }
         val heated = levels.count { it.isHeat }
         val cooled = levels.count { it.isCool }
-        val shown = ClimateSettings.fmt(round(t * 2) / 2)
+        val shown = if (fahrenheit) round(t * 9 / 5 + 32).toInt().toString() else ClimateSettings.fmt(round(t * 2) / 2)
         return when {
             heated > 0 && t >= WARM_C ->
                 "It's $shown° outside. Heat ${if (heated == 1) "a seat" else "$heated seats"} anyway?"

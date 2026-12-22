@@ -63,7 +63,7 @@ fun ChargingScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
                 Text(st?.battery?.let { "$it%" } ?: "–", style = MaterialTheme.typography.displaySmall)
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    st?.range?.let { "$it ${st.rangeUnit}" } ?: "",
+                    st?.range?.let { vm.units.distanceText(it.toDouble(), st.rangeUnit) } ?: "",
                     style = MaterialTheme.typography.titleLarge,
                     color = scheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 6.dp),

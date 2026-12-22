@@ -79,7 +79,20 @@ fun LocationScreen(vm: MainViewModel, onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = scheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(16.dp))
+            if (loc != null) {
+                androidx.compose.material3.TextButton(
+                    onClick = { vm.changeHome(vm.carAtHome != true) },
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                ) {
+                    Text(
+                        when {
+                            vm.carAtHome == true -> "This is Home · Remove"
+                            vm.home != null -> "Move Home here"
+                            else -> "Save as Home"
+                        },
+                    )
+                }
+            } else Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 BigButton(Icons.Rounded.Directions, "Directions", primary = true, enabled = loc != null, modifier = Modifier.weight(1f)) {
                     loc ?: return@BigButton

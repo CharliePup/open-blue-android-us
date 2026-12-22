@@ -152,6 +152,37 @@ class SecureStore(private val prefs: SharedPreferences) {
         get() = read("widgetPending")
         set(v) = write("widgetPending", v)
 
+    var tempUnit: io.github.alamo3.openblue.ui.TempUnit
+        get() = io.github.alamo3.openblue.ui.TempUnit.entries.firstOrNull { it.name == read("tempUnit") } ?: io.github.alamo3.openblue.ui.TempUnit.PHONE
+        set(v) = write("tempUnit", v.name)
+    var distanceUnit: io.github.alamo3.openblue.ui.DistanceUnit
+        get() = io.github.alamo3.openblue.ui.DistanceUnit.entries.firstOrNull { it.name == read("distanceUnit") } ?: io.github.alamo3.openblue.ui.DistanceUnit.PHONE
+        set(v) = write("distanceUnit", v.name)
+
+    /** Where "Home" is, saved from the Location screen. Stays on the phone. */
+    var homeLocation: CarLocation?
+        get() = read("homeLocation")?.let { runCatching { json.decodeFromString<CarLocation>(it) }.getOrNull() }
+        set(v) = write("homeLocation", v?.let { json.encodeToString(it) })
+
+    /** The car's last known location is at the saved home; null when either is unknown. */
+    val carAtHome: Boolean?
+        get() {
+            val home = homeLocation ?: return null
+            return lastLocation?.let { it.metresTo(home) < 150 }
+        }
+
+    /**
+     * Takes a position that came along with a status, unless it's the same one as last time: a
+     * repeat may be older than what "Locate" found since. True when it was taken.
+     */
+    fun takeStatusLocation(c: CarLocation): Boolean {
+        val key = "${c.lat},${c.lon}"
+        if (lastLocation != null && read("statusLocation") == key) return false
+        write("statusLocation", key)
+        lastLocation = c
+        return true
+    }
+
     /** How the last widget command went, shown until the next one or a refresh: "ok|millis|text". */
     var widgetNote: String?
         get() = read("widgetNote")

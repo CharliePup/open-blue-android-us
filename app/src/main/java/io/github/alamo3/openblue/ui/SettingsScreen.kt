@@ -107,7 +107,12 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text("Paint", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 14.dp, bottom = 8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween) {
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            androidx.compose.foundation.layout.FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+            ) {
                 CarPaint.entries.forEach { p ->
                     val sel = vm.carPaint == p
                     androidx.compose.foundation.layout.Box(
@@ -120,6 +125,32 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
                     )
                 }
             }
+
+            Text(
+                vm.carPaint.label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+
+            HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 16.dp))
+            SectionTitle("Units")
+            Picker(
+                label = "Temperature",
+                options = TempUnit.entries.toList(),
+                selected = vm.tempUnit,
+                optionLabel = { it.label },
+                onSelect = { vm.changeTempUnit(it) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Picker(
+                label = "Distance",
+                options = DistanceUnit.entries.toList(),
+                selected = vm.distanceUnit,
+                optionLabel = { it.label },
+                onSelect = { vm.changeDistanceUnit(it) },
+                modifier = Modifier.fillMaxWidth(),
+            )
 
             HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 16.dp))
             SectionTitle("Security")

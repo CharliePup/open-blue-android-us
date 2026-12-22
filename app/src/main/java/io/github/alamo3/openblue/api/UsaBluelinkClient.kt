@@ -491,7 +491,8 @@ class UsaBluelinkClient(private val store: SecureStore) {
                 out["airTemp"] = buildJsonObject { put("value", e.hex); put("unit", 0); put("hvacTempType", 1) }
             }
             else -> raw.toDoubleOrNull()?.let { f ->
-                val entry = TempTables.nearest(table, (f - 32.0) * 5.0 / 9.0)
+                val entry = table.firstOrNull { it.fahrenheit == f.roundToInt().toString() }
+                    ?: TempTables.nearest(table, (f - 32.0) * 5.0 / 9.0)
                 out["airTemp"] = buildJsonObject { put("value", entry.hex); put("unit", 0); put("hvacTempType", 1) }
             }
         }
@@ -581,6 +582,9 @@ class UsaBluelinkClient(private val store: SecureStore) {
         body: JsonObject?,
         serviceType: String = "REMOTE_POLL",
     ): String {
+        // The gen and vin headers come from enrollment. Without this, a command sent from a fresh
+        // process (the widget) that didn't look them up itself went out as a gen-2 car's.
+        detailsFor(vehicleId)
         val reply = request("POST", API_BASE + path, body, vehicleHeaders(vehicleId))
         diag("cmd $path", reply.body)
         val tid = extractTid(reply.headers)
@@ -605,9 +609,11 @@ class UsaBluelinkClient(private val store: SecureStore) {
      * gen-3 EVs add duration + seats; ICE always takes the full body with a numeric temp.
      */
     suspend fun startClimate(vehicle: VehicleInfo, s: ClimateSettings): String = authed {
-        val tempF = ((s.tempC * 9.0 / 5.0) + 32.0).roundToInt().coerceIn(62, 81)
         val gen = detailsFor(vehicle.id).str("vehicleGeneration") ?: "2"
         val isEv = vehicle.fuelKindCode == "E"
+        // The same °F label the app shows for this step (74 for 23 °C; converting exactly gives 73).
+        val table = TempTables.forVehicle(if (isEv) 1 else 0, vehicle.model, vehicle.fuelKindCode)
+        val tempF = TempTables.fahrenheitFor(s.tempC, table).toInt().coerceIn(62, 82)
         val body = when {
             isEv && gen == "2" -> buildJsonObject {
                 put("airCtrl", if (s.climateOn) 1 else 0)

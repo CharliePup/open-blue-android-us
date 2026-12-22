@@ -55,7 +55,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.unit.dp
 import io.github.alamo3.openblue.MainViewModel
-import io.github.alamo3.openblue.api.ClimateSettings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -95,7 +94,7 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
                 Text(st?.battery?.let { "$it%" } ?: "–", style = MaterialTheme.typography.displaySmall)
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    st?.range?.let { "$it ${st.rangeUnit}" } ?: "",
+                    st?.range?.let { vm.units.distanceText(it.toDouble(), st.rangeUnit) } ?: "",
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 6.dp),
@@ -139,9 +138,7 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
                     val climateOn = st?.climateOn == true
                     RoundControl(
                         icon = Icons.Rounded.Air,
-                        label = if (climateOn) (st?.setTempC?.let { c ->
-                            if (vm.isUs) "${ClimateSettings.fmt(c * 9.0 / 5.0 + 32.0)}° on" else "${ClimateSettings.fmt(c)}° on"
-                        } ?: "On") else "Climate",
+                        label = if (climateOn) (st?.setTempC?.let { c -> "${vm.units.setPoint(c)}° on" } ?: "On") else "Climate",
                         active = climateOn,
                         tint = if ((st?.setTempC ?: vm.editor.tempC) >= 20) app.heat else app.cool,
                         onClick = { open(Route.Climate) },
@@ -190,11 +187,11 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
             }
             NavRow(
                 Icons.Rounded.Place, "Location",
-                vm.location?.let { l -> listOfNotNull(vm.place, "located ${relativeTime(java.util.Date(l.fetchedAt))}").joinToString(" · ").replaceFirstChar { it.uppercase() } }
+                vm.location?.let { l -> listOfNotNull(if (vm.carAtHome == true) "Home" else vm.place, "located ${relativeTime(java.util.Date(l.fetchedAt))}").joinToString(" · ").replaceFirstChar { it.uppercase() } }
                     ?: "Find your car on a map",
                 onClick = { open(Route.Location) },
             )
-            NavRow(
+            if (vm.showEngineSound) NavRow(
                 Icons.Rounded.GraphicEq, "Engine sound",
                 if (vm.soundOn) "On · ${vm.engineSound.label}" else "A virtual engine that follows the car",
                 onClick = { open(Route.Sound) },
@@ -202,7 +199,8 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
             )
             NavRow(Icons.Rounded.DirectionsCar, "Vehicle", st?.let { vehicleLine(it) }, onClick = { open(Route.Vehicle) },
                 iconTint = if (st != null && needsAttention(st)) app.alert else MaterialTheme.colorScheme.onSurface)
-            NavRow(Icons.Rounded.Schedule, "Schedules", if (isEv) "Climate starts and a charging window" else "Climate starts", onClick = { open(Route.Schedules) })
+            // Schedules use the Canadian service; for US accounts the screen could only show an error.
+            if (!vm.isUs) NavRow(Icons.Rounded.Schedule, "Schedules", if (isEv) "Climate starts and a charging window" else "Climate starts", onClick = { open(Route.Schedules) })
             if (vm.brand.hasStore) {
                 NavRow(Icons.Rounded.Storefront, "Bluelink Store", "Features on demand from Hyundai", onClick = { open(Route.Store) })
             }
@@ -254,9 +252,9 @@ fun vehicleLine(st: CarStatus): String {
 @Composable
 private fun PlaceAndWeather(vm: MainViewModel, onClick: () -> Unit) {
     val w = vm.weather
-    val place = vm.place ?: if (vm.location != null) "Car located" else null
+    val place = if (vm.carAtHome == true) "Home" else vm.place ?: if (vm.location != null) "Car located" else null
     if (w == null && place == null) return
-    val weather = w?.let { listOf("${ClimateSettings.fmt(Math.round(it.tempC).toDouble())}°", it.summary).filter { s -> s.isNotBlank() }.joinToString(" ") }
+    val weather = w?.let { listOf(vm.units.temp(it.tempC), it.summary).filter { s -> s.isNotBlank() }.joinToString(" ") }
     Row(
         Modifier.padding(top = 4.dp).clip(MaterialTheme.shapes.small).clickable(onClick = onClick).padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -60,6 +60,8 @@ class WidgetAction : ActionCallback {
                 if (WidgetData.pendingAction(store) != null) return
                 store.widgetPending = "${action.name}|${System.currentTimeMillis()}"
                 store.widgetNote = null
+            } else {
+                SecureStore(context).widgetNote = "true|${System.currentTimeMillis()}|Refreshing…"
             }
             val req = OneTimeWorkRequestBuilder<WidgetCommandWorker>()
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
@@ -117,6 +119,7 @@ class WidgetCommandWorker(context: Context, params: WorkerParameters) : Coroutin
                 if (action == null) {
                     // Refresh: what Bluelink already has, without waking the car.
                     store.cachedStatus = usa.cachedStatus(v.id).toString()
+                    usa.lastStatusCoord?.let { store.takeStatusLocation(it) }
                     store.widgetNote = null
                 } else {
                     val tx = when (action) {

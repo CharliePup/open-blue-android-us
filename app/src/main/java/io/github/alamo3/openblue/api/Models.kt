@@ -170,7 +170,7 @@ data class ClimateSettings(
 
     /** Short plain-language description, e.g. "22 °C for 10 min, defrost, 2 seats heated". */
     fun summary(fahrenheit: Boolean = false): String {
-        val temp = if (fahrenheit) "${Math.round(tempC * 9 / 5 + 32)} °F" else "${fmt(tempC)} °C"
+        val temp = if (fahrenheit) "${TempTables.fahrenheitFor(tempC)} °F" else "${fmt(tempC)} °C"
         val parts = mutableListOf<String>()
         parts += if (climateOn) "$temp for $durationMin min" else "Fan only for $durationMin min"
         if (defrost) parts += "defrost"
@@ -216,4 +216,12 @@ data class CarLocation(
     val time: String? = null,
     /** When the app asked (ms since epoch). */
     val fetchedAt: Long = 0,
-)
+) {
+    fun metresTo(o: CarLocation): Double {
+        val dLat = Math.toRadians(o.lat - lat)
+        val dLon = Math.toRadians(o.lon - lon)
+        val h = Math.pow(Math.sin(dLat / 2), 2.0) +
+            Math.cos(Math.toRadians(lat)) * Math.cos(Math.toRadians(o.lat)) * Math.pow(Math.sin(dLon / 2), 2.0)
+        return 2 * 6_371_000 * Math.asin(Math.sqrt(h))
+    }
+}

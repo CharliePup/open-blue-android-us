@@ -92,9 +92,9 @@ private fun ErrorLine(text: String, retry: () -> Unit) {
 private fun ClimateEditor(vm: MainViewModel, saved: ClimateSchedule) {
     var draft by remember(saved) { mutableStateOf(saved) }
     val temps = vm.tempTable.filterNot { it.isLimit }.mapNotNull { it.celsiusValue }.distinct().sorted()
-    SlotEditor("Schedule 1", draft.first, temps) { draft = draft.copy(first = it) }
+    SlotEditor("Schedule 1", draft.first, temps, vm.units) { draft = draft.copy(first = it) }
     HorizontalDivider(color = AppTheme.colors.hairline, modifier = Modifier.padding(vertical = 12.dp))
-    SlotEditor("Schedule 2", draft.second, temps) { draft = draft.copy(second = it) }
+    SlotEditor("Schedule 2", draft.second, temps, vm.units) { draft = draft.copy(second = it) }
     Spacer(Modifier.height(12.dp))
     Button(onClick = { vm.saveClimateSchedule(draft) }, enabled = vm.canAct && draft != saved) { Text("Save climate schedule") }
     Text(
@@ -106,10 +106,10 @@ private fun ClimateEditor(vm: MainViewModel, saved: ClimateSchedule) {
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun SlotEditor(title: String, slot: ClimateSlot, temps: List<Double>, onChange: (ClimateSlot) -> Unit) {
+private fun SlotEditor(title: String, slot: ClimateSlot, temps: List<Double>, units: Units, onChange: (ClimateSlot) -> Unit) {
     SettingSwitch(
         title,
-        if (slot.on) "${slot.time.label} · ${daysLabel(slot.days)} · ${slot.tempC.fmt()} °C" else "Off",
+        if (slot.on) "${slot.time.label} · ${daysLabel(slot.days)} · ${units.setPoint(slot.tempC)} ${units.tempLabel}" else "Off",
         slot.on,
     ) { onChange(slot.copy(on = it)) }
     if (!slot.on) return
@@ -142,7 +142,7 @@ private fun SlotEditor(title: String, slot: ClimateSlot, temps: List<Double>, on
         Text("Temperature", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         val i = temps.indexOfFirst { it >= slot.tempC }.let { if (it < 0) temps.lastIndex else it }
         TextButton(onClick = { temps.getOrNull(i - 1)?.let { onChange(slot.copy(tempC = it)) } }, enabled = i > 0) { Text("−") }
-        Text("${(temps.getOrNull(i) ?: slot.tempC).fmt()} °C", style = MaterialTheme.typography.titleMedium)
+        Text("${units.setPoint(temps.getOrNull(i) ?: slot.tempC)} ${units.tempLabel}", style = MaterialTheme.typography.titleMedium)
         TextButton(onClick = { temps.getOrNull(i + 1)?.let { onChange(slot.copy(tempC = it)) } }, enabled = i < temps.lastIndex) { Text("+") }
     }
     SettingSwitch("Defrost", null, slot.defrost) { onChange(slot.copy(defrost = it)) }
@@ -192,5 +192,3 @@ private fun TimeDialog(initial: TimeOfDay, onDismiss: () -> Unit, onPick: (TimeO
         text = { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { TimePicker(state = state) } },
     )
 }
-
-private fun Double.fmt(): String = if (this % 1.0 == 0.0) toInt().toString() else "%.1f".format(this)
