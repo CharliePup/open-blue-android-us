@@ -79,6 +79,7 @@ fun CabinView(
     wheelHeated: Boolean,
     defrost: Boolean,
     onSeat: (Int) -> Unit,
+    paint: CarPaint,
     modifier: Modifier = Modifier,
 ) {
     val colors = AppTheme.colors
@@ -109,7 +110,7 @@ fun CabinView(
         val w = maxWidth
         val h = maxHeight
         Image(
-            painterResource(R.drawable.cabin_top),
+            painterResource(paint.cabin),
             contentDescription = "Cabin seen from above: driver, passenger, rear left and rear right seats",
             contentScale = ContentScale.FillBounds,
             modifier = Modifier.fillMaxSize(),

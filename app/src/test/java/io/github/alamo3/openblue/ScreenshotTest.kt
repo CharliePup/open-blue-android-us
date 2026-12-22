@@ -109,6 +109,11 @@ class ScreenshotTest(private val night: Boolean) {
         shot { HomeScreen(vm, open = {}, onUnlock = {}) }
     }
     @Test fun climate() = demoVm().let { vm -> vm.showDemoWeather(8.0); shot { ClimateScreen(vm, onBack = {}) } }
+    /** The pictures from above follow the paint picked in Settings. */
+    @Test fun climatePainted() = demoVm().let { vm -> vm.showDemoWeather(8.0); painted(vm); shot { ClimateScreen(vm, onBack = {}) } }
+    @Test fun vehiclePainted() = demoVm().let { vm -> painted(vm); shot { VehicleScreen(vm, onBack = {}) } }
+    private fun painted(vm: MainViewModel) =
+        vm.showDemoLook(io.github.alamo3.openblue.ui.CarBody.IONIQ5, io.github.alamo3.openblue.ui.CarPaint.LUCID_BLUE)
     /** Heated seats on a warm day: the climate screen points it out. */
     @Test fun climateSeatWarning() = demoVm().let { vm ->
         vm.showDemoWeather(27.0, code = 0)

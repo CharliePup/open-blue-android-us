@@ -532,7 +532,7 @@ fun Car3D(pose: CarPose, modifier: Modifier = Modifier, body: CarBody = CarBody.
         Box(modifier, contentAlignment = Alignment.Center) {
             Box(Modifier.aspectRatio(STILL_ASPECT)) {
                 Image(
-                    painterResource(body.still),
+                    painterResource(body.stillIn(paint)),
                     contentDescription = "Your car",
                     contentScale = ContentScale.FillBounds,
                     modifier = Modifier.fillMaxSize(),

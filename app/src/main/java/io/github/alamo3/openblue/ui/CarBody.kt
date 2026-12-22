@@ -29,6 +29,10 @@ enum class CarBody(
     CROSSOVER("Crossover", "models/car_crossover.glb", "models/car_crossover-anchors.json", R.drawable.car_still_crossover, R.drawable.car_top_crossover),
     SUV("SUV", "models/car_suv.glb", "models/car_suv-anchors.json", R.drawable.car_still_suv, R.drawable.car_top_suv);
 
+    /** The pictures in the chosen paint. Only the IONIQ 5 has them; stand-ins stay white. */
+    @DrawableRes fun topIn(paint: CarPaint): Int = if (this == IONIQ5) paint.top else top
+    @DrawableRes fun stillIn(paint: CarPaint): Int = if (this == IONIQ5) paint.still else still
+
     companion object {
         /** The body type for a Bluelink model name ("IONIQ 5", "Kona Electric", "Santa Fe"…). */
         fun forModel(model: String?): CarBody {
@@ -74,19 +78,32 @@ enum class CarBody(
 }
 
 /** Paint colours to choose from for the 3D car (linear RGB, as the model's materials take it). */
-enum class CarPaint(val label: String, val rgb: FloatArray, val swatch: Long, /** The IONIQ 5 from the side, for the widget. */ @DrawableRes val side: Int, /** The front three-quarter view, for the app icon and notifications. */ @DrawableRes val icon: Int) {
-    WHITE("White", floatArrayOf(0.78f, 0.78f, 0.75f), 0xFFE9E9E4, R.drawable.car_side_white, R.drawable.icon_car_white),
-    SILVER("Silver", floatArrayOf(0.42f, 0.43f, 0.44f), 0xFFAEB1B4, R.drawable.car_side_silver, R.drawable.icon_car_silver),
-    GREY("Grey", floatArrayOf(0.12f, 0.125f, 0.13f), 0xFF5E6266, R.drawable.car_side_grey, R.drawable.icon_car_grey),
-    BLACK("Black", floatArrayOf(0.012f, 0.012f, 0.014f), 0xFF17181A, R.drawable.car_side_black, R.drawable.icon_car_black),
-    BLUE("Blue", floatArrayOf(0.02f, 0.07f, 0.22f), 0xFF234C86, R.drawable.car_side_blue, R.drawable.icon_car_blue),
+enum class CarPaint(val label: String, val rgb: FloatArray, val swatch: Long, /** The IONIQ 5 from the side, for the widget. */ @DrawableRes val side: Int, /** The front three-quarter view, for the app icon and notifications. */ @DrawableRes val icon: Int,
+    /** The IONIQ 5 from above, its cabin from above, and the still shown where 3D can't run. */
+    @DrawableRes val top: Int, @DrawableRes val cabin: Int, @DrawableRes val still: Int) {
+    WHITE("White", floatArrayOf(0.78f, 0.78f, 0.75f), 0xFFE9E9E4, R.drawable.car_side_white, R.drawable.icon_car_white,
+        R.drawable.car_top_white, R.drawable.cabin_top_white, R.drawable.car_still_white),
+    SILVER("Silver", floatArrayOf(0.42f, 0.43f, 0.44f), 0xFFAEB1B4, R.drawable.car_side_silver, R.drawable.icon_car_silver,
+        R.drawable.car_top_silver, R.drawable.cabin_top_silver, R.drawable.car_still_silver),
+    GREY("Grey", floatArrayOf(0.12f, 0.125f, 0.13f), 0xFF5E6266, R.drawable.car_side_grey, R.drawable.icon_car_grey,
+        R.drawable.car_top_grey, R.drawable.cabin_top_grey, R.drawable.car_still_grey),
+    BLACK("Black", floatArrayOf(0.012f, 0.012f, 0.014f), 0xFF17181A, R.drawable.car_side_black, R.drawable.icon_car_black,
+        R.drawable.car_top_black, R.drawable.cabin_top_black, R.drawable.car_still_black),
+    BLUE("Blue", floatArrayOf(0.02f, 0.07f, 0.22f), 0xFF234C86, R.drawable.car_side_blue, R.drawable.icon_car_blue,
+        R.drawable.car_top_blue, R.drawable.cabin_top_blue, R.drawable.car_still_blue),
     // Hyundai USA's 2026 IONIQ 5 colours, matched by eye.
-    LUCID_BLUE("Lucid Blue Pearl", floatArrayOf(0.085f, 0.175f, 0.265f), 0xFF52748C, R.drawable.car_side_lucid_blue, R.drawable.icon_car_lucid_blue),
-    COSMIC_BLUE("Cosmic Blue Pearl", floatArrayOf(0.012f, 0.045f, 0.13f), 0xFF1D3D66, R.drawable.car_side_cosmic_blue, R.drawable.icon_car_cosmic_blue),
-    DIGITAL_TEAL("Digital Teal", floatArrayOf(0.03f, 0.075f, 0.075f), 0xFF314D4D, R.drawable.car_side_digital_teal, R.drawable.icon_car_digital_teal),
-    RED("Red", floatArrayOf(0.35f, 0.012f, 0.012f), 0xFFA3202A, R.drawable.car_side_red, R.drawable.icon_car_red),
-    GREEN("Green", floatArrayOf(0.05f, 0.11f, 0.07f), 0xFF3D5B47, R.drawable.car_side_green, R.drawable.icon_car_green),
-    SAND("Sand", floatArrayOf(0.42f, 0.36f, 0.26f), 0xFFB8A88A, R.drawable.car_side_sand, R.drawable.icon_car_sand);
+    LUCID_BLUE("Lucid Blue Pearl", floatArrayOf(0.085f, 0.175f, 0.265f), 0xFF52748C, R.drawable.car_side_lucid_blue, R.drawable.icon_car_lucid_blue,
+        R.drawable.car_top_lucid_blue, R.drawable.cabin_top_lucid_blue, R.drawable.car_still_lucid_blue),
+    COSMIC_BLUE("Cosmic Blue Pearl", floatArrayOf(0.012f, 0.045f, 0.13f), 0xFF1D3D66, R.drawable.car_side_cosmic_blue, R.drawable.icon_car_cosmic_blue,
+        R.drawable.car_top_cosmic_blue, R.drawable.cabin_top_cosmic_blue, R.drawable.car_still_cosmic_blue),
+    DIGITAL_TEAL("Digital Teal", floatArrayOf(0.03f, 0.075f, 0.075f), 0xFF314D4D, R.drawable.car_side_digital_teal, R.drawable.icon_car_digital_teal,
+        R.drawable.car_top_digital_teal, R.drawable.cabin_top_digital_teal, R.drawable.car_still_digital_teal),
+    RED("Red", floatArrayOf(0.35f, 0.012f, 0.012f), 0xFFA3202A, R.drawable.car_side_red, R.drawable.icon_car_red,
+        R.drawable.car_top_red, R.drawable.cabin_top_red, R.drawable.car_still_red),
+    GREEN("Green", floatArrayOf(0.05f, 0.11f, 0.07f), 0xFF3D5B47, R.drawable.car_side_green, R.drawable.icon_car_green,
+        R.drawable.car_top_green, R.drawable.cabin_top_green, R.drawable.car_still_green),
+    SAND("Sand", floatArrayOf(0.42f, 0.36f, 0.26f), 0xFFB8A88A, R.drawable.car_side_sand, R.drawable.icon_car_sand,
+        R.drawable.car_top_sand, R.drawable.cabin_top_sand, R.drawable.car_still_sand);
 
     companion object {
         private const val PREFS = "car_look"

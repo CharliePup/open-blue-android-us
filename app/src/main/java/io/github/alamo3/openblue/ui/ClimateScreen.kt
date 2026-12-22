@@ -150,6 +150,7 @@ fun ClimateScreen(vm: MainViewModel, onBack: () -> Unit) {
                 wheelHeated = wheelHeated,
                 defrost = e.defrost,
                 onSeat = { vm.cycleSeat(it) },
+                paint = vm.carPaint,
                 modifier = Modifier.width(250.dp),
             )
             val seatWarning = vm.seatWarning()

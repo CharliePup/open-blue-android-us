@@ -31,6 +31,8 @@ Source: "2024 Hyundai Ioniq 5 N" by Ddiaz Design (Sketchfab), CC BY-NC 4.0. Outp
 7. `sideview/side.py` renders the widget's side views (`res/drawable-nodpi/car_side_<paint>.webp`)
    with a small software renderer, one per `CarPaint`. From the repo root:
    `gcc -O3 -shared -fPIC tools/model/sideview/ras.c -o tools/model/sideview/ras.so -lm && python3 $PWD/tools/model/sideview/side.py`.
+8. `sideview/tint.py` (with `ras.so` built as above) recolours the white top, cabin and still pictures
+   for every `CarPaint` (`car_top_<paint>.webp` and so on). Run it again if any of those three change.
 
 Run with Blender's Python module (`pip install bpy`). Part names and hinge axes are mirrored in
 `ui/CarModel.kt` (`Part`).

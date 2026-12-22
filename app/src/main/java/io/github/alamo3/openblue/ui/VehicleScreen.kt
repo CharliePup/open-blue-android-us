@@ -48,7 +48,7 @@ fun VehicleScreen(vm: MainViewModel, onBack: () -> Unit) {
             fun state(open: Boolean) = if (open) "Open" else "Closed"
 
             Freshness(st.updatedAt)
-            CarFromAbove(st, CarBody.current(LocalContext.current).takeUnless { LocalInspectionMode.current } ?: CarBody.IONIQ5)
+            CarFromAbove(st, CarBody.current(LocalContext.current).takeUnless { LocalInspectionMode.current } ?: CarBody.IONIQ5, vm.carPaint)
 
             SectionTitle("Doors and windows")
             DetailRow("Locks", when (st.locked) { true -> "Locked"; false -> "Unlocked"; null -> "Unknown" },
@@ -104,11 +104,11 @@ fun VehicleScreen(vm: MainViewModel, onBack: () -> Unit) {
 
 /** The car seen from above: each tire's pressure at its corner, anything open marked in red. */
 @Composable
-private fun CarFromAbove(st: CarStatus, body: CarBody) {
+private fun CarFromAbove(st: CarStatus, body: CarBody, paint: CarPaint) {
     val app = AppTheme.colors
     Box(Modifier.fillMaxWidth().height(340.dp).padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.size(150.dp, 324.dp)) {
-            Image(painterResource(body.top), "Your car from above", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            Image(painterResource(body.topIn(paint)), "Your car from above", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
             Canvas(Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
