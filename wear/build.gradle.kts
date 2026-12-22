@@ -65,6 +65,4 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.2")
     testImplementation("junit:junit:4.13.2")
-    debugImplementation("androidx.wear.tiles:tiles-renderer:1.4.0") // only to picture the tile in tests
-    debugImplementation("com.google.guava:guava:33.3.1-android")
 }
