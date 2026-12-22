@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester
+import androidx.wear.tiles.TileService
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataMapItem
@@ -32,6 +33,7 @@ object Car {
         runCatching {
             ComplicationDataSourceUpdateRequester.create(context, ComponentName(context, BatteryComplication::class.java)).requestUpdateAll()
         }
+        runCatching { TileService.getUpdater(context).requestUpdate(CarTile::class.java) }
     }
 
     fun flow(context: Context): Flow<CarSnapshot?> = callbackFlow {

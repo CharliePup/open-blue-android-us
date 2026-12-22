@@ -30,12 +30,29 @@ import kotlinx.coroutines.launch
 class WatchActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme(colors = WatchColors) { App() } }
+        if (savedInstanceState == null) take(intent)
+        setContent { MaterialTheme(colors = WatchColors) { App(asked.value, onShown = { asked.value = null }) } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        take(intent)
+    }
+
+    /** The screen the tile asked for, until it's shown. */
+    private val asked = mutableStateOf<String?>(null)
+
+    private fun take(intent: Intent?) {
+        asked.value = intent?.getStringExtra(EXTRA_SCREEN)
+    }
+
+    companion object {
+        const val EXTRA_SCREEN = "screen"
     }
 }
 
 @Composable
-private fun App() {
+private fun App(asked: String?, onShown: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val nav = rememberSwipeDismissableNavController()
@@ -54,6 +71,12 @@ private fun App() {
     LaunchedEffect(Unit) {
         Car.fetch(context)
         reachable = Car.send(context, WatchLink.SYNC)
+    }
+
+    LaunchedEffect(asked) {
+        if (asked == "find" && nav.currentDestination?.route != "find") nav.navigate("find")
+        if (asked == "car") nav.popBackStack("car", inclusive = false)
+        if (asked != null) onShown()
     }
 
     SwipeDismissableNavHost(nav, startDestination = "car") {

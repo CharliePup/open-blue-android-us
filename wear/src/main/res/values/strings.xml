@@ -2,5 +2,6 @@
 <resources>
     <string name="app_name">Open Blue</string>
     <string name="complication_name">Car battery</string>
+    <string name="tile_description">Battery, range and status, with Find car, Lock and Climate</string>
     <color name="ic_launcher_background">#0B3D91</color>
 </resources>
