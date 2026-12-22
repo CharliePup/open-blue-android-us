@@ -170,13 +170,13 @@ fun FindScreen(
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            here?.let { distanceText(Finder.metres(it, lat, lon), car.miles) } ?: if (allowed) "Finding you…" else "Distance is off",
+                            here?.let { distanceText(Finder.metres(it, lat, lon), car.miles) } ?: if (allowed) "Finding you…" else "Location is off",
                             fontSize = if (here != null) 30.sp else 18.sp, fontWeight = FontWeight.Medium,
                         )
                         Text(
                             car.pending ?: listOfNotNull(
                                 "Home".takeIf { car.place.endsWith("Home") },
-                                car.locatedAt?.let { "located ${ago(it)}" },
+                                car.locatedAt?.let { if (car.place.endsWith("Home")) ago(it) else "Located ${ago(it)}" },
                             ).joinToString(" · ").replaceFirstChar { it.uppercase() },
                             color = if (car.pending != null) Blue else Muted, fontSize = 12.sp, textAlign = TextAlign.Center,
                         )
