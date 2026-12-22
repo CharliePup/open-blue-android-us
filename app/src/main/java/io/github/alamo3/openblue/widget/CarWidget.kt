@@ -1,5 +1,10 @@
 package io.github.alamo3.openblue.widget
 
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.MutableStateFlow
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -220,17 +225,28 @@ class CarWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val data = withContext(Dispatchers.IO) { WidgetData.load(context) }
-        provideContent { GlanceTheme { Content(context, data) } }
+        val first = withContext(Dispatchers.IO) { WidgetData.load(context) }
+        provideContent {
+            // Glance keeps this composition alive for a while, and updating the widget then only
+            // recomposes it: it doesn't run provideGlance again. So the data has to be read again
+            // in here, or "Refreshing…" stays up after the answer has arrived.
+            val version by changes.collectAsState()
+            val data by produceState(first, version) { value = withContext(Dispatchers.IO) { WidgetData.load(context) } }
+            GlanceTheme { Content(context, data) }
+        }
     }
 
     companion object {
+        /** Counts [updateAll] calls, so a widget that's already composed reads the data again. */
+        private val changes = MutableStateFlow(0)
+
         /** Redraws every Open Blue widget, and the watch, from what's stored now. */
         suspend fun updateAll(context: Context) {
             withContext(Dispatchers.IO) {
                 WatchSync.push(context)
                 io.github.alamo3.openblue.work.ChargingNotice.update(context)
             }
+            changes.update { it + 1 }
             CarWidget().updateAll(context)
         }
     }
