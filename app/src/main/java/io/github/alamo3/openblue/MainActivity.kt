@@ -155,6 +155,16 @@ private fun App(vm: MainViewModel = viewModel(), climateRequest: Int = 0) {
             vm.message = null
         }
     }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(vm.updateNotice) {
+        vm.updateNotice?.let {
+            val answer = snackbar.showSnackbar(it, actionLabel = "Install", withDismissAction = true, duration = androidx.compose.material3.SnackbarDuration.Long)
+            vm.updateNotice = null
+            if (answer == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                context.startActivity(android.content.Intent(context, io.github.alamo3.openblue.update.InstallNowActivity::class.java))
+            }
+        }
+    }
     var lastProgress by remember { mutableStateOf<CommandProgress?>(null) }
     LaunchedEffect(vm.progress) { vm.progress?.let { lastProgress = it } }
 

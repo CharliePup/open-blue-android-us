@@ -2101,6 +2101,9 @@ class MainViewModel(
         if (on) io.github.alamo3.openblue.update.UpdateWorker.schedule(ctx) else io.github.alamo3.openblue.update.UpdateWorker.cancel(ctx)
     }
 
+    /** Said once at start when there's a newer build, with an Install button. */
+    var updateNotice by mutableStateOf<String?>(null)
+
     /** Looks for a newer build; [quiet] only mentions it if there is one. */
     fun checkForUpdate(quiet: Boolean = false) {
         if (!online || update.checking || update.downloading != null) return
@@ -2109,7 +2112,7 @@ class MainViewModel(
             runCatching { withContext(Dispatchers.IO) { io.github.alamo3.openblue.update.Updater.check() } }
                 .onSuccess { r ->
                     update = UpdateUi(release = r.takeIf { it.isNewer }, upToDate = !r.isNewer)
-                    if (quiet && r.isNewer) message = "My IONIQ 5 ${r.versionName} is available. Settings has it."
+                    if (quiet && r.isNewer) updateNotice = "My IONIQ 5 ${r.versionName} is available."
                 }
                 .onFailure { update = UpdateUi(error = if (quiet) null else "Couldn't check: ${it.message}") }
         }
