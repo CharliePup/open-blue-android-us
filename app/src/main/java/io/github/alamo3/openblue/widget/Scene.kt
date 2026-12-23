@@ -27,7 +27,9 @@ internal fun carScene(context: Context, still: Int, width: Float, height: Float,
     val fit = minOf((w - textRoom * scale) / car.width, h / car.height)
     // The car sits on the bottom edge, next to the battery bar; spare height becomes sky.
     val top = h - car.height * fit
-    if (night) nightSky(canvas, w, h, scale) else daySky(canvas, w, h, scale)
+    // Sun and moon sit just left of the text, so they don't get behind it.
+    val orbX = w - (textRoom + 12) * scale
+    if (night) nightSky(canvas, w, h, orbX, scale) else daySky(canvas, w, h, orbX, scale)
     canvas.drawBitmap(car, null, RectF(0f, top, car.width * fit, top + car.height * fit), paint)
     if (!lights) return bmp
 
@@ -55,10 +57,9 @@ internal fun carScene(context: Context, still: Int, width: Float, height: Float,
     return bmp
 }
 
-/** A faint sun at the top right and two soft clouds, behind everything else. */
-private fun daySky(canvas: Canvas, w: Float, h: Float, dp: Float) {
+/** A faint sun and two soft clouds, behind everything else. */
+private fun daySky(canvas: Canvas, w: Float, h: Float, sx: Float, dp: Float) {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    val sx = w - 34 * dp
     val sy = 28 * dp
     paint.shader = RadialGradient(sx, sy, 28 * dp, 0xB3FFE27A.toInt(), 0x00FFE27A, Shader.TileMode.CLAMP)
     canvas.drawCircle(sx, sy, 28 * dp, paint)
@@ -89,10 +90,9 @@ private fun daySky(canvas: Canvas, w: Float, h: Float, dp: Float) {
     cloud(w * 0.40f, 28 * dp, 62f, 115)
 }
 
-/** A faint crescent moon at the top right and a scatter of stars. */
-private fun nightSky(canvas: Canvas, w: Float, h: Float, dp: Float) {
+/** A faint crescent moon and a scatter of stars. */
+private fun nightSky(canvas: Canvas, w: Float, h: Float, mx: Float, dp: Float) {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    val mx = w - 30 * dp
     val my = 24 * dp
     paint.shader = RadialGradient(mx, my, 24 * dp, 0x40BFD3FF, 0x00BFD3FF, Shader.TileMode.CLAMP)
     canvas.drawCircle(mx, my, 24 * dp, paint)
@@ -106,8 +106,8 @@ private fun nightSky(canvas: Canvas, w: Float, h: Float, dp: Float) {
     val stars = listOf(
         floatArrayOf(0.03f, 0.10f, 1.3f, 190f), floatArrayOf(0.11f, 0.30f, 0.8f, 130f), floatArrayOf(0.19f, 0.07f, 0.9f, 160f),
         floatArrayOf(0.28f, 0.20f, 1.5f, 200f), floatArrayOf(0.37f, 0.04f, 0.8f, 120f), floatArrayOf(0.46f, 0.15f, 1.0f, 170f),
-        floatArrayOf(0.55f, 0.05f, 1.3f, 190f), floatArrayOf(0.62f, 0.25f, 0.8f, 120f), floatArrayOf(0.71f, 0.09f, 1.0f, 150f),
-        floatArrayOf(0.80f, 0.32f, 0.8f, 110f), floatArrayOf(0.97f, 0.42f, 1.1f, 140f), floatArrayOf(0.06f, 0.52f, 0.7f, 100f),
+        floatArrayOf(0.55f, 0.05f, 1.3f, 190f), floatArrayOf(0.62f, 0.25f, 0.8f, 120f), floatArrayOf(0.74f, 0.04f, 1.0f, 150f),
+        floatArrayOf(0.98f, 0.03f, 1.1f, 140f), floatArrayOf(0.06f, 0.52f, 0.7f, 100f),
     )
     for ((x, y, r, a) in stars.map { Star(it[0], it[1], it[2], it[3]) }) {
         paint.color = (a.toInt() shl 24) or 0xFFFFFF
