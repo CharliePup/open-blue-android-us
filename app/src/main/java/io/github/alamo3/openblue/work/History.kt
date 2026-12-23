@@ -90,6 +90,13 @@ object History {
         return if (miles < 10 || kwh <= 0) null else miles / kwh
     }
 
+    /** Miles this much battery would go at the rate of the last 30 days' driving, or null without enough of it. */
+    fun yourRange(list: List<Reading>, packKwh: Double, battery: Int?, now: Long): Int? {
+        if (battery == null) return null
+        val perKwh = efficiency(drives(list.filter { now - it.at <= 30L * 24 * 3600_000 }, packKwh)) ?: return null
+        return (perKwh * packKwh * battery / 100).toInt()
+    }
+
     /** What the car's range estimate would be on a full battery, one value a day. */
     fun fullRange(list: List<Reading>, zone: ZoneId): List<DayValue> = daily(list, zone) { r ->
         if (r.range != null && r.battery != null && r.battery >= 20) r.range * 100 / r.battery else null

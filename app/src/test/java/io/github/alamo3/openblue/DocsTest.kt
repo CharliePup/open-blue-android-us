@@ -150,6 +150,7 @@ class DocsTest {
         vm.saveDeparture(io.github.alamo3.openblue.work.Departure(id = 1, belowC = 0.0, aboveC = (85 - 32) * 5.0 / 9.0, ask = true))
         screen { LeaveByScreen(vm, onBack = {}) }
     }
+    @Test fun energy() = vm().let { vm -> vm.showDemoTrips(); screen { io.github.alamo3.openblue.ui.EnergyScreen(vm, onBack = {}, today = java.time.LocalDate.of(2026, 12, 23)) } }
     @Test fun appearance() = vm().let { vm -> screen { SettingsScreen(vm, onBack = {}, startPage = SettingsPage.APPEARANCE) } }
 
     private val widgetData = WidgetData(

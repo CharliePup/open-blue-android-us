@@ -85,25 +85,36 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
                 Avatar(caps.photoUrl, v?.nickname.orEmpty(), onClick = { open(Route.Settings) })
             }
 
-            // Battery and range
+            // Battery and range: a ring while charging, otherwise the figures and a bar.
             Spacer(Modifier.height(20.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(st?.battery?.let { "$it%" } ?: "–", style = MaterialTheme.typography.displaySmall)
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    st?.range?.let { vm.units.distanceText(it.toDouble(), st.rangeUnit) } ?: "",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 6.dp),
-                )
-                Spacer(Modifier.weight(1f))
-                if (st?.charging == true) {
-                    Icon(Icons.Rounded.Bolt, contentDescription = "Charging", tint = app.charge, modifier = Modifier.padding(bottom = 8.dp))
+            if (st?.charging == true) {
+                LiveCharge(st, st.range?.let { vm.units.distanceText(it.toDouble(), st.rangeUnit) })
+            } else {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(st?.battery?.let { "$it%" } ?: "–", style = MaterialTheme.typography.displaySmall)
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        st?.range?.let { vm.units.distanceText(it.toDouble(), st.rangeUnit) } ?: "",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 6.dp),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    if (st?.charging == true) {
+                        Icon(Icons.Rounded.Bolt, contentDescription = "Charging", tint = app.charge, modifier = Modifier.padding(bottom = 8.dp))
+                    }
                 }
+                Spacer(Modifier.height(10.dp))
+                BatteryBar(st?.battery, st?.charging == true, Modifier.fillMaxWidth())
             }
-            Spacer(Modifier.height(10.dp))
-            BatteryBar(st?.battery, st?.charging == true, Modifier.fillMaxWidth())
-            if (st != null && (st.charging || st.pluggedIn)) {
+            vm.yourRange()?.let {
+                Text(
+                    "Your driving suggests ≈ ${vm.units.distanceText(it.toDouble(), "mi")}",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp).clickable { open(Route.Energy) },
+                )
+            }
+            if (st != null && !st.charging && st.pluggedIn) {
                 Text(
                     chargingLine(st),
                     style = MaterialTheme.typography.bodyMedium,
