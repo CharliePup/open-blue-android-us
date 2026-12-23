@@ -159,10 +159,10 @@ class DocsTest {
     )
 
     @OptIn(ExperimentalGlanceRemoteViewsApi::class)
-    private fun widget(width: Int, height: Int) {
+    private fun widget(width: Int, height: Int, data: WidgetData = widgetData) {
         val context = paparazzi.context
         val views = runBlocking {
-            GlanceRemoteViews().compose(context, DpSize(width.dp, height.dp)) { GlanceTheme { Content(context, widgetData) } }.remoteViews
+            GlanceRemoteViews().compose(context, DpSize(width.dp, height.dp)) { GlanceTheme { Content(context, data) } }.remoteViews
         }
         val density = context.resources.displayMetrics.density
         val frame = FrameLayout(context)
@@ -173,6 +173,7 @@ class DocsTest {
     }
 
     @Test fun widgetlarge() = widget(360, 290)
+    @Test fun widgetday() = widget(360, 290, widgetData.copy(night = false, charging = false, power = null, battery = 73))
 }
 
 /** Minimal in-memory SharedPreferences for tests. */

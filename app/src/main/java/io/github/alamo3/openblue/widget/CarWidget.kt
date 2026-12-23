@@ -115,6 +115,10 @@ data class WidgetData(
     /** When the car last reported, as a time (or a date if that wasn't today). */
     val updated: String? = null,
     val updatedAt: Long? = null,
+    /** The sun is down where the car is: dark background and lights on. */
+    val night: Boolean = true,
+    /** The picture is the IONIQ 5 side view, whose lamp positions are known. */
+    val lamps: Boolean = true,
 ) {
     companion object {
         /** A command still waiting after this long is shown as done; the notification says how it went. */
@@ -196,6 +200,8 @@ data class WidgetData(
                     "Home".takeIf { st?.driving != true && store.carAtHome == true },
                 ).joinToString(" · "),
                 updatedAt = st?.updatedAt?.time,
+                night = store.lastLocation.let { !Daylight.isDay(it?.lat, it?.lon, now) },
+                lamps = body == CarBody.IONIQ5,
                 updated = st?.updatedAt?.let {
                     if (DateUtils.isToday(it.time)) DateFormat.getTimeInstance(DateFormat.SHORT).format(it)
                     else DateUtils.formatDateTime(context, it.time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_ALL)
@@ -226,6 +232,7 @@ class CarWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val first = withContext(Dispatchers.IO) { WidgetData.load(context) }
+        Daylight.schedule(context, androidx.work.ExistingWorkPolicy.KEEP)
         provideContent {
             // Glance keeps this composition alive for a while, and updating the widget then only
             // recomposes it: it doesn't run provideGlance again. So the data has to be read again
@@ -248,6 +255,7 @@ class CarWidget : GlanceAppWidget() {
             }
             changes.update { it + 1 }
             CarWidget().updateAll(context)
+            Daylight.schedule(context)
         }
     }
 }
@@ -397,13 +405,16 @@ private fun Full(context: Context, d: WidgetData, tall: Boolean) {
     }
 }
 
-/** [dark] = on the large layout, which has its own dark colours. */
+/** [look] is set on the large layout, which has its own day and night colours. */
 @Composable
-private fun Buttons(context: Context, d: WidgetData, dark: Boolean = false) {
+private fun Buttons(context: Context, d: WidgetData, look: Look? = null) {
     val c = GlanceTheme.colors
-    val plain = if (dark) WHITE else c.onSurface
-    val bg = if (dark) PANEL else c.secondaryContainer
-    val text = if (dark) WHITE else c.onSecondaryContainer
+    val plain = look?.text ?: c.onSurface
+    val bg = look?.panel ?: c.secondaryContainer
+    val text = look?.text ?: c.onSecondaryContainer
+    val green = look?.good ?: GREEN
+    val orange = look?.warm ?: ORANGE
+    val red = look?.bad ?: RED
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         // The buttons chosen in Settings, in that order.
         val shown = d.buttons.filter { it != WidgetButton.CHARGE || d.canCharge }
@@ -411,13 +422,13 @@ private fun Buttons(context: Context, d: WidgetData, dark: Boolean = false) {
             if (i > 0) Spacer(GlanceModifier.width(8.dp))
             val each = GlanceModifier.defaultWeight()
             when (b) {
-                WidgetButton.LOCK -> Button(R.drawable.ic_w_lock, "Lock", if (d.locked == true) GREEN else plain, run(WidgetAction.LOCK), each, bg, text)
+                WidgetButton.LOCK -> Button(R.drawable.ic_w_lock, "Lock", if (d.locked == true) green else plain, run(WidgetAction.LOCK), each, bg, text)
                 WidgetButton.UNLOCK -> Button(
-                    R.drawable.ic_w_lock_open, "Unlock", if (d.locked == false) RED else plain,
+                    R.drawable.ic_w_lock_open, "Unlock", if (d.locked == false) red else plain,
                     if (d.confirmUnlock) openUnlock(context) else run(WidgetAction.UNLOCK), each, bg, text,
                 )
                 WidgetButton.CLIMATE -> Button(
-                    R.drawable.ic_w_air, if (d.climateOn) "Stop" else "Climate", if (d.climateOn) ORANGE else plain,
+                    R.drawable.ic_w_air, if (d.climateOn) "Stop" else "Climate", if (d.climateOn) orange else plain,
                     when {
                         d.climateOn -> run(WidgetAction.CLIMATE_STOP)
                         d.askClimate -> openPicker(context)
@@ -426,7 +437,7 @@ private fun Buttons(context: Context, d: WidgetData, dark: Boolean = false) {
                     each, bg, text,
                 )
                 WidgetButton.CHARGE -> Button(
-                    R.drawable.ic_w_bolt, if (d.charging) "Stop" else "Charge", if (d.charging) GREEN else plain,
+                    R.drawable.ic_w_bolt, if (d.charging) "Stop" else "Charge", if (d.charging) green else plain,
                     run(if (d.charging) WidgetAction.CHARGE_STOP else WidgetAction.CHARGE_START), each, bg, text,
                 )
             }
@@ -436,9 +447,18 @@ private fun Buttons(context: Context, d: WidgetData, dark: Boolean = false) {
 
 private const val HERO_PAD = 16f
 private const val BAR_HEIGHT = 58f
-private val WHITE = ColorProvider(Color(0xFFF4F6F8))
-private val MUTED = ColorProvider(Color(0xFFA3ABB3))
-private val PANEL = ColorProvider(Color(0xFF262B31))
+private const val TEXT_ROOM = 108f
+
+/** The large layout's colours: dark at night, light in the day. */
+private class Look(night: Boolean) {
+    val background = ColorProvider(Color(if (night) 0xFF15181C else 0xFFE6F0FA))
+    val panel = ColorProvider(Color(if (night) 0xFF262B31 else 0xFFFFFFFF))
+    val text = ColorProvider(Color(if (night) 0xFFF4F6F8 else 0xFF17202A))
+    val muted = ColorProvider(Color(if (night) 0xFFA3ABB3 else 0xFF55636F))
+    val good = ColorProvider(Color(if (night) 0xFF34C77B else 0xFF13804A))
+    val warm = ColorProvider(Color(if (night) 0xFFFF8A4C else 0xFFB84A10))
+    val bad = ColorProvider(Color(if (night) 0xFFFF5A52 else 0xFFC22A22))
+}
 
 /**
  * The large layout (a full-size widget stack): the car from the side with its range, a battery bar
@@ -447,99 +467,125 @@ private val PANEL = ColorProvider(Color(0xFF262B31))
 @Composable
 private fun Hero(context: Context, d: WidgetData, width: Float, height: Float) {
     val alert = d.details.firstOrNull { it.alert }?.text
-    Column(GlanceModifier.fillMaxSize().background(ColorProvider(Color(0xFF15181C))).padding(HERO_PAD.dp)) {
-        Row(GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
+    val look = Look(d.night)
+    val gap = if (height >= 300f) 10f else 6f
+    // What the other rows leave for the car.
+    val top = height - 2 * HERO_PAD - 8 - BAR_HEIGHT - 8 - 34 - gap - 48
+    Column(GlanceModifier.fillMaxSize().background(look.background).padding(HERO_PAD.dp)) {
+        Box(GlanceModifier.fillMaxWidth().defaultWeight(), contentAlignment = Alignment.CenterEnd) {
             Image(
-                ImageProvider(d.still), d.name, GlanceModifier.defaultWeight().fillMaxHeight(),
-                contentScale = ContentScale.Fit,
+                ImageProvider(carScene(context, d.still, width, top, TEXT_ROOM, lights = d.night && d.lamps)),
+                d.name, GlanceModifier.fillMaxSize(), contentScale = ContentScale.Fit,
             )
-            Spacer(GlanceModifier.width(10.dp))
             Column(horizontalAlignment = Alignment.End) {
-                Text(d.name, style = TextStyle(color = MUTED, fontWeight = FontWeight.Medium, fontSize = 14.sp), maxLines = 1)
-                Text(d.place, style = TextStyle(color = WHITE, fontSize = 13.sp), maxLines = 1)
+                Text(d.name, style = TextStyle(color = look.muted, fontWeight = FontWeight.Medium, fontSize = 14.sp), maxLines = 1)
+                Text(d.place, style = TextStyle(color = look.text, fontSize = 13.sp), maxLines = 1)
                 val (number, unit) = (d.range ?: "– ").split(' ', limit = 2)
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(number, style = TextStyle(color = WHITE, fontSize = 44.sp), maxLines = 1)
-                    Text(unit, style = TextStyle(color = MUTED, fontSize = 16.sp), modifier = GlanceModifier.padding(start = 3.dp, bottom = 8.dp), maxLines = 1)
+                    Text(number, style = TextStyle(color = look.text, fontSize = 44.sp), maxLines = 1)
+                    Text(unit, style = TextStyle(color = look.muted, fontSize = 16.sp), modifier = GlanceModifier.padding(start = 3.dp, bottom = 8.dp), maxLines = 1)
                 }
             }
         }
         Spacer(GlanceModifier.height(8.dp))
         Box(GlanceModifier.fillMaxWidth().height(BAR_HEIGHT.dp), contentAlignment = Alignment.CenterStart) {
             Image(
-                ImageProvider(batteryBar(width, d.battery, d.limit, d.charging)),
+                ImageProvider(batteryBar(width, d.battery, d.limit, d.charging, d.night)),
                 "Battery ${d.battery ?: "unknown"}%", GlanceModifier.fillMaxSize(), contentScale = ContentScale.FillBounds,
             )
-            Row(GlanceModifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(d.battery?.let { "$it%" } ?: "–", style = TextStyle(color = WHITE, fontWeight = FontWeight.Bold, fontSize = 26.sp))
-                if (d.charging) Image(ImageProvider(R.drawable.ic_w_bolt), "Charging", GlanceModifier.size(20.dp), colorFilter = ColorFilter.tint(WHITE))
-                d.power?.let { Text(it, style = TextStyle(color = WHITE, fontWeight = FontWeight.Medium, fontSize = 15.sp), maxLines = 1) }
-                Spacer(GlanceModifier.width(12.dp))
+            // Text starts to the right of the circle drawn in the bar.
+            Column(GlanceModifier.fillMaxWidth().padding(start = (BAR_HEIGHT + 8).dp, end = 16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(d.battery?.let { "$it%" } ?: "–", style = TextStyle(color = look.text, fontWeight = FontWeight.Bold, fontSize = 22.sp))
+                    if (d.charging) Image(ImageProvider(R.drawable.ic_w_bolt), "Charging", GlanceModifier.size(18.dp), colorFilter = ColorFilter.tint(look.text))
+                    d.power?.let { Text(it, style = TextStyle(color = look.text, fontWeight = FontWeight.Medium, fontSize = 14.sp), maxLines = 1) }
+                }
                 Text(
                     d.pending ?: d.note?.takeUnless { d.noteOk } ?: alert ?: d.note
                         ?: (if (d.charging) d.line.substringAfter(", ") else d.limit?.let { "Charge limit $it%" }).orEmpty(),
-                    style = TextStyle(color = WHITE, fontSize = 14.sp), maxLines = 1, modifier = GlanceModifier.defaultWeight(),
+                    style = TextStyle(color = look.text, fontSize = 13.sp), maxLines = 1,
                 )
             }
         }
         Spacer(GlanceModifier.height(8.dp))
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             val chips = listOfNotNull(
-                d.battery12v?.let { Chip(R.drawable.ic_w_battery12, "12V $it%", if (it < 40) RED else WHITE, "12-volt battery") },
-                d.odometer?.let { Chip(R.drawable.ic_w_odometer, it, WHITE, "Odometer") },
-                d.tempOutside?.let { Chip(R.drawable.ic_w_temp, it, WHITE, "Outside temperature") },
-                Chip(R.drawable.ic_w_refresh, d.updated ?: "Refresh", WHITE, "Refresh. Last updated", refresh = true),
+                d.battery12v?.let { Chip(R.drawable.ic_w_battery12, "12V $it%", if (it < 40) look.bad else look.text, "12-volt battery") },
+                d.odometer?.let { Chip(R.drawable.ic_w_odometer, it, look.text, "Odometer") },
+                d.tempOutside?.let { Chip(R.drawable.ic_w_temp, it, look.text, "Outside temperature") },
+                Chip(R.drawable.ic_w_refresh, d.updated ?: "Refresh", look.text, "Refresh. Last updated", refresh = true),
             )
             chips.forEachIndexed { i, chip ->
                 Row(
                     GlanceModifier.defaultWeight().height(34.dp).padding(end = if (i < chips.lastIndex) 6.dp else 0.dp),
                 ) {
                     Row(
-                        GlanceModifier.fillMaxSize().background(PANEL).cornerRadius(17.dp)
+                        GlanceModifier.fillMaxSize().background(look.panel).cornerRadius(17.dp)
                             .let { if (chip.refresh) it.clickable(run(WidgetAction.REFRESH)) else it },
                         horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Image(ImageProvider(chip.icon), chip.about, GlanceModifier.size(16.dp), colorFilter = ColorFilter.tint(MUTED))
+                        Image(ImageProvider(chip.icon), chip.about, GlanceModifier.size(16.dp), colorFilter = ColorFilter.tint(look.muted))
                         Spacer(GlanceModifier.width(5.dp))
                         Text(chip.text, style = TextStyle(color = chip.color, fontWeight = FontWeight.Medium, fontSize = 13.sp), maxLines = 1)
                     }
                 }
             }
         }
-        Spacer(GlanceModifier.height(if (height >= 300f) 10.dp else 6.dp))
-        Buttons(context, d, dark = true)
+        Spacer(GlanceModifier.height(gap.dp))
+        Buttons(context, d, look)
     }
 }
 
 private class Chip(val icon: Int, val text: String, val color: ColorProvider, val about: String, val refresh: Boolean = false)
 
-/** The battery bar as a picture [width] dp wide: a rounded track, the charge, and a tick at the limit. */
-private fun batteryBar(width: Float, battery: Int?, limit: Int?, charging: Boolean): Bitmap {
+/**
+ * The battery bar as a picture [width] dp wide: a rounded track, the charge, a tick at the limit,
+ * and at the left end a circle holding a battery filled to the same level.
+ */
+private fun batteryBar(width: Float, battery: Int?, limit: Int?, charging: Boolean, night: Boolean): Bitmap {
     val scale = 2f
     val w = (width.coerceIn(100f, 900f) * scale)
     val h = BAR_HEIGHT * scale
     val bmp = Bitmap.createBitmap(w.toInt(), h.toInt(), Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    canvas.clipPath(Path().apply { addRoundRect(RectF(0f, 0f, w, h), h * 0.36f, h * 0.36f, Path.Direction.CW) })
-    paint.color = 0xFF262B31.toInt()
+    canvas.clipPath(Path().apply { addRoundRect(RectF(0f, 0f, w, h), h / 2, h / 2, Path.Direction.CW) })
+    paint.color = (if (night) 0xFF262B31 else 0xFFCBD8E5).toInt()
     canvas.drawRect(0f, 0f, w, h, paint)
+    val (from, to) = when {
+        charging -> if (night) 0xFF14693F to 0xFF23965C else 0xFF9BE0B8 to 0xFF6FD09A
+        battery != null && battery <= 10 -> if (night) 0xFF8E2B26 to 0xFFC4423B else 0xFFF5B5B1 to 0xFFEE8F89
+        battery != null && battery <= 20 -> if (night) 0xFF8A4A1D to 0xFFBF6A2C else 0xFFF8CDA5 to 0xFFF2AE70
+        else -> if (night) 0xFF1F4A82 to 0xFF2F6DB8 else 0xFFB4D3F6 to 0xFF86B7EE
+    }
     if (battery != null) {
-        val (from, to) = when {
-            charging -> 0xFF14693F to 0xFF23965C
-            battery <= 10 -> 0xFF8E2B26 to 0xFFC4423B
-            battery <= 20 -> 0xFF8A4A1D to 0xFFBF6A2C
-            else -> 0xFF1F4A82 to 0xFF2F6DB8
-        }
         val end = w * battery.coerceIn(0, 100) / 100f
         paint.shader = LinearGradient(0f, 0f, end.coerceAtLeast(1f), 0f, from.toInt(), to.toInt(), Shader.TileMode.CLAMP)
-        canvas.drawRect(0f, 0f, end, h, paint)
+        canvas.drawRoundRect(RectF(-h, 0f, end, h), h / 2, h / 2, paint)
         paint.shader = null
     }
     if (limit != null && limit in 1..99) {
-        paint.color = 0xB3FFFFFF.toInt()
+        paint.color = (if (night) 0xB3FFFFFF else 0xB317202A).toInt()
         val x = w * limit / 100f
         canvas.drawRoundRect(RectF(x - 2f, h * 0.24f, x + 2f, h * 0.76f), 2f, 2f, paint)
+    }
+    // The circle and its battery.
+    val c = h / 2
+    paint.color = (if (night) 0xFF15181C else 0xFFFFFFFF).toInt()
+    canvas.drawCircle(c, c, h * 0.40f, paint)
+    val ink = (if (night) 0xFFF4F6F8 else 0xFF17202A).toInt()
+    val body = RectF(c - h * 0.12f, c - h * 0.19f, c + h * 0.12f, c + h * 0.22f)
+    paint.color = ink
+    canvas.drawRoundRect(RectF(c - h * 0.055f, body.top - h * 0.055f, c + h * 0.055f, body.top), 3f, 3f, paint)
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = h * 0.035f
+    canvas.drawRoundRect(body, h * 0.05f, h * 0.05f, paint)
+    paint.style = Paint.Style.FILL
+    if (battery != null) {
+        val inner = RectF(body).apply { inset(h * 0.045f, h * 0.045f) }
+        inner.top = inner.bottom - inner.height() * battery.coerceIn(0, 100) / 100f
+        paint.color = to.toInt()
+        canvas.drawRect(inner, paint)
     }
     return bmp
 }
