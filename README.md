@@ -45,6 +45,8 @@ Also in the app:
 - **Service** shows what's due next by mileage or date (normal or severe use), from the 2026 IONIQ 5 schedule, and reminds you 500 miles or 30 days ahead.
 - Mark work as done with date, mileage, cost and a photo or PDF of the invoice. **Export** saves a zip of all records and invoices; keep a copy for warranty claims.
 - **Parts and sizes** for the things you replace (filter, wipers, tires, fluids, batteries), also shown in the matching manual sections. Check part numbers against your VIN.
+- **Jacking diagram** showing the lift points and the battery area to keep clear.
+- **Update notification** with an Install button.
 - **Owner's manual:** the manual is Hyundai's, so it isn't included here. Turn your own PDF copy into a file for the app with `python3 tools/manual/build_pack.py manual.pdf my.manual.zip` (needs pdfplumber, pypdf, Pillow and poppler), then choose it under Service → Owner's manual. Don't publish that file.
 
 ## Home-screen widget

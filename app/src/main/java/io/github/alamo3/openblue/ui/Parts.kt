@@ -52,6 +52,25 @@ object Parts {
             MANUAL, listOf("Coolant"),
         ),
         Consumable("A/C refrigerant", listOf("R-1234yf, 32 oz with heat pump, 25 oz without"), MANUAL, listOf("Air Conditioning System")),
+        Consumable(
+            "Light bulbs",
+            listOf(
+                "Interior lamps are all sealed LEDs: there is no bulb size to buy, a dealer replaces them",
+                "Map, room, vanity, glove box, mood and cargo lamps",
+                "Outside is LED too, except on lamp types that use bulbs: PY21W turn signals, P21W reverse (both 21 W)",
+            ),
+            MANUAL, listOf("Light Bulbs", "Interior Light Replacement", "Bulb Wattage"),
+        ),
+        Consumable(
+            "Fuses",
+            listOf(
+                "Small fuses: Micro blade (Hyundai 18790-052xx), from parts listings",
+                "Cabin panel (driver's side): 7.5 to 30 A. USB charger 15 A, washer 15 A, door locks 20 A, seat heaters and windows 25 A",
+                "Motor compartment: horn 15 A, rear wiper 15 A, power outlets 20 A, front wiper 25 A. Larger cartridge and multi fuses too",
+                "Spares and a puller are in the fuse panels. Check the panel cover label, and never fit a higher rating",
+            ),
+            "Owner's manual, except the fuse style", listOf("Fuses", "Fuse/Relay Panel Description"),
+        ),
         Consumable("Brake pads and rotors", listOf("No number confirmed for 2026: order by VIN"), LISTINGS, emptyList()),
     )
 

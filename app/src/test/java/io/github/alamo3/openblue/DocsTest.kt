@@ -127,6 +127,8 @@ class DocsTest {
 
     @Test fun parts() = screen { io.github.alamo3.openblue.ui.PartsScreen(onBack = {}) }
 
+    @Test fun jacking() = screen { io.github.alamo3.openblue.ui.JackingScreen(onBack = {}) }
+
     @Test fun manualPage() = screen {
         io.github.alamo3.openblue.ui.ManualContent(sampleManual(), false, java.io.File("/tmp"), emptySet(), {}, {}, {}, startAt = 0)
     }

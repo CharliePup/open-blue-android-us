@@ -125,6 +125,7 @@ fun ServiceScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit) 
         onBack = onBack,
         onManual = { open(Route.Manual) },
         onParts = { open(Route.Parts) },
+        onJacking = { open(Route.Jacking) },
         onExport = { export.launch("service-records-${LocalDate.now()}.zip") },
         onRestore = { restore.launch(arrayOf("*/*")) },
     )
@@ -142,6 +143,7 @@ fun ServiceContent(
     onBack: () -> Unit,
     onManual: () -> Unit,
     onParts: () -> Unit = {},
+    onJacking: () -> Unit = {},
     onExport: () -> Unit,
     onRestore: () -> Unit,
 ) {
@@ -161,7 +163,8 @@ fun ServiceContent(
                 style = MaterialTheme.typography.headlineSmall,
             )
             NavRow(Icons.Rounded.MenuBook, "Owner's manual", "Chapters, search and bookmarks", onClick = onManual)
-            NavRow(Icons.Rounded.Build, "Parts and sizes", "Filters, wipers, tires, fluids and batteries", onClick = onParts)
+            NavRow(Icons.Rounded.Build, "Parts and sizes", "Filters, wipers, fuses, bulbs, fluids and more", onClick = onParts)
+            NavRow(Icons.Rounded.Build, "Jacking up the car", "Where to lift it safely", onClick = onJacking)
             if (data.delivered == null) {
                 OutlinedButton(onClick = { pickDelivery = true }, modifier = Modifier.fillMaxWidth()) { Text("Set delivery date (for time-based services)") }
             }
