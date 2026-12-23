@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 /// The three widget layouts. `refresh` is the button, supplied by the widget.
 struct SmallCar<R: View>: View {
@@ -194,13 +195,24 @@ private struct BatteryBar: View {
     }
 }
 
+/// macOS dims desktop widgets to one colour while a window is in front, and then keeps only each
+/// pixel's opacity. car-mono.png is white with the car's shading in its opacity, so it still
+/// looks like the car there instead of a solid silhouette.
 struct CarPicture: View {
-    static let image: NSImage? = {
-        let url = Bundle.main.url(forResource: "car", withExtension: "png")
-            ?? ProcessInfo.processInfo.environment["CAR_PNG"].map(URL.init(fileURLWithPath:))
+    @Environment(\.widgetRenderingMode) private var mode
+    static let image = load("car")
+    static let mono = load("car-mono")
+
+    private static func load(_ name: String) -> NSImage? {
+        let url = Bundle.main.url(forResource: name, withExtension: "png")
+            ?? ProcessInfo.processInfo.environment["CAR_PNG"].map {
+                URL(fileURLWithPath: $0).deletingLastPathComponent().appendingPathComponent(name + ".png")
+            }
         return url.flatMap(NSImage.init(contentsOf:))
-    }()
+    }
     var body: some View {
-        if let i = Self.image { Image(nsImage: i).resizable().scaledToFit().accessibilityHidden(true) }
+        if let i = mode == .fullColor ? Self.image : Self.mono ?? Self.image {
+            Image(nsImage: i).resizable().scaledToFit().accessibilityHidden(true)
+        }
     }
 }

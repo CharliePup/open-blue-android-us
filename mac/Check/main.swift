@@ -119,7 +119,7 @@ try FileManager.default.createDirectory(at: out, withIntermediateDirectories: tr
 struct Dot: View { var body: some View { Image(systemName: "arrow.clockwise").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary).frame(width: 20, height: 18) } }
 
 await MainActor.run {
-    expect(CarPicture.image != nil, "car picture loads")
+    expect(CarPicture.image != nil && CarPicture.mono != nil, "car pictures load")
     var parked = snap
     parked.status = CarStatus(Json(data: Data(usStatus(charging: false).utf8))["vehicleStatus"])
     var alarm = snap
