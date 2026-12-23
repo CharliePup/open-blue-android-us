@@ -47,6 +47,7 @@ Also in the app:
 - **Parts and sizes** for the things you replace (filter, wipers, tires, fluids, batteries), also shown in the matching manual sections. Check part numbers against your VIN.
 - **Jacking diagram** showing the lift points and the battery area to keep clear.
 - **Update notification** with an Install button.
+- **Day and night widget:** the large widget is light while the sun is up where the car is, and dark with the car's lights on after sunset.
 - **Owner's manual:** the manual is Hyundai's, so it isn't included here. Turn your own PDF copy into a file for the app with `python3 tools/manual/build_pack.py manual.pdf my.manual.zip` (needs pdfplumber, pypdf, Pillow and poppler), then choose it under Service → Owner's manual. Don't publish that file.
 
 ## Home-screen widget
