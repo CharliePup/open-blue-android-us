@@ -18,3 +18,6 @@ research/
 tools/model/sideview/ras.so
 sides.png
 __pycache__/
+
+# Owner manual packs are Hyundai content: never commit them
+*.manual.zip

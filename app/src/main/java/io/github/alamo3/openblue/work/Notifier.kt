@@ -25,6 +25,7 @@ object Notifier {
     const val CHANNEL_UPDATES = "updates"
     const val CHANNEL_CHARGING = "charging"
     const val CHANNEL_WORLDS = "worlds"
+    const val CHANNEL_SERVICE = "service"
     private const val CHANNEL_WORKING = "working"
 
     fun createChannels(context: Context) {
@@ -53,6 +54,11 @@ object Notifier {
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_WORLDS, "3D worlds", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "A 3D world you asked World Labs to generate is ready"
+            },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_SERVICE, "Service reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Maintenance within 500 miles or 30 days"
             },
         )
         nm.createNotificationChannel(

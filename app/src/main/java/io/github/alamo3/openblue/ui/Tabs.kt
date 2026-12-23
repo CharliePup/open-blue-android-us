@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +25,7 @@ enum class Tab(val route: Route, val label: String, val icon: ImageVector) {
     CHARGE(Route.Charging, "Charge", Icons.Rounded.BatteryChargingFull),
     CLIMATE(Route.Climate, "Climate", Icons.Rounded.Air),
     DATA(Route.Data, "Data", Icons.Rounded.BarChart),
+    SERVICE(Route.Service, "Service", Icons.Rounded.Build),
 }
 
 @Composable

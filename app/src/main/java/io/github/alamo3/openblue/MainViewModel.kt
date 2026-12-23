@@ -109,6 +109,8 @@ class MainViewModel(
     private val api = BluelinkClient(store)
     /** Hyundai USA client (different backend); used instead of [api] when the brand is HYUNDAI_USA. */
     private val usa = io.github.alamo3.openblue.api.UsaBluelinkClient(store)
+    /** Mileage for the service schedule, in miles. */
+    val odometerMiles: Int? get() = run { status; io.github.alamo3.openblue.ui.odometerMiles(store) }
     val isUs: Boolean get() = store.brand == io.github.alamo3.openblue.api.Brand.HYUNDAI_USA
 
     /** Cached status from whichever backend the account belongs to. */
@@ -184,6 +186,7 @@ class MainViewModel(
             runCatching {
                 io.github.alamo3.openblue.work.Notifier.createChannels(getApplication())
                 StatusWatchWorker.sync(getApplication(), store)
+                io.github.alamo3.openblue.work.ServiceReminderWorker.sync(getApplication())
                 io.github.alamo3.openblue.work.LeaveBy.schedule(getApplication(), store)
             }
             refreshing = true

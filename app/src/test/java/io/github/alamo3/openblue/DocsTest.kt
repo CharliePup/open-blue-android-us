@@ -88,6 +88,47 @@ class DocsTest {
         }
     }
 
+    @Test fun service() = screen {
+        val today = java.time.LocalDate.now()
+        val data = io.github.alamo3.openblue.work.ServiceData(
+            delivered = today.minusMonths(11).toEpochDay(),
+            records = listOf(
+                io.github.alamo3.openblue.work.ServiceRecord(
+                    "a", today.minusDays(12).toEpochDay(), 7950, listOf("ROTATE"), 39.95, "Example Hyundai", files = listOf("invoice-demo.pdf"),
+                ),
+            ),
+        )
+        io.github.alamo3.openblue.ui.ServiceContent(
+            data = data, odometer = 8420, today = today, folder = java.io.File("/tmp"), attach = { null },
+            onChange = {}, onBack = {}, onManual = {}, onExport = {}, onRestore = {},
+        )
+    }
+
+    /** Made-up text: the real manual is never part of the project. */
+    private fun sampleManual() = io.github.alamo3.openblue.data.Manual(
+        "Sample manual",
+        listOf("Seats", "Climate", "Charging", "Maintenance").map {
+            io.github.alamo3.openblue.data.Section(
+                it, it, 1,
+                listOf(
+                    io.github.alamo3.openblue.data.Block("sub", "Using this feature"),
+                    io.github.alamo3.openblue.data.Block("p", "This is sample text standing in for a section of your own owner's manual."),
+                    io.github.alamo3.openblue.data.Block("warning", items = listOf(io.github.alamo3.openblue.data.Block("p", "Warnings stand out in a box like this one."))),
+                    io.github.alamo3.openblue.data.Block("li", "Lists keep their bullets."),
+                    io.github.alamo3.openblue.data.Block("li", "Pictures and tables open full screen to zoom."),
+                ),
+            )
+        },
+    )
+
+    @Test fun manual() = screen {
+        io.github.alamo3.openblue.ui.ManualContent(sampleManual(), false, java.io.File("/tmp"), setOf("Charging/Charging"), {}, {}, {})
+    }
+
+    @Test fun manualPage() = screen {
+        io.github.alamo3.openblue.ui.ManualContent(sampleManual(), false, java.io.File("/tmp"), emptySet(), {}, {}, {}, startAt = 0)
+    }
+
     @Test fun home() = vm().let { vm -> vm.showDemoHistory(); screen {
         // The still picture of the car: 3D can't run here.
         CompositionLocalProvider(androidx.compose.ui.platform.LocalInspectionMode provides true) { HomeScreen(vm, open = {}, onUnlock = {}) }
