@@ -235,7 +235,7 @@ private fun Reader(
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            items(Parts.forSection(s.title)) { PartCard(it, added = true) }
+            items(Parts.forSection(s.title)) { ConsumableCard(it, added = true) }
             itemsIndexed(s.blocks) { i, b ->
                 Box(if (i == at) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)) else Modifier) {
                     BlockView(b, folder) { zoom = it }
