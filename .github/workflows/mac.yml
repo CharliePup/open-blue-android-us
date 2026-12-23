@@ -26,11 +26,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Make the Xcode project
-        run: |
-          brew install xcodegen
-          xcodegen generate
-
       - name: Build and run the checks
         run: |
           set -o pipefail

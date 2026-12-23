@@ -1,5 +1,5 @@
-MyIoniq5.xcodeproj/
-Generated/
 build/
 shots/
+results/
+xcuserdata/
 *.zip
