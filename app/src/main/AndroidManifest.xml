@@ -211,6 +211,12 @@
                 <data android:scheme="wear" android:host="*" android:pathPrefix="/car/do" />
             </intent-filter>
         </service>
+        <activity
+            android:name=".update.InstallNowActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.OpenBlue.Picker" />
         <receiver
             android:name=".update.InstallReceiver"
             android:exported="false" />

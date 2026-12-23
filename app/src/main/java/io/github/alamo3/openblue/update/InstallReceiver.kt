@@ -27,8 +27,11 @@ class InstallReceiver : BroadcastReceiver() {
                 if (visible) {
                     runCatching { context.startActivity(confirm) }
                 } else {
-                    val tap = PendingIntent.getActivity(context, 7, confirm, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-                    Notifier.post(context, Notifier.CHANNEL_UPDATES, 7300, "My IONIQ 5 update ready", "Tap to install it.", tap)
+                    val tap = PendingIntent.getActivity(
+                        context, 7, Intent(context, InstallNowActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    )
+                    Notifier.post(context, Notifier.CHANNEL_UPDATES, 7300, "My IONIQ 5 update ready", "Tap Install to update.", tap, "Install" to tap)
                 }
             }
             PackageInstaller.STATUS_SUCCESS -> Unit // the app restarts; UpdatedReceiver says what changed

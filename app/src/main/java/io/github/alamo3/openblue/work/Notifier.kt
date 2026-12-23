@@ -83,7 +83,10 @@ object Notifier {
         ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     }
 
-    fun post(context: Context, channel: String, id: Int, title: String, text: String, tap: PendingIntent? = null) {
+    fun post(
+        context: Context, channel: String, id: Int, title: String, text: String, tap: PendingIntent? = null,
+        button: Pair<String, PendingIntent>? = null,
+    ) {
         if (!allowed(context)) return
         createChannels(context)
         val open = tap ?: PendingIntent.getActivity(
@@ -100,6 +103,7 @@ object Notifier {
             .setContentIntent(open)
             .setAutoCancel(true)
             .setPriority(if (channel == CHANNEL_ALERTS) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
+            .apply { button?.let { addAction(0, it.first, it.second) } }
             .build()
         @Suppress("MissingPermission")
         runCatching { NotificationManagerCompat.from(context).notify(id, n) }
