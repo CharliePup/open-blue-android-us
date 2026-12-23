@@ -134,12 +134,12 @@ fun BatteryScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
 }
 
-private enum class Bucket(val label: String) { WEEK("By week"), MONTH("By month") }
+private enum class Bucket(val label: String) { DAY("By day"), WEEK("By week"), MONTH("By month") }
 private enum class DriveMetric(val label: String) { EFFICIENCY("Efficiency"), DISTANCE("Distance"), ENERGY("Energy used") }
 
 @Composable
 fun DrivingScreen(vm: MainViewModel, onBack: () -> Unit) {
-    var bucket by remember { mutableStateOf(Bucket.WEEK) }
+    var bucket by remember { mutableStateOf(Bucket.DAY) }
     var metric by remember { mutableStateOf(DriveMetric.EFFICIENCY) }
     var span by remember { mutableStateOf(Span.QUARTER) }
     val km = !vm.units.miles
@@ -147,9 +147,15 @@ fun DrivingScreen(vm: MainViewModel, onBack: () -> Unit) {
     val unit = if (km) "km" else "mi"
     val list = within(vm.history, span)
     val drives = History.drives(list, vm.chargePrices.packKwh)
-    fun key(d: LocalDate): LocalDate = if (bucket == Bucket.MONTH) d.withDayOfMonth(1) else d.minusDays((d.dayOfWeek.value % 7).toLong())
+    fun key(d: LocalDate): LocalDate = when (bucket) {
+        Bucket.DAY -> d
+        Bucket.WEEK -> d.minusDays((d.dayOfWeek.value % 7).toLong())
+        Bucket.MONTH -> d.withDayOfMonth(1)
+    }
     val groups = drives.groupBy { key(History.day(it.at, zone())) }.toSortedMap()
-    val labels = groups.keys.map { it.format(DateTimeFormatter.ofPattern(if (bucket == Bucket.MONTH) "MMM yyyy" else "MMM d")) }
+    val labels = groups.keys.map {
+        it.format(DateTimeFormatter.ofPattern(when (bucket) { Bucket.DAY -> "MMM d"; Bucket.WEEK -> "'Week of' MMM d"; Bucket.MONTH -> "MMM yyyy" }))
+    }
     val values = groups.values.map { g ->
         val miles = g.sumOf { it.miles }
         val kwh = g.sumOf { it.kwh }
