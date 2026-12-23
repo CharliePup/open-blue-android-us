@@ -172,8 +172,8 @@ class DocsTest {
         paparazzi.snapshot(frame)
     }
 
-    @Test fun widgetlarge() = widget(360, 290)
-    @Test fun widgetday() = widget(360, 290, widgetData.copy(night = false, charging = false, power = null, battery = 73))
+    @Test fun widgetlarge() = widget(380, 305)
+    @Test fun widgetday() = widget(380, 305, widgetData.copy(night = false, charging = false, power = null, battery = 73))
 }
 
 /** Minimal in-memory SharedPreferences for tests. */

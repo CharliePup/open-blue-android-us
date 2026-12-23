@@ -16,7 +16,7 @@ import android.graphics.Shader
  * With [lights], its lamps are lit and the headlight throws a beam across that room.
  * Lamp positions are pixels in the 960 x 356 side renders.
  */
-internal fun carScene(context: Context, still: Int, width: Float, height: Float, textRoom: Float, lights: Boolean): Bitmap {
+internal fun carScene(context: Context, still: Int, width: Float, height: Float, textRoom: Float, night: Boolean, lights: Boolean): Bitmap {
     val scale = 2f
     val w = width.coerceIn(150f, 900f) * scale
     val h = height.coerceIn(60f, 400f) * scale
@@ -25,7 +25,9 @@ internal fun carScene(context: Context, still: Int, width: Float, height: Float,
     val canvas = Canvas(bmp)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     val fit = minOf((w - textRoom * scale) / car.width, h / car.height)
-    val top = (h - car.height * fit) / 2
+    // The car sits on the bottom edge, next to the battery bar; spare height becomes sky.
+    val top = h - car.height * fit
+    if (night) nightSky(canvas, w, h, scale) else daySky(canvas, w, h, scale)
     canvas.drawBitmap(car, null, RectF(0f, top, car.width * fit, top + car.height * fit), paint)
     if (!lights) return bmp
 
@@ -52,3 +54,70 @@ internal fun carScene(context: Context, still: Int, width: Float, height: Float,
     canvas.drawRoundRect(RectF(x(34f), y(134f), x(70f), y(147f)), x(4f), x(4f), paint)
     return bmp
 }
+
+/** A faint sun at the top right and two soft clouds, behind everything else. */
+private fun daySky(canvas: Canvas, w: Float, h: Float, dp: Float) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val sx = w - 34 * dp
+    val sy = 28 * dp
+    paint.shader = RadialGradient(sx, sy, 28 * dp, 0xB3FFE27A.toInt(), 0x00FFE27A, Shader.TileMode.CLAMP)
+    canvas.drawCircle(sx, sy, 28 * dp, paint)
+    paint.shader = null
+    paint.color = 0xA6FFD54A.toInt()
+    canvas.drawCircle(sx, sy, 13 * dp, paint)
+    paint.strokeWidth = 2 * dp
+    paint.strokeCap = Paint.Cap.ROUND
+    for (i in 0 until 8) {
+        val a = i * Math.PI / 4
+        val cx = kotlin.math.cos(a).toFloat()
+        val cy = kotlin.math.sin(a).toFloat()
+        canvas.drawLine(sx + cx * 18 * dp, sy + cy * 18 * dp, sx + cx * 25 * dp, sy + cy * 25 * dp, paint)
+    }
+
+    /** A cloud [size] dp wide with its flat base at [y]; drawn solid, then faded as one shape. */
+    fun cloud(x: Float, y: Float, size: Float, alpha: Int) {
+        val u = size * dp / 100f
+        val layer = canvas.saveLayerAlpha(0f, 0f, w, h, alpha)
+        paint.color = 0xFFFFFFFF.toInt()
+        canvas.drawCircle(x + 24 * u, y - 14 * u, 14 * u, paint)
+        canvas.drawCircle(x + 46 * u, y - 24 * u, 22 * u, paint)
+        canvas.drawCircle(x + 70 * u, y - 17 * u, 17 * u, paint)
+        canvas.drawRoundRect(RectF(x, y - 22 * u, x + 100 * u, y), 11 * u, 11 * u, paint)
+        canvas.restoreToCount(layer)
+    }
+    cloud(4 * dp, 36 * dp, 86f, 150)
+    cloud(w * 0.40f, 28 * dp, 62f, 115)
+}
+
+/** A faint crescent moon at the top right and a scatter of stars. */
+private fun nightSky(canvas: Canvas, w: Float, h: Float, dp: Float) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val mx = w - 30 * dp
+    val my = 24 * dp
+    paint.shader = RadialGradient(mx, my, 24 * dp, 0x40BFD3FF, 0x00BFD3FF, Shader.TileMode.CLAMP)
+    canvas.drawCircle(mx, my, 24 * dp, paint)
+    paint.shader = null
+    val moon = Path().apply { addCircle(mx, my, 12 * dp, Path.Direction.CW) }
+    val bite = Path().apply { addCircle(mx + 7 * dp, my - 5 * dp, 11 * dp, Path.Direction.CW) }
+    moon.op(bite, Path.Op.DIFFERENCE)
+    paint.color = 0x99E8EEFF.toInt()
+    canvas.drawPath(moon, paint)
+    // x and y as parts of the picture, then radius in dp and opacity.
+    val stars = listOf(
+        floatArrayOf(0.03f, 0.10f, 1.3f, 190f), floatArrayOf(0.11f, 0.30f, 0.8f, 130f), floatArrayOf(0.19f, 0.07f, 0.9f, 160f),
+        floatArrayOf(0.28f, 0.20f, 1.5f, 200f), floatArrayOf(0.37f, 0.04f, 0.8f, 120f), floatArrayOf(0.46f, 0.15f, 1.0f, 170f),
+        floatArrayOf(0.55f, 0.05f, 1.3f, 190f), floatArrayOf(0.62f, 0.25f, 0.8f, 120f), floatArrayOf(0.71f, 0.09f, 1.0f, 150f),
+        floatArrayOf(0.80f, 0.32f, 0.8f, 110f), floatArrayOf(0.97f, 0.42f, 1.1f, 140f), floatArrayOf(0.06f, 0.52f, 0.7f, 100f),
+    )
+    for ((x, y, r, a) in stars.map { Star(it[0], it[1], it[2], it[3]) }) {
+        paint.color = (a.toInt() shl 24) or 0xFFFFFF
+        canvas.drawCircle(x * w, y * h, r * dp, paint)
+        if (r >= 1.3f) { // the bright ones twinkle
+            paint.strokeWidth = 0.6f * dp
+            canvas.drawLine(x * w - 4 * dp, y * h, x * w + 4 * dp, y * h, paint)
+            canvas.drawLine(x * w, y * h - 4 * dp, x * w, y * h + 4 * dp, paint)
+        }
+    }
+}
+
+private data class Star(val x: Float, val y: Float, val r: Float, val alpha: Float)

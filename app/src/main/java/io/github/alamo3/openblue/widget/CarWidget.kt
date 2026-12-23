@@ -448,6 +448,7 @@ private fun Buttons(context: Context, d: WidgetData, look: Look? = null) {
 private const val HERO_PAD = 16f
 private const val BAR_HEIGHT = 58f
 private const val TEXT_ROOM = 108f
+private const val CAR_GAP = 2f
 
 /** The large layout's colours: dark at night, light in the day. */
 private class Look(night: Boolean) {
@@ -470,11 +471,11 @@ private fun Hero(context: Context, d: WidgetData, width: Float, height: Float) {
     val look = Look(d.night)
     val gap = if (height >= 300f) 10f else 6f
     // What the other rows leave for the car.
-    val top = height - 2 * HERO_PAD - 8 - BAR_HEIGHT - 8 - 34 - gap - 48
+    val top = height - 2 * HERO_PAD - CAR_GAP - BAR_HEIGHT - 8 - 34 - gap - 48
     Column(GlanceModifier.fillMaxSize().background(look.background).padding(HERO_PAD.dp)) {
         Box(GlanceModifier.fillMaxWidth().defaultWeight(), contentAlignment = Alignment.CenterEnd) {
             Image(
-                ImageProvider(carScene(context, d.still, width, top, TEXT_ROOM, lights = d.night && d.lamps)),
+                ImageProvider(carScene(context, d.still, width, top, TEXT_ROOM, night = d.night, lights = d.night && d.lamps)),
                 d.name, GlanceModifier.fillMaxSize(), contentScale = ContentScale.Fit,
             )
             Column(horizontalAlignment = Alignment.End) {
@@ -487,7 +488,7 @@ private fun Hero(context: Context, d: WidgetData, width: Float, height: Float) {
                 }
             }
         }
-        Spacer(GlanceModifier.height(8.dp))
+        Spacer(GlanceModifier.height(CAR_GAP.dp))
         Box(GlanceModifier.fillMaxWidth().height(BAR_HEIGHT.dp), contentAlignment = Alignment.CenterStart) {
             Image(
                 ImageProvider(batteryBar(width, d.battery, d.limit, d.charging, d.night)),
