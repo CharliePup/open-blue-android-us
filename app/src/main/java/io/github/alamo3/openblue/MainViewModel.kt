@@ -2104,6 +2104,47 @@ class MainViewModel(
     /** Said once at start when there's a newer build, with an Install button. */
     var updateNotice by mutableStateOf<String?>(null)
 
+    // ------------------------------------------------------------- drives and energy
+    var trips by mutableStateOf<List<io.github.alamo3.openblue.api.EvTrip>>(emptyList())
+        private set
+    var tripsLoading by mutableStateOf(false)
+        private set
+    var tripsError by mutableStateOf<String?>(null)
+        private set
+
+    fun loadTrips() {
+        val v = vehicle ?: return
+        if (!online || !isUs || tripsLoading) return
+        val disk = io.github.alamo3.openblue.data.TripStore(getApplication(), v.id)
+        tripsLoading = true
+        tripsError = null
+        viewModelScope.launch {
+            trips = withContext(Dispatchers.IO) { disk.load() }
+            runCatching { usa.tripDetails(v.id) }
+                .onSuccess { body ->
+                    trips = io.github.alamo3.openblue.api.Trips.merge(trips, io.github.alamo3.openblue.api.Trips.parse(body))
+                    withContext(Dispatchers.IO) { disk.save(trips) }
+                }
+                .onFailure { tripsError = "Couldn't get your drives: ${it.message}" }
+            tripsLoading = false
+        }
+    }
+
+    /** Range in miles from your own recent driving. */
+    fun yourRange(): Int? = io.github.alamo3.openblue.work.History.yourRange(
+        history, chargePrices.packKwh, status?.let { io.github.alamo3.openblue.ui.CarStatus.from(it, tempTable).battery }, System.currentTimeMillis(),
+    )
+
+    /** Screenshots: a week of drives. */
+    fun showDemoTrips() {
+        trips = (0..6).map {
+            io.github.alamo3.openblue.api.EvTrip(
+                start = "2026-12-%02d 08:1%d:00".format(22 - it, it), miles = 12.0 + it * 3, totalWh = 3900.0 + it * 700,
+                driveWh = 2900.0 + it * 600, climateWh = 700.0 + it * 60, accessoriesWh = 210.0 + it * 30, batteryCareWh = 90.0 + it * 10, regenWh = 500.0 + it * 80,
+            )
+        }
+    }
+
     /** Looks for a newer build; [quiet] only mentions it if there is one. */
     fun checkForUpdate(quiet: Boolean = false) {
         if (!online || update.checking || update.downloading != null) return

@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryFull
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.EvStation
 import androidx.compose.material.icons.rounded.Route as RouteIcon
@@ -52,6 +53,7 @@ fun DataScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit) {
     Page("Data", onBack) {
         Freshness(st?.updatedAt)
         NavRow(Icons.Rounded.EvStation, "Charging log", "Energy and cost by month", onClick = { open(Route.ChargeLog) })
+        NavRow(Icons.Rounded.Bolt, "Energy", "Each drive's use, and your real range", onClick = { open(Route.Energy) })
         NavRow(Icons.Rounded.BatteryFull, "Batteries", "Charge, range, 12V and what's lost while parked", onClick = { open(Route.Battery) })
         NavRow(Icons.Rounded.RouteIcon, "Driving", "Miles, efficiency and range trend", onClick = { open(Route.Driving) })
         NavRow(Icons.Rounded.TireRepair, "Tires", "Pressure over time", onClick = { open(Route.Tires) })

@@ -380,7 +380,7 @@ private fun SessionFigure(label: String, value: String, modifier: Modifier) {
 
 /** While charging: the level as a ring, with power, finish time and limit. */
 @Composable
-private fun LiveCharge(st: CarStatus, range: String?) {
+internal fun LiveCharge(st: CarStatus, range: String?) {
     val app = AppTheme.colors
     val limit = st.chargeLimitAc ?: st.chargeLimitDc
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {

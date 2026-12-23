@@ -104,7 +104,7 @@ fun VehicleScreen(vm: MainViewModel, onBack: () -> Unit) {
 @Composable
 private fun CarFromAbove(st: CarStatus, body: CarBody, paint: CarPaint) {
     val app = AppTheme.colors
-    Box(Modifier.fillMaxWidth().height(340.dp).padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().height(400.dp).padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.size(150.dp, 324.dp)) {
             Image(painterResource(body.topIn(paint)), "Your car from above", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
             Canvas(Modifier.fillMaxSize()) {
@@ -123,11 +123,36 @@ private fun CarFromAbove(st: CarStatus, body: CarBody, paint: CarPaint) {
                 if (st.frunkOpen) lid(0.03f)
                 if (st.trunkOpen) lid(0.95f)
             }
+            // What's where: the 12 V battery under the hood, the big battery in the floor, the port at the right rear.
+            @Composable
+            fun Tag(text: String, alert: Boolean, modifier: Modifier) = Text(
+                text,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (alert) app.alert else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                modifier = modifier
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f), MaterialTheme.shapes.small)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+            st.battery12v?.let { Tag("12V $it%", it < 50, Modifier.align(Alignment.TopCenter).padding(top = 52.dp)) }
+            Tag(
+                when (st.locked) { true -> "Locked"; false -> "Unlocked"; null -> "Lock unknown" },
+                st.locked == false, Modifier.align(Alignment.Center).padding(bottom = 24.dp),
+            )
+            st.battery?.let { Tag("Battery $it%", it <= 20, Modifier.align(Alignment.Center).padding(top = 48.dp)) }
         }
+        Text(
+            when { st.charging -> "Port · Charging"; st.pluggedIn -> "Port · Plugged in"; st.chargePortOpen == true -> "Port · Open"; else -> "Port" },
+            style = MaterialTheme.typography.labelLarge,
+            color = if (st.charging) app.charge else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.align(Alignment.BottomEnd)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.small)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+        )
         listOf(Alignment.TopStart, Alignment.TopEnd, Alignment.BottomStart, Alignment.BottomEnd).forEachIndexed { i, corner ->
             val low = st.tireLow.getOrNull(i) == true
             Column(
-                Modifier.align(corner).padding(vertical = 40.dp)
+                Modifier.align(corner).padding(vertical = 60.dp)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium)
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

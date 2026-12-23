@@ -81,6 +81,8 @@ fun CabinView(
     onSeat: (Int) -> Unit,
     paint: CarPaint,
     modifier: Modifier = Modifier,
+    /** Air from the dashboard vents while climate runs: warm or cool, or none. */
+    air: ClimateFx? = null,
 ) {
     val colors = AppTheme.colors
     // Each seat's warmth eases in and out: + for heat, - for cooling, magnitude 0..3.
@@ -99,7 +101,8 @@ fun CabinView(
     val glass by animateFloatAsState(if (defrost) 1f else 0f, tween(700), label = "defrost")
 
     var time by remember { mutableFloatStateOf(0f) }
-    val active = levels.any { it != 0f } || wheel > 0f || glass > 0f
+    val flow by animateFloatAsState(if (air != null) 1f else 0f, tween(900), label = "air")
+    val active = levels.any { it != 0f } || wheel > 0f || glass > 0f || flow > 0f
     LaunchedEffect(active) {
         if (!active) return@LaunchedEffect
         val start = withFrameNanos { it }
@@ -117,6 +120,7 @@ fun CabinView(
         )
         Canvas(Modifier.fillMaxSize()) {
             val t = time
+            if (flow > 0f) drawVentAir(t, if (air == ClimateFx.COOL) colors.cool else colors.heat, flow)
             if (glass > 0f) drawDefrost(WINDSHIELD.scaled(size), t, colors.heat, glass)
             levels.forEachIndexed { i, level ->
                 val r = SEAT_RECTS[i].scaled(size)
@@ -262,5 +266,30 @@ private fun DrawScope.drawDefrost(r: Rect, t: Float, heat: Color, k: Float) {
             strokeWidth = r.width * 0.012f,
             cap = androidx.compose.ui.graphics.StrokeCap.Round,
         )
+    }
+}
+
+/** Streams from the four dashboard vents back past the front seats toward the rear. */
+private fun DrawScope.drawVentAir(t: Float, tint: Color, k: Float) {
+    // Each stream: the vent's x, and how far it drifts sideways by the time it fades.
+    val vents = listOf(0.22f to 0.08f, 0.42f to -0.06f, 0.58f to 0.06f, 0.78f to -0.08f)
+    val from = 0.335f
+    val to = 0.66f
+    vents.forEachIndexed { i, (x, drift) ->
+        for (n in 0 until 3) {
+            val head = (t * 0.33f + n / 3f + i * 0.17f) % 1f
+            val path = Path()
+            val steps = 14
+            for (s in 0..steps) {
+                val p = (head - 0.28f * (1 - s.toFloat() / steps)).coerceAtLeast(0f)
+                val px = (x + drift * p + 0.025f * sin(p * 9f + t * 2f + i)) * size.width
+                val py = (from + (to - from) * p) * size.height
+                if (s == 0) path.moveTo(px, py) else path.lineTo(px, py)
+            }
+            drawPath(
+                path, tint.copy(alpha = 0.6f * k * sin(head * PI.toFloat())),
+                style = Stroke(width = size.width * 0.028f, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+            )
+        }
     }
 }

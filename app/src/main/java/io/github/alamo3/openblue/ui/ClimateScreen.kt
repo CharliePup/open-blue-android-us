@@ -152,6 +152,7 @@ fun ClimateScreen(vm: MainViewModel, onBack: () -> Unit) {
                 onSeat = { vm.cycleSeat(it) },
                 paint = vm.carPaint,
                 modifier = Modifier.width(250.dp),
+                air = if (!running) null else if (e.tempC >= 20) ClimateFx.HEAT else ClimateFx.COOL,
             )
             val seatWarning = vm.seatWarning()
             Text(

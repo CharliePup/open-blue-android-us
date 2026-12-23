@@ -421,6 +421,13 @@ class UsaBluelinkClient(private val store: SecureStore) {
         shareableData(reply.body, details)
     }
 
+    /** Recent drives with the energy each used (EVs only). */
+    suspend fun tripDetails(vehicleId: String): JsonObject = authed {
+        detailsFor(vehicleId)
+        val headers = vehicleHeaders(vehicleId) + mapOf("userId" to store.username.orEmpty())
+        request("GET", "${API_BASE}ts/alerts/maintenance/evTripDetails", null, headers).body
+    }
+
     /** GET rcs/rvs/vehicleStatus with REFRESH: true (wakes the car — use sparingly). */
     suspend fun liveStatus(vehicleId: String): JsonObject = authed { fetchStatus(vehicleId, refresh = true) }
 
