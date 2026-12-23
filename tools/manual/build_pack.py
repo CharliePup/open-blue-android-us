@@ -198,6 +198,8 @@ def main(src, dst):
             pictures[name] = buf.getvalue()
             return name
 
+        for l in lines:
+            l["text"] = re.sub(r"\s*\.{4,}[.\s]*(\d+)", r" · p. \1", l["text"])
         streams[n] = blocks_for(lines, figs, inside, rules, render)
 
     # Where each section starts: its heading on its page, or the top of the page.
