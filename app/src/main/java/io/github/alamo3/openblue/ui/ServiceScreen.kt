@@ -28,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material3.AlertDialog
@@ -123,6 +124,7 @@ fun ServiceScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit) 
         onChange = ::change,
         onBack = onBack,
         onManual = { open(Route.Manual) },
+        onParts = { open(Route.Parts) },
         onExport = { export.launch("service-records-${LocalDate.now()}.zip") },
         onRestore = { restore.launch(arrayOf("*/*")) },
     )
@@ -139,6 +141,7 @@ fun ServiceContent(
     onChange: (ServiceData) -> Unit,
     onBack: () -> Unit,
     onManual: () -> Unit,
+    onParts: () -> Unit = {},
     onExport: () -> Unit,
     onRestore: () -> Unit,
 ) {
@@ -158,6 +161,7 @@ fun ServiceContent(
                 style = MaterialTheme.typography.headlineSmall,
             )
             NavRow(Icons.Rounded.MenuBook, "Owner's manual", "Chapters, search and bookmarks", onClick = onManual)
+            NavRow(Icons.Rounded.Build, "Parts and sizes", "Filters, wipers, tires, fluids and batteries", onClick = onParts)
             if (data.delivered == null) {
                 OutlinedButton(onClick = { pickDelivery = true }, modifier = Modifier.fillMaxWidth()) { Text("Set delivery date (for time-based services)") }
             }

@@ -125,6 +125,8 @@ class DocsTest {
         io.github.alamo3.openblue.ui.ManualContent(sampleManual(), false, java.io.File("/tmp"), setOf("Charging/Charging"), {}, {}, {})
     }
 
+    @Test fun parts() = screen { io.github.alamo3.openblue.ui.PartsScreen(onBack = {}) }
+
     @Test fun manualPage() = screen {
         io.github.alamo3.openblue.ui.ManualContent(sampleManual(), false, java.io.File("/tmp"), emptySet(), {}, {}, {}, startAt = 0)
     }

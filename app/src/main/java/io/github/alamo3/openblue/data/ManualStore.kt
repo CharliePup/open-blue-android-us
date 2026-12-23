@@ -72,7 +72,7 @@ class ManualStore(context: Context) {
             val titles = manual.sections.mapIndexedNotNull { i, s -> if (has(s.title)) Hit(i, -1, s.chapter) else null }
             val inside = manual.sections.flatMapIndexed { i, s ->
                 s.blocks.mapIndexedNotNull { j, b ->
-                    val text = b.words
+                    val text = io.github.alamo3.openblue.ui.withoutLeaders(b.words)
                     if (!has(text)) return@mapIndexedNotNull null
                     val at = text.lowercase().indexOf(words.first())
                     val from = (at - 40).coerceAtLeast(0)

@@ -221,7 +221,7 @@ private fun Reader(
     val s = manual.sections[index]
     val list = rememberLazyListState()
     var zoom by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(index, at) { list.scrollToItem((at + 1).coerceAtLeast(0)) }
+    LaunchedEffect(index, at) { list.scrollToItem(if (at < 0) 0 else at + 1 + Parts.forSection(s.title).size) }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(s.title, onBack) {
             IconButton(onClick = onBookmark) {
@@ -235,6 +235,7 @@ private fun Reader(
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            items(Parts.forSection(s.title)) { ConsumableCard(it, added = true) }
             itemsIndexed(s.blocks) { i, b ->
                 Box(if (i == at) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)) else Modifier) {
                     BlockView(b, folder) { zoom = it }
@@ -264,12 +265,13 @@ private fun rememberPicture(file: File): ImageBitmap? {
 @Composable
 private fun BlockView(b: Block, folder: File, onZoom: (String) -> Unit) {
     val body = MaterialTheme.typography.bodyLarge
+    val words = withoutLeaders(b.x)
     when (b.t) {
-        "h" -> Text(b.x, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
-        "sub" -> Text(b.x, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
+        "h" -> Text(words, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
+        "sub" -> Text(words, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
         "li" -> Row(Modifier.padding(vertical = 3.dp)) {
             Text("•  ", style = body)
-            Text(b.x, style = body)
+            Text(words, style = body)
         }
         "img" -> b.src?.let { src ->
             val picture = rememberPicture(File(folder, src))
@@ -293,7 +295,7 @@ private fun BlockView(b: Block, folder: File, onZoom: (String) -> Unit) {
                 b.items.forEach { BlockView(it, folder, onZoom) }
             }
         }
-        else -> Text(b.x, style = body, modifier = Modifier.padding(vertical = 4.dp))
+        else -> Text(words, style = body, modifier = Modifier.padding(vertical = 4.dp))
     }
 }
 

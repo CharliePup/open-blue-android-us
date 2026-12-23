@@ -30,9 +30,9 @@ enum class Job(
         8_000, 12,
     ),
     DRIVE_SHAFTS("Inspect drive shafts and boots", "Cracks, wear or damage", 16_000, 24, severeNote = true),
-    CABIN_FILTER("Replace cabin air filter", "Climate control air filter", 16_000, 24, severeNote = true),
+    CABIN_FILTER("Replace cabin air filter", "Climate control air filter · Hyundai 97133-XA000", 16_000, 24, severeNote = true),
     REDUCER_INSPECT("Inspect reducer fluid", "Gear reducer oil", 32_000, 48),
-    BRAKE_FLUID("Replace brake fluid", "DOT 4", 48_000, 48),
+    BRAKE_FLUID("Replace brake fluid", "DOT 4 LV", 48_000, 48),
     COOLANT("Replace coolant", "Have a Hyundai dealer do this one", 24_000, 24, firstMiles = 120_000, firstMonths = 120),
     REDUCER_REPLACE("Replace reducer fluid", "Severe use only: rough, salty or dusty roads, towing or commercial use", 80_000, null, severeOnly = true),
 }
