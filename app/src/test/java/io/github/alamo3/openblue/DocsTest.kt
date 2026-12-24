@@ -181,7 +181,7 @@ class DocsTest {
 }
 
 /** Minimal in-memory SharedPreferences for tests. */
-private class DocsPrefs : SharedPreferences {
+internal class DocsPrefs : SharedPreferences {
     private val map = mutableMapOf<String, Any?>()
 
     override fun getAll(): MutableMap<String, *> = map

@@ -27,6 +27,13 @@ class SecureStore(private val prefs: SharedPreferences) {
     companion object {
         private const val KEY_DEVICE = "deviceId"
 
+        /** Written while signing in; removed on sign-out. */
+        private val SESSION_KEYS = listOf("username", "password", "pin", "accessToken", "refreshToken", "tokenExpiresAt")
+        /** Also removed on sign-out, so nothing reaches or shows the car without a login. */
+        private val CAR_ACCESS_KEYS = listOf("vehicle", "caps", "cachedStatus", "usDetails", "serverPresetsCache", "widgetPending", "widgetNote", "activeSession", "payCardId")
+        /** Belong to this phone, not to an account. */
+        private val SHARED_KEYS = listOf(KEY_DEVICE, "brand", "localPresets", "worldLabsKey")
+
         private fun encryptedPrefs(context: Context): SharedPreferences {
             val key = MasterKey.Builder(context)
                 .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
@@ -385,11 +392,36 @@ class SecureStore(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean("chargingNotice", true)
         set(v) = prefs.edit().putBoolean("chargingNotice", v).apply()
 
-    /** Signs out but keeps the device ID (so the next login won't need a code) and local presets. */
+    /**
+     * Signs out: the login and everything that lets this phone reach the car go. History, the
+     * charging log and settings stay for the next sign-in by the same account.
+     */
     fun signOut() {
-        val keep = mapOf(KEY_DEVICE to read(KEY_DEVICE), "localPresets" to read("localPresets"), "worldLabsKey" to read("worldLabsKey"))
-        prefs.edit().clear().apply()
-        keep.forEach { (k, v) -> write(k, v) }
+        val account = username?.let { accountId(brand, it) }
+        val car = vehicle?.id
+        prefs.edit().apply {
+            (SESSION_KEYS + CAR_ACCESS_KEYS).forEach { remove(it) }
+            account?.let { putString("dataAccount", it) }
+            car?.let { putString("dataCar", it) }
+        }.apply()
     }
+
+    /** Call once a sign-in succeeds: data left behind by a different account is erased. */
+    fun claimData(brand: Brand, user: String) {
+        val owner = read("dataAccount") ?: return
+        val same = owner == accountId(brand, user)
+        prefs.edit().apply {
+            if (!same) prefs.all.keys.filterNot { it in SESSION_KEYS || it in SHARED_KEYS }.forEach { remove(it) }
+            remove("dataAccount")
+        }.apply()
+    }
+
+    /** The car the kept data belongs to, between signing out and choosing a car again. */
+    val keptCarId: String? get() = read("dataCar")
+
+    private fun accountId(brand: Brand, user: String): String =
+        java.security.MessageDigest.getInstance("SHA-256")
+            .digest("${brand.name}|${user.trim().lowercase(java.util.Locale.ROOT)}".toByteArray())
+            .joinToString("") { "%02x".format(it) }
 
 }

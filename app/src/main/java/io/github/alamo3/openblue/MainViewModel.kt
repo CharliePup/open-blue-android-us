@@ -183,12 +183,7 @@ class MainViewModel(
             screen = Screen.Main
         }
         if (online && screen == Screen.Main && v != null) {
-            runCatching {
-                io.github.alamo3.openblue.work.Notifier.createChannels(getApplication())
-                StatusWatchWorker.sync(getApplication(), store)
-                io.github.alamo3.openblue.work.ServiceReminderWorker.sync(getApplication())
-                io.github.alamo3.openblue.work.LeaveBy.schedule(getApplication(), store)
-            }
+            startBackgroundWork()
             refreshing = true
             launchSafely(onDone = { refreshing = false }) {
                 loadVehicle(v)
@@ -283,7 +278,35 @@ class MainViewModel(
         screen = if (store.vehicle != null && store.username != null) Screen.Main else Screen.Login
     }
 
+    /** Picks up what's in the store, which signing in or out may have changed. */
+    private fun reloadSavedData() {
+        departures = store.departures
+        chargeLog = store.chargeLog.sessions
+        history = store.history
+        chargePrices = store.chargePrices
+        home = store.homeLocation
+        location = store.lastLocation?.takeUnless { it.lat == 0.0 && it.lon == 0.0 }
+        watchUnlock = store.watchUnlock
+        notifyCommands = store.notifyCommands
+        watchEnabled = store.watchEnabled
+        watchMinutes = store.watchMinutes
+        alertsOn = AlertKind.entries.associateWith { store.alertOn(it.key) }
+    }
+
+    /** Background checks, reminders and Leave by, for a signed-in car. */
+    private fun startBackgroundWork() {
+        if (!online) return
+        runCatching {
+            io.github.alamo3.openblue.work.Notifier.createChannels(getApplication())
+            StatusWatchWorker.sync(getApplication(), store)
+            io.github.alamo3.openblue.work.ServiceReminderWorker.sync(getApplication())
+            io.github.alamo3.openblue.work.LeaveBy.schedule(getApplication(), store)
+        }
+    }
+
     private suspend fun finishLogin() {
+        (pendingUser ?: store.username)?.let { store.claimData(store.brand, it) }
+        reloadSavedData()
         pendingUser?.let { store.username = it }
         pendingPass?.let { store.password = it }
         pendingPin?.takeIf { it.isNotEmpty() }?.let { store.pin = it }
@@ -308,7 +331,7 @@ class MainViewModel(
     fun chooseVehicle(v: VehicleInfo) = task("Loading ${v.nickname}") { chooseVehicleNow(v) }
 
     private suspend fun chooseVehicleNow(v: VehicleInfo) {
-        if (store.vehicle?.id != v.id) {
+        if ((store.vehicle?.id ?: store.keptCarId) != v.id) {
             store.learnedClimateKey = null
             store.lastLocation = null
             location = null
@@ -318,6 +341,7 @@ class MainViewModel(
         }
         store.vehicle = v
         vehicle = v
+        startBackgroundWork()
         svm = emptyList()
         svmLoaded = false
         try {
@@ -368,17 +392,9 @@ class MainViewModel(
             departures.forEach { io.github.alamo3.openblue.work.LeaveBy.cancel(getApplication(), it.id) }
         }
         store.signOut()
-        departures = emptyList()
-        chargeLog = emptyList()
-        history = emptyList()
-        chargePrices = store.chargePrices
-        watchUnlock = store.watchUnlock
-        home = null
+        reloadSavedData()
+        location = null
         updateWidgets()
-        notifyCommands = store.notifyCommands
-        watchEnabled = store.watchEnabled
-        watchMinutes = store.watchMinutes
-        alertsOn = AlertKind.entries.associateWith { store.alertOn(it.key) }
         vehicle = null
         realStatus = null
         caps = VehicleCaps()
