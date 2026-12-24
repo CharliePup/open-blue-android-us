@@ -176,6 +176,13 @@ fun ChargingScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
             ) { on -> if (vm.canAct) vm.batteryPreconditioning(on) }
             }
 
+            // US accounts have no in-app charging from Hyundai; chargers come from the government's list.
+            if (vm.isUs) {
+                HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))
+                SectionTitle("Public charging")
+                NavRow(Icons.Rounded.Map, "Find a charger", "Nearby stations on a map, with directions", onClick = { open(Route.Chargers) })
+            }
+
             // Hyundai's charging service (read-only for now); Kia has no in-app charging.
             if (vm.brand.hasInAppCharging) {
                 HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))

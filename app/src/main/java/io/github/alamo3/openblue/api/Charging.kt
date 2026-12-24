@@ -112,6 +112,9 @@ data class Station(
     val price: String?,
     val phone: String?,
     val chargers: List<Charger>,
+    /** Set where the source says outright whether there's fast charging (the US list). */
+    val dc: Boolean? = null,
+    val hours: String? = null,
 ) {
     /** Free chargers, all busy, or unknown/out of order (for the map pin colour). */
     val state: Int
@@ -133,7 +136,8 @@ data class Station(
      * anything 25 kW and up, or a DC connector when power isn't given.
      */
     val isDc: Boolean
-        get() = maxKw?.let { it >= 25.0 }
+        get() = dc
+            ?: maxKw?.let { it >= 25.0 }
             ?: chargers.flatMap { it.connectors }.flatMap { it.types }.any { t -> DC_CONNECTORS.any { t.contains(it, ignoreCase = true) } }
 
     val speedLabel: String?

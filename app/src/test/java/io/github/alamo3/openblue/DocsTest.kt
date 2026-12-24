@@ -153,6 +153,8 @@ class DocsTest {
     }
     @Test fun energy() = vm().let { vm -> vm.showDemoTrips(); screen { io.github.alamo3.openblue.ui.EnergyScreen(vm, onBack = {}, today = java.time.LocalDate.of(2026, 12, 23)) } }
     @Test fun energyday() = vm().let { vm -> vm.showDemoTrips(); screen { io.github.alamo3.openblue.ui.EnergyScreen(vm, onBack = {}, today = java.time.LocalDate.of(2026, 12, 22), startDay = true) } }
+    @Test fun chargers() = vm().let { vm -> vm.saveStationKey("demo"); vm.showDemoCharging(); screen { io.github.alamo3.openblue.ui.ChargersScreen(vm, onBack = {}) } }
+    @Test fun chargerskey() = vm().let { vm -> screen { io.github.alamo3.openblue.ui.ChargersScreen(vm, onBack = {}) } }
     @Test fun findcar() = screen { io.github.alamo3.openblue.ui.FindCarView(metres = 42f, arrow = 35f, accuracy = 4f, miles = true, allowed = true, onClose = {}) }
     @Test fun appearance() = vm().let { vm -> screen { SettingsScreen(vm, onBack = {}, startPage = SettingsPage.APPEARANCE) } }
 
@@ -181,7 +183,7 @@ class DocsTest {
 }
 
 /** Minimal in-memory SharedPreferences for tests. */
-private class DocsPrefs : SharedPreferences {
+internal class DocsPrefs : SharedPreferences {
     private val map = mutableMapOf<String, Any?>()
 
     override fun getAll(): MutableMap<String, *> = map
