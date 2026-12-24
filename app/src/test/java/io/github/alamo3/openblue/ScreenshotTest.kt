@@ -213,7 +213,7 @@ class ScreenshotTest(private val night: Boolean) {
         paparazzi.unsafeUpdateConfig(
             deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 4200, nightMode = if (night) NightMode.NIGHT else NightMode.NOTNIGHT),
         )
-        val vm = demoVm().apply { showDemoSound() }
+        val vm = demoVm().apply { sound.showDemoSound() }
         shot {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides NoopRegistryOwner) {
                 io.github.alamo3.openblue.ui.SoundScreen(vm, onBack = {})

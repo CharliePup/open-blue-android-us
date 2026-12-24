@@ -729,6 +729,35 @@ class UsaBluelinkClient(private val store: SecureStore) {
         )
     }
 
+    /** What Hyundai answered to the last charge-port attempt, to share when it doesn't work. */
+    var portReport: String? = null
+        private set
+
+    /**
+     * Experimental: no US charge-port request is documented. Tries the likely addresses in turn
+     * (the first is what Hyundai Canada uses), stops at the first one accepted and notes each answer.
+     * A refused PIN or sign-in stops it at once, so it can't use up PIN attempts.
+     */
+    suspend fun chargePort(vehicleId: String, open: Boolean): String = authed {
+        val paths = if (open) listOf("evc/chportopn", "evc/charge/portdoor/open", "rcs/rcp/open")
+        else listOf("evc/chportcls", "evc/charge/portdoor/close", "rcs/rcp/close")
+        val lines = mutableListOf<String>()
+        portReport = null
+        for (path in paths) {
+            try {
+                val tid = command(vehicleId, path, userVinBody(vehicleId))
+                lines += "$path: accepted" + if (tid.isBlank()) " (nothing to track)" else ""
+                portReport = lines.joinToString("\n")
+                return@authed tid
+            } catch (e: ApiException) {
+                lines += "$path: ${e.code ?: "?"} ${e.message}".take(200)
+                portReport = lines.joinToString("\n")
+                if (e.code == "pin" || e.code == "401" || e.code == "502") throw e
+            }
+        }
+        throw ApiException(null, "Hyundai USA didn't accept any of the charge-port requests")
+    }
+
     /** POST rcs/rhl/hnl (horn + lights) or rcs/rhl/light (lights only). */
     suspend fun hornLights(vehicleId: String, horn: Boolean): String = authed {
         command(
