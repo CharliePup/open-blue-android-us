@@ -1,5 +1,9 @@
 package io.github.alamo3.openblue
 
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.graphics.asImageBitmap
 import android.app.Application
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -152,6 +156,17 @@ class DocsTest {
     @Test fun energy() = vm().let { vm -> vm.showDemoTrips(); screen { io.github.alamo3.openblue.ui.EnergyScreen(vm, onBack = {}, today = java.time.LocalDate.of(2026, 12, 23)) } }
     @Test fun energyday() = vm().let { vm -> vm.showDemoTrips(); screen { io.github.alamo3.openblue.ui.EnergyScreen(vm, onBack = {}, today = java.time.LocalDate.of(2026, 12, 22), startDay = true) } }
     @Test fun findcar() = screen { io.github.alamo3.openblue.ui.FindCarView(metres = 42f, arrow = 35f, accuracy = 4f, miles = true, allowed = true, onClose = {}) }
+    @Test fun hometall() = vm().let { vm -> vm.showDemoHistory(); screen(3600) { io.github.alamo3.openblue.ui.HomeScreen(vm, open = {}, onUnlock = {}) } }
+    @Test fun rearlamps() {
+        val still = javaClass.getResourceAsStream("/car_still_port.webp")!!.use { android.graphics.BitmapFactory.decodeStream(it) }.asImageBitmap()
+        screen(800) {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxWidth().aspectRatio(1100f / 748f)) {
+                androidx.compose.foundation.Image(still, null, androidx.compose.ui.Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.FillBounds)
+                val cam = androidx.compose.runtime.remember { io.github.alamo3.openblue.ui.CarCamera().apply { azimuth = -120.0 } }
+                io.github.alamo3.openblue.ui.CarEffects(cam, null, false, false, { 0f }, androidx.compose.ui.Modifier.fillMaxSize(), ownsCamera = true)
+            }
+        }
+    }
     @Test fun appearance() = vm().let { vm -> screen { SettingsScreen(vm, onBack = {}, startPage = SettingsPage.APPEARANCE) } }
 
     private val widgetData = WidgetData(
