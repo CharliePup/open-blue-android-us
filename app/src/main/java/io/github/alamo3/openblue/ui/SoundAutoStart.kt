@@ -72,7 +72,7 @@ fun SoundAutoStart(vm: MainViewModel) {
     val askBluetooth = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
     val askBluetoothThenPick = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         tick++
-        if (ok) picking = true else vm.soundMessage("My IONIQ 5 needs the Nearby devices permission to see your paired car.")
+        if (ok) picking = true else vm.sound.soundMessage("My IONIQ 5 needs the Nearby devices permission to see your paired car.")
     }
     val askBackground = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         tick++
@@ -96,7 +96,7 @@ fun SoundAutoStart(vm: MainViewModel) {
                     Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                         paired.forEach { (address, name) ->
                             ClickRow(name, address) {
-                                vm.setSoundCar(address, name)
+                                vm.sound.setSoundCar(address, name)
                                 picking = false
                             }
                         }
@@ -111,11 +111,11 @@ fun SoundAutoStart(vm: MainViewModel) {
     SectionTitle("Where the phone sits")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(1 to "Charging pad, top to the front", -1 to "Charging pad, top to the back", 0 to "Somewhere else").forEach { (v, label) ->
-            OptionPill(label, vm.soundPlacement == v, { vm.changeSoundPlacement(v) })
+            OptionPill(label, vm.sound.soundPlacement == v, { vm.sound.changeSoundPlacement(v) })
         }
     }
     Text(
-        if (vm.soundPlacement != 0) {
+        if (vm.sound.soundPlacement != 0) {
             "Lying flat on the pad, the phone's long side points along the car, so the sound knows which way is forward straight away. If it's actually the other way round, GPS notices within a few speed changes and it corrects itself."
         } else {
             "It works out which way is forward as you drive, above about 15 km/h. The phone needs to stay put."
@@ -130,17 +130,17 @@ fun SoundAutoStart(vm: MainViewModel) {
     SettingSwitch(
         "Start with the car",
         "Starts when your car's Bluetooth connects (as it does for Android Auto) and stops when it disconnects. You don't need to open the app.",
-        vm.autoSound && vm.soundCarName != null,
+        vm.sound.autoSound && vm.sound.soundCarName != null,
     ) { on ->
-        if (on && vm.soundCarName == null) pickCar() else vm.changeAutoSound(on)
+        if (on && vm.sound.soundCarName == null) pickCar() else vm.sound.changeAutoSound(on)
     }
-    if (vm.soundCarName != null) {
-        ClickRow("Car", "${vm.soundCarName} · tap to pick a different one") {
-            vm.forgetSoundCar()
+    if (vm.sound.soundCarName != null) {
+        ClickRow("Car", "${vm.sound.soundCarName} · tap to pick a different one") {
+            vm.sound.forgetSoundCar()
             pickCar()
         }
     }
-    if (vm.autoSound && vm.soundCarName != null) {
+    if (vm.sound.autoSound && vm.sound.soundCarName != null) {
         Column {
             PermissionRow(
                 "Nearby devices",

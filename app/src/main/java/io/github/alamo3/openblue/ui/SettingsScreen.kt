@@ -207,9 +207,9 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
             SettingSwitch(
                 "Update automatically",
                 "Every few hours on Wi-Fi, installs the newest build from GitHub while you're not using the app (never during the engine sound). Android asks you to confirm the first one.",
-                vm.autoUpdate,
-            ) { vm.changeAutoUpdate(it) }
-            val u = vm.update
+                vm.updates.autoUpdate,
+            ) { vm.updates.changeAutoUpdate(it) }
+            val u = vm.updates.update
             val r = u.release
             // Android's "install unknown apps" permission for Open Blue: ask before downloading,
             // then carry on with the install the user was after.
@@ -219,7 +219,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
             var installAfterAllow by remember { mutableStateOf(false) }
             val askInstall = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
                 allowed = canInstall()
-                if (allowed && installAfterAllow) vm.installUpdate()
+                if (allowed && installAfterAllow) vm.updates.installUpdate()
                 installAfterAllow = false
             }
             fun requestInstallPermission(thenInstall: Boolean) {
@@ -237,10 +237,10 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
             when {
                 u.downloading != null -> ClickRow("Downloading ${(u.downloading * 100).toInt()}%", "The app closes for a moment while Android installs it", enabled = false) {}
                 r != null -> ClickRow("Install ${r.versionName} now", r.message.ifBlank { null }) {
-                    if (canInstall()) vm.installUpdate() else requestInstallPermission(thenInstall = true)
+                    if (canInstall()) vm.updates.installUpdate() else requestInstallPermission(thenInstall = true)
                 }
                 u.checking -> ClickRow("Checking…", null, enabled = false) {}
-                else -> ClickRow("Check for updates", if (u.upToDate) "You have the newest build (${BuildConfig.VERSION_NAME})" else "This is ${BuildConfig.VERSION_NAME}") { vm.checkForUpdate() }
+                else -> ClickRow("Check for updates", if (u.upToDate) "You have the newest build (${BuildConfig.VERSION_NAME})" else "This is ${BuildConfig.VERSION_NAME}") { vm.updates.checkForUpdate() }
             }
             (u.error ?: io.github.alamo3.openblue.update.UpdateState.lastError)?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = app.alert)
@@ -262,7 +262,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
             SectionTitle("Experiments")
             ClickRow(
                 "World Labs API key",
-                if (vm.worldLabsKeySet) "Saved. The 3D view can have World Labs generate a full 3D world from your photos (billed to your key)."
+                if (vm.surround3d.worldLabsKeySet) "Saved. The 3D view can have World Labs generate a full 3D world from your photos (billed to your key)."
                 else "Add your own key to have World Labs generate full 3D worlds from the 3D view's photos",
             ) { editingWorldKey = true }
 
@@ -321,9 +321,9 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
                     )
                 }
             },
-            confirmButton = { TextButton(onClick = { vm.changeWorldLabsKey(key); editingWorldKey = false }, enabled = key.isNotBlank()) { Text("Save") } },
+            confirmButton = { TextButton(onClick = { vm.surround3d.changeWorldLabsKey(key); editingWorldKey = false }, enabled = key.isNotBlank()) { Text("Save") } },
             dismissButton = {
-                if (vm.worldLabsKeySet) TextButton(onClick = { vm.changeWorldLabsKey(null); editingWorldKey = false }) { Text("Remove key", color = app.alert) }
+                if (vm.surround3d.worldLabsKeySet) TextButton(onClick = { vm.surround3d.changeWorldLabsKey(null); editingWorldKey = false }) { Text("Remove key", color = app.alert) }
                 else TextButton(onClick = { editingWorldKey = false }) { Text("Cancel") }
             },
         )

@@ -218,9 +218,9 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
             )
             if (vm.showEngineSound) NavRow(
                 Icons.Rounded.GraphicEq, "Engine sound",
-                if (vm.soundOn) "On · ${vm.engineSound.label}" else "A virtual engine that follows the car",
+                if (vm.sound.soundOn) "On · ${vm.sound.engineSound.label}" else "A virtual engine that follows the car",
                 onClick = { open(Route.Sound) },
-                iconTint = if (vm.soundOn) AppTheme.colors.heat else MaterialTheme.colorScheme.onSurface,
+                iconTint = if (vm.sound.soundOn) AppTheme.colors.heat else MaterialTheme.colorScheme.onSurface,
             )
             NavRow(Icons.Rounded.DirectionsCar, "Vehicle", st?.let { vehicleLine(it) }, onClick = { open(Route.Vehicle) },
                 iconTint = if (st != null && needsAttention(st)) app.alert else MaterialTheme.colorScheme.onSurface)

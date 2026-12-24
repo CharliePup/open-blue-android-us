@@ -156,10 +156,10 @@ private fun App(vm: MainViewModel = viewModel(), climateRequest: Int = 0) {
         }
     }
     val context = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(vm.updateNotice) {
-        vm.updateNotice?.let {
+    LaunchedEffect(vm.updates.updateNotice) {
+        vm.updates.updateNotice?.let {
             val answer = snackbar.showSnackbar(it, actionLabel = "Install", withDismissAction = true, duration = androidx.compose.material3.SnackbarDuration.Long)
-            vm.updateNotice = null
+            vm.updates.updateNotice = null
             if (answer == androidx.compose.material3.SnackbarResult.ActionPerformed) {
                 context.startActivity(android.content.Intent(context, io.github.alamo3.openblue.update.InstallNowActivity::class.java))
             }
@@ -213,7 +213,7 @@ private fun App(vm: MainViewModel = viewModel(), climateRequest: Int = 0) {
                         Route.Trip -> TripScreen(vm, onBack = ::back)
                         Route.Location -> LocationScreen(vm, onBack = ::back)
                         Route.FindCar -> LocationScreen(vm, onBack = ::back, find = true)
-                        Route.Camera -> CameraScreen(vm, onBack = ::back, onOpen3d = { shot -> vm.openSurround3d(shot); open(Route.Surround3D) })
+                        Route.Camera -> CameraScreen(vm, onBack = ::back, onOpen3d = { shot -> vm.surround3d.openSurround3d(shot); open(Route.Surround3D) })
                         Route.Vehicle -> VehicleScreen(vm, onBack = ::back)
                         Route.Settings -> SettingsScreen(vm, onBack = ::back, open = ::open)
                         Route.Probe -> ProbeScreen(vm, onBack = ::back)
