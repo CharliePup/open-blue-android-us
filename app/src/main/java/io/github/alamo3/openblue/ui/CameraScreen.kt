@@ -75,6 +75,18 @@ fun CameraScreen(vm: MainViewModel, onBack: () -> Unit, onOpen3d: (SvmShot) -> U
         }
     }
     var zoomed by remember { mutableStateOf<SvmView?>(null) }
+    var confirmCapture by remember { mutableStateOf(false) }
+    if (confirmCapture) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmCapture = false },
+            title = { Text("Take photos now?") },
+            text = { Text("The car photographs everything around it, including anyone nearby, and sends the pictures to your phone.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { confirmCapture = false; vm.captureSurroundView() }) { Text("Take photos") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmCapture = false }) { Text("Cancel") } },
+        )
+    }
     var confirmDelete by remember { mutableStateOf<SvmShot?>(null) }
     val scheme = MaterialTheme.colorScheme
 
@@ -153,7 +165,7 @@ fun CameraScreen(vm: MainViewModel, onBack: () -> Unit, onOpen3d: (SvmShot) -> U
                             .fillMaxWidth()
                             .clip(CircleShape)
                             .background(scheme.primary)
-                            .pressable(vm.canAct) { selected = null; vm.captureSurroundView() }
+                            .pressable(vm.canAct) { selected = null; confirmCapture = true }
                             .padding(vertical = 16.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,

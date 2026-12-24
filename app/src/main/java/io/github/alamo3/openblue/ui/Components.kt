@@ -1,5 +1,11 @@
 package io.github.alamo3.openblue.ui
 
+import android.os.Build
+import android.widget.Toast
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
@@ -398,5 +404,25 @@ fun Avatar(url: String?, name: String, onClick: () -> Unit, size: Dp = 44.dp) {
         } else {
             Text(name.take(1).uppercase().ifEmpty { "?" }, style = MaterialTheme.typography.titleMedium)
         }
+    }
+}
+
+/** A detail row whose value is copied to the clipboard when tapped. */
+@Composable
+fun CopyRow(label: String, value: String) {
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    Row(
+        Modifier.fillMaxWidth().clickable(onClickLabel = "Copy $label") {
+            clipboard.setText(AnnotatedString(value))
+            // Android 13 and later show their own "copied" notice.
+            if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, "$label copied", Toast.LENGTH_SHORT).show()
+        }.padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyLarge)
+        Spacer(Modifier.width(10.dp))
+        Icon(Icons.Outlined.ContentCopy, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
     }
 }

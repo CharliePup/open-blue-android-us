@@ -178,6 +178,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <!-- The icon with the maker's emblem, switched on in Settings > Appearance. -->
+        <activity-alias
+            android:name=".Icon_EMBLEM"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_logo_emblem"
+            android:roundIcon="@mipmap/ic_logo_emblem">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <activity
             android:name=".widget.ClimatePickerActivity"
             android:exported="false"

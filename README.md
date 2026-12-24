@@ -30,7 +30,7 @@ It's a personal fork of [Open Blue](docs/OPEN_BLUE.md), developed for a 2026 ION
 
 Also in the app:
 
-- **Paint color** chosen in Settings carries through to the car pictures and the app icon.
+- **Paint color** chosen in Settings carries through to the car pictures.
 - **Find my car:** an arrow and live distance in feet from your phone to the car.
 - **Parking spot** saved when the phone disconnects from the car's Bluetooth.
 - **Quick Settings tiles** for Lock, Unlock and Climate.

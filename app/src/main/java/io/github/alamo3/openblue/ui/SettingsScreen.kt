@@ -459,6 +459,7 @@ private fun AppearanceSettings(vm: MainViewModel) {
         optionLabel = { it.label }, onSelect = { vm.changeThemeMode(it) }, modifier = Modifier.fillMaxWidth(),
     )
     SettingSwitch("Accent matches the paint", "Buttons and highlights take your car's color", vm.accentFromPaint) { vm.changeAccentFromPaint(it) }
+    SettingSwitch("Hyundai emblem on the app icon", "Your home screen may move the icon when this changes", vm.iconEmblem) { vm.changeIconEmblem(it) }
     OrderedChoice("Home buttons", HomeButton.entries, vm.homeButtons, { it.label }) { vm.changeHomeButtons(it) }
     OrderedChoice("Home tiles", HomeTile.entries, vm.homeTiles, { it.label }) { vm.changeHomeTiles(it) }
     OrderedChoice("Widget buttons", WidgetButton.entries, vm.widgetButtons, { it.label }) { vm.changeWidgetButtons(it) }

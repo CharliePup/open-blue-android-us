@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -396,7 +397,7 @@ class UsaBluelinkClient(private val store: SecureStore) {
             trim = null,
             odometer = d.dbl("odometer"),
             odometerUnit = 3,
-            hasSvm = false,
+            hasSvm = true,
             modelCode = d.str("modelCode"),
             listsStore = false,
             storeUrlEn = null,
@@ -589,6 +590,30 @@ class UsaBluelinkClient(private val store: SecureStore) {
             }
         }
         return null
+    }
+
+    // ------------------------------------------------------------------ surround view
+
+    /** Asks the car for new surround-view photos (svm/findMyCarSVM); they arrive a minute or so later. */
+    suspend fun requestSurroundView(vehicleId: String) {
+        val pin = store.pin ?: throw ApiException(null, "No Bluelink PIN saved")
+        authed {
+            val details = detailsFor(vehicleId)
+            val body = buildJsonObject {
+                put("vin", details.str("vin").orEmpty())
+                put("username", store.username.orEmpty())
+                put("gen", details.str("vehicleGeneration") ?: "2")
+                put("blueLinkServicePin", pin)
+            }
+            request("POST", "${API_BASE}svm/findMyCarSVM", body, vehicleHeaders(vehicleId))
+        }
+    }
+
+    /** The latest photos Hyundai is holding for the car (svm/getSVMDetails). */
+    suspend fun lastSurroundView(vehicleId: String): List<SvmCapture> = authed {
+        detailsFor(vehicleId)
+        val reply = request("GET", "${API_BASE}svm/getSVMDetails", null, vehicleHeaders(vehicleId))
+        parseSurroundView(reply.body) { runCatching { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }.getOrNull() }
     }
 
     // ------------------------------------------------------------------ commands
@@ -789,4 +814,31 @@ private val SHARED_DETAILS = listOf(
 internal fun shareableData(status: JsonObject, details: JsonObject): JsonObject = buildJsonObject {
     put("vehicleStatusReply", status)
     put("vehicleDetails", JsonObject(details.filterKeys { it in SHARED_DETAILS || it == "vin" }))
+}
+
+/** svmDetails[].svmDetail: the JPEG strip (base64), when it was taken and the sizes of its parts. */
+internal fun parseSurroundView(body: JsonObject, decode: (String) -> ByteArray?): List<SvmCapture> =
+    (body["svmDetails"] as? JsonArray).orEmpty().mapNotNull { entry ->
+        val detail = (entry as? JsonObject)?.get("svmDetail") as? JsonObject ?: return@mapNotNull null
+        val image = (detail["svmImage"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        val bytes = decode(image) ?: return@mapNotNull null
+        val time = ((detail["gpsDetail"] as? JsonObject)?.get("time") as? JsonPrimitive)?.contentOrNull
+        SvmCapture(
+            // Photos are filed by this, so one without a readable time is told apart by its content.
+            utcTime = surroundTime(time) ?: "x${bytes.contentHashCode()}",
+            jpeg = bytes,
+            imageSize = (detail["imageSize"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toInt() },
+        )
+    }.sortedByDescending { it.utcTime.orEmpty() }
+
+/** To yyyyMMddHHmmss (UTC) from "2026-06-23T12:34:56Z", "Tue, 23 Jun 2026 12:34:56 GMT" or the compact form. */
+private fun surroundTime(raw: String?): String? {
+    if (raw == null) return null
+    runCatching {
+        val utc = java.util.TimeZone.getTimeZone("UTC")
+        val from = java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss 'GMT'", java.util.Locale.US).apply { timeZone = utc }
+        val to = java.text.SimpleDateFormat("yyyyMMddHHmmss", java.util.Locale.US).apply { timeZone = utc }
+        return to.format(from.parse(raw)!!)
+    }
+    return raw.filter { it.isDigit() }.takeIf { it.length >= 14 }?.take(14)
 }

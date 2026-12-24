@@ -85,7 +85,7 @@ fun VehicleScreen(vm: MainViewModel, onBack: () -> Unit) {
             DetailRow("Brake fluid", if (st.brakeFluidLow) "Check" else "OK", if (st.brakeFluidLow) app.alert else MaterialTheme.colorScheme.onSurface)
             DetailRow("Key fob battery", if (st.keyBatteryLow) "Low" else "OK", if (st.keyBatteryLow) app.alert else MaterialTheme.colorScheme.onSurface)
             if (v != null) DetailRow("Model", listOfNotNull(v.year, v.model.ifBlank { null }, caps.trim).joinToString(" "))
-            if (v != null) DetailRow("VIN", v.vin)
+            if (v != null) CopyRow("VIN", v.vin)
 
             Spacer(Modifier.height(16.dp))
             Text(

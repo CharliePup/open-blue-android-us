@@ -1543,9 +1543,11 @@ class MainViewModel(
         }
         if (force) refreshing = true
         launchSafely(onDone = { svmLoaded = true; refreshing = false }) {
-            keepSurroundView(v.id, api.lastSurroundView(v.id))
+            keepSurroundView(v.id, fetchSurroundView(v.id))
         }
     }
+
+    private suspend fun fetchSurroundView(id: String) = if (isUs) usa.lastSurroundView(id) else api.lastSurroundView(id)
 
     /** Archives [latest] and shows everything we have. */
     private suspend fun keepSurroundView(vehicleId: String, latest: List<SvmCapture>) {
@@ -1570,14 +1572,16 @@ class MainViewModel(
         val action = CommandProgress.Action.CAMERA
         showProgress(CommandProgress(action, CommandProgress.Stage.SENDING))
         launchSafely(onError = { finish(action, false, describe(it)) }) {
-            val before = svm.firstOrNull()?.utcTime
-            api.requestSurroundView(v.id)
+            // What Hyundai already holds, so an old set isn't taken for the new one.
+            val held = try { fetchSurroundView(v.id).firstOrNull()?.utcTime } catch (e: ApiException) { null }
+            val before = held ?: svm.firstOrNull()?.utcTime
+            if (isUs) usa.requestSurroundView(v.id) else api.requestSurroundView(v.id)
             showProgress(CommandProgress(action, CommandProgress.Stage.WAITING, "This usually takes about a minute."))
             val deadline = System.currentTimeMillis() + 180_000
             while (System.currentTimeMillis() < deadline) {
                 delay(10_000)
                 val latest = try {
-                    api.lastSurroundView(v.id)
+                    fetchSurroundView(v.id)
                 } catch (e: ApiException) {
                     continue
                 }
@@ -1724,6 +1728,16 @@ class MainViewModel(
         store.themeMode = m
         themeMode = m
         io.github.alamo3.openblue.ui.Look.mode = m
+    }
+
+    var iconEmblem by mutableStateOf(online && io.github.alamo3.openblue.ui.AppIcon.emblem(getApplication()))
+        private set
+
+    fun changeIconEmblem(on: Boolean) {
+        iconEmblem = on
+        if (!online) return
+        io.github.alamo3.openblue.ui.AppIcon.setEmblem(getApplication(), on)
+        io.github.alamo3.openblue.ui.AppIcon.apply(getApplication(), carPaint)
     }
 
     fun changeAccentFromPaint(on: Boolean) {

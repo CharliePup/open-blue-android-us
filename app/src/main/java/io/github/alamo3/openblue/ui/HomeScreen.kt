@@ -173,7 +173,7 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
                 put(HomeButton.HORN) {
                     RoundControl(icon = Icons.Rounded.Campaign, label = "Horn & lights", enabled = vm.canAct, onClick = { hornDialog = true })
                 }
-                if (caps.hasSvm) put(HomeButton.CAMERA) {
+                if (caps.hasSvm || vm.isUs) put(HomeButton.CAMERA) {
                     RoundControl(icon = Icons.Rounded.PhotoCamera, label = "Camera", onClick = { open(Route.Camera) })
                 }
                 put(HomeButton.FIND) {
@@ -195,10 +195,12 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
             }
             // Lock in Settings stands for the pair.
             val controls = vm.homeButtons.flatMap { b -> listOfNotNull(buttons[b], unlock.takeIf { b == HomeButton.LOCK }) }
-            controls.chunked(3).forEach { row ->
+            // Seven or eight go four to a row, a short last row spread out rather than leaving gaps.
+            val perRow = if (controls.size > 6) 4 else 3
+            controls.chunked(perRow).forEach { row ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
                     row.forEach { c -> Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { c() } }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    if (perRow == 3) repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
 
