@@ -120,6 +120,10 @@ class MainViewModel(
 
     private val prettyJson = Json { prettyPrint = true }
 
+    val surround3d = Surround3dModel(app, store, online, viewModelScope) { message = it }
+    val updates = UpdateModel(app, online, viewModelScope)
+    val sound = SoundModel(app, store, online, viewModelScope) { message = it }
+
 
     var screen by mutableStateOf<Screen>(Screen.Login)
         private set
@@ -1353,10 +1357,22 @@ class MainViewModel(
         if (isUs) usa.hornLights(it.id, horn) else api.hornLights(it.id, horn)
     }
 
+    /** Hyundai's answers to the last experimental charge-port attempt (US). */
+    var portReport by mutableStateOf<String?>(null)
+        private set
+
     fun chargePort(open: Boolean) = command(
         if (open) CommandProgress.Action.PORT_OPEN else CommandProgress.Action.PORT_CLOSE,
         { it.copy(chargePortOpen = open) },
-    ) { if (isUs) throw ApiException(null, "Charge-port control isn't available for Hyundai USA yet") else api.chargePort(it.id, open) }
+    ) {
+        if (!isUs) return@command api.chargePort(it.id, open)
+        portReport = null
+        try {
+            usa.chargePort(it.id, open)
+        } finally {
+            portReport = usa.portReport
+        }
+    }
 
     /** Starts or stops charging at whatever the car is plugged into (Hyundai USA only). */
     fun carCharging(on: Boolean) = command(
@@ -1884,228 +1900,6 @@ class MainViewModel(
         updateWidgets()
     }
 
-    // ------------------------------------------------------- 3D surroundings
-
-    class SurroundResult(val glb: ByteArray, val vehicles: List<io.github.alamo3.openblue.svm3d.Vehicle>)
-    data class SurroundState(
-        val stage: String? = null,
-        val progress: Float = 0f,
-        val error: String? = null,
-        val needsDownload: Boolean = false,
-        val downloadBytes: Long = 0,
-        val scene: SurroundResult? = null,
-    )
-
-    var surround by mutableStateOf(SurroundState())
-        private set
-    private var surroundShot: SvmShot? = null
-    private var surroundJob: Job? = null
-    private val modelStore by lazy { io.github.alamo3.openblue.svm3d.ModelStore(java.io.File(getApplication<Application>().filesDir, "models")) }
-    // v7: + a full panorama (pano.jpg) for generating a 3D world.
-    private fun surroundCache(shot: SvmShot) = java.io.File(getApplication<Application>().filesDir, "svm3d/v7_${shot.utcTime ?: "latest"}")
-
-    /** Picks which set of photos the 3D view is for. */
-    fun openSurround3d(shot: SvmShot) {
-        if (surroundShot !== shot) {
-            surroundJob?.cancel()
-            surroundShot = shot
-            surround = SurroundState()
-        }
-    }
-
-    /** Loads the saved 3D scene, or builds it (asking to download the models first if needed). */
-    fun prepareSurround3d() {
-        val shot = surroundShot ?: return
-        if (surround.scene != null || surroundJob?.isActive == true) return
-        if (!online) return
-        surroundJob = viewModelScope.launch {
-            val cached = withContext(Dispatchers.IO) { runCatching { loadSurround(surroundCache(shot)) }.getOrNull() }
-            if (cached != null) {
-                surround = SurroundState(scene = cached)
-                return@launch
-            }
-            if (!modelStore.ready) {
-                surround = SurroundState(needsDownload = true, downloadBytes = modelStore.missingBytes)
-                return@launch
-            }
-            buildSurround(shot)
-        }
-    }
-
-    fun downloadSurroundModels() {
-        val shot = surroundShot ?: return
-        surroundJob?.cancel()
-        surroundJob = viewModelScope.launch {
-            surround = SurroundState(stage = "Downloading the models", progress = 0f)
-            try {
-                withContext(Dispatchers.IO) {
-                    modelStore.download { f -> viewModelScope.launch { surround = surround.copy(progress = f * 0.99f) } }
-                }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                surround = SurroundState(needsDownload = true, downloadBytes = modelStore.missingBytes, error = "Download failed: ${e.message}")
-                message = "Couldn't download the 3D models. Check your connection and try again."
-                return@launch
-            }
-            buildSurround(shot)
-        }
-    }
-
-    private suspend fun buildSurround(shot: SvmShot) {
-        surround = SurroundState(stage = "Reading the photos", progress = 0f)
-        try {
-            val result = withContext(Dispatchers.Default) {
-                val cams = mapOf(
-                    "Front" to io.github.alamo3.openblue.svm3d.SvmCalibration.FRONT,
-                    "Rear" to io.github.alamo3.openblue.svm3d.SvmCalibration.REAR,
-                    "Left" to io.github.alamo3.openblue.svm3d.SvmCalibration.LEFT,
-                    "Right" to io.github.alamo3.openblue.svm3d.SvmCalibration.RIGHT,
-                )
-                val frames = shot.views().mapNotNull { (name, bmp) ->
-                    val cam = cams[name] ?: return@mapNotNull null
-                    val px = IntArray(bmp.width * bmp.height)
-                    bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
-                    for (i in px.indices) px[i] = px[i] and 0xFFFFFF
-                    io.github.alamo3.openblue.svm3d.Fisheye(cam, bmp.width, bmp.height, px)
-                }
-                if (frames.size < 4) error("These photos don't have all four camera views.")
-                if (frames.any { it.width != io.github.alamo3.openblue.svm3d.SvmCalibration.FRAME_WIDTH || it.height != io.github.alamo3.openblue.svm3d.SvmCalibration.FRAME_HEIGHT }) {
-                    error("These photos are a different size from the ones the cameras were calibrated with.")
-                }
-                val depth = io.github.alamo3.openblue.svm3d.OnnxDepth(modelStore.file(io.github.alamo3.openblue.svm3d.ModelStore.DEPTH))
-                val detector = runCatching { io.github.alamo3.openblue.svm3d.OnnxVehicles(modelStore.file(io.github.alamo3.openblue.svm3d.ModelStore.DETECTOR)) }.getOrNull()
-                val scene = try {
-                    io.github.alamo3.openblue.svm3d.SurroundBuilder.run(frames, depth, detector) { stage, f ->
-                        viewModelScope.launch { surround = surround.copy(stage = stage, progress = f * 0.8f) }
-                    }
-                } finally {
-                    depth.close(); detector?.close()
-                }
-                // Paint in the floor and the far surroundings no camera saw (one model at a time, to
-                // stay within memory).
-                var ground = scene.ground
-                var backdrop: io.github.alamo3.openblue.svm3d.Backdrop? = null
-                val lama = if (modelStore.has(io.github.alamo3.openblue.svm3d.ModelStore.INPAINT)) {
-                    runCatching { io.github.alamo3.openblue.svm3d.OnnxInpaint(modelStore.file(io.github.alamo3.openblue.svm3d.ModelStore.INPAINT)) }
-                        .onFailure { android.util.Log.w("OpenBlue", "Inpainting model unavailable", it) }.getOrNull()
-                } else null
-                try {
-                    if (lama != null) {
-                        viewModelScope.launch { surround = surround.copy(stage = "Painting in the floor the cameras couldn't see", progress = 0.8f) }
-                        runCatching {
-                            io.github.alamo3.openblue.svm3d.FloorFill.fill(scene, lama) { f ->
-                                viewModelScope.launch { surround = surround.copy(progress = 0.8f + 0.1f * f) }
-                            }
-                        }.onSuccess { ground = it }.onFailure { android.util.Log.w("OpenBlue", "Floor fill failed; keeping the plain fill", it) }
-                    }
-                    viewModelScope.launch { surround = surround.copy(stage = "Stitching the far surroundings", progress = 0.9f) }
-                    backdrop = runCatching {
-                        io.github.alamo3.openblue.svm3d.Backdrop.build(frames, scene.backdropBlocked, lama) { f ->
-                            viewModelScope.launch { surround = surround.copy(progress = 0.9f + 0.08f * f) }
-                        }
-                    }.onFailure { android.util.Log.w("OpenBlue", "Backdrop failed", it) }.getOrNull()
-                } finally {
-                    lama?.close()
-                }
-                val n = scene.groundSize
-                val argb = IntArray(n * n) { ground[it] or (0xFF shl 24) }
-                val bmp = Bitmap.createBitmap(argb, n, n, Bitmap.Config.ARGB_8888)
-                val jpeg = java.io.ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 88, it) }.toByteArray()
-                val backdropJpeg = backdrop?.let { bd ->
-                    val bb = Bitmap.createBitmap(IntArray(bd.rgb.size) { bd.rgb[it] or (0xFF shl 24) }, bd.width, bd.height, Bitmap.Config.ARGB_8888)
-                    java.io.ByteArrayOutputStream().also { bb.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
-                }
-                val glb = io.github.alamo3.openblue.svm3d.SceneGlb.write(scene, jpeg, backdropImage = backdropJpeg)
-                val res = SurroundResult(glb, scene.vehicles)
-                runCatching { saveSurround(surroundCache(shot), res) }
-                // The whole surroundings as one 360° picture, for World Labs (only sent if asked).
-                backdrop?.let { bd ->
-                    runCatching {
-                        val pano = io.github.alamo3.openblue.svm3d.Panorama.compose(frames, bd, ground, scene.groundSize, scene.groundExtent)
-                        val pb = Bitmap.createBitmap(IntArray(pano.size) { pano[it] or (0xFF shl 24) }, io.github.alamo3.openblue.svm3d.Panorama.WIDTH, io.github.alamo3.openblue.svm3d.Panorama.HEIGHT, Bitmap.Config.ARGB_8888)
-                        java.io.FileOutputStream(panoFile(shot)).use { pb.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-                    }.onFailure { android.util.Log.w("OpenBlue", "Panorama failed", it) }
-                }
-                res
-            }
-            surround = SurroundState(scene = result)
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            android.util.Log.e("OpenBlue", "3D build failed", e)
-            surround = SurroundState(stage = "Couldn't build the 3D view", error = e.message ?: e.javaClass.simpleName)
-        } catch (e: OutOfMemoryError) {
-            surround = SurroundState(stage = "Couldn't build the 3D view", error = "The phone ran out of memory.")
-        }
-    }
-
-    private fun saveSurround(base: java.io.File, r: SurroundResult) {
-        base.parentFile?.mkdirs()
-        base.parentFile?.listFiles { f -> !f.name.startsWith("v7_") }?.forEach { it.delete() }  // older formats
-        java.io.File(base.path + ".glb").writeBytes(r.glb)
-        java.io.File(base.path + ".txt").writeText(r.vehicles.joinToString("\n") { "${it.x} ${it.y} ${it.heading} ${it.length} ${it.height} ${it.kind}" })
-    }
-
-    private fun loadSurround(base: java.io.File): SurroundResult? {
-        val g = java.io.File(base.path + ".glb"); val t = java.io.File(base.path + ".txt")
-        if (!g.exists() || !t.exists()) return null
-        val vs = t.readLines().filter { it.isNotBlank() }.map { l ->
-            val p = l.split(" ")
-            io.github.alamo3.openblue.svm3d.Vehicle(p[0].toDouble(), p[1].toDouble(), p[2].toDouble(), p[3].toDouble(), p[4].toDouble(), p[5])
-        }
-        return SurroundResult(g.readBytes(), vs)
-    }
-
-    // ------------------------------------------------------- 3D world from World Labs (experiment)
-
-    private fun panoFile(shot: SvmShot) = java.io.File(surroundCache(shot).path + ".pano.jpg")
-    private fun worldKey(shot: SvmShot) = surroundCache(shot).name
-
-    var worldLabsKeySet by mutableStateOf(online && store.worldLabsKey != null)
-        private set
-
-    fun changeWorldLabsKey(key: String?) {
-        if (!online) return
-        store.worldLabsKey = key
-        worldLabsKeySet = store.worldLabsKey != null
-    }
-
-    /** The generation for the photos in the 3D view, if one was asked for. */
-    var worldJob by mutableStateOf<io.github.alamo3.openblue.work.WorldJob?>(null)
-        private set
-
-    /** True when the 3D view's photos have a panorama to send. */
-    val canMakeWorld: Boolean get() = surroundShot?.let { online && panoFile(it).exists() } == true
-
-    fun refreshWorldJob() {
-        val shot = surroundShot ?: return
-        if (!online) return
-        worldJob = io.github.alamo3.openblue.work.WorldJobs.get(getApplication(), worldKey(shot))
-    }
-
-    /** Sends the panorama to World Labs (billed to the user's key) and follows it in the background. */
-    fun makeWorld() {
-        val shot = surroundShot ?: return
-        if (!online || store.worldLabsKey == null) return
-        val f = panoFile(shot)
-        if (!f.exists()) { message = "Open the 3D view once more so it can make the panorama."; return }
-        val key = worldKey(shot)
-        val job = io.github.alamo3.openblue.work.WorldJob("sending")
-        io.github.alamo3.openblue.work.WorldJobs.put(getApplication(), key, job)
-        worldJob = job
-        io.github.alamo3.openblue.work.WorldWorker.enqueue(getApplication(), key, f.path)
-    }
-
-    /** Screenshots: a world being generated, or ready. */
-    fun showDemoWorld(job: io.github.alamo3.openblue.work.WorldJob?, keySet: Boolean = true) {
-        worldJob = job
-        worldLabsKeySet = keySet
-    }
-
-    /** Fills the 3D screen's states for screenshots: [stage] null = the download offer. */
-    fun showDemoSurround(stage: String?) {
-        surround = if (stage == null) SurroundState(needsDownload = true, downloadBytes = io.github.alamo3.openblue.svm3d.ModelStore.TOTAL_BYTES) else SurroundState(stage = stage, progress = 0.42f)
-    }
-
     // ------------------------------------------------------------- the car's look
 
     /** Settings' choice of 3D model (null = from the car's model name). */
@@ -2135,40 +1929,6 @@ class MainViewModel(
         carBodyOverride = body
         carPaint = paint
     }
-
-    // ------------------------------------------------------------- app updates
-
-    data class UpdateUi(
-        val checking: Boolean = false,
-        val release: io.github.alamo3.openblue.update.Release? = null,
-        val upToDate: Boolean = false,
-        /** 0..1 while downloading. */
-        val downloading: Float? = null,
-        val error: String? = null,
-    )
-
-    var update by mutableStateOf(UpdateUi())
-        private set
-    // (Screenshot tests run without a real Context, hence the online check.)
-    var autoUpdate by mutableStateOf(!online || io.github.alamo3.openblue.update.UpdateState.autoUpdate(app))
-        private set
-
-    init {
-        if (online) {
-            if (autoUpdate) io.github.alamo3.openblue.update.UpdateWorker.schedule(app)
-            checkForUpdate(quiet = true)
-        }
-    }
-
-    fun changeAutoUpdate(on: Boolean) {
-        val ctx = getApplication<Application>()
-        autoUpdate = on
-        io.github.alamo3.openblue.update.UpdateState.setAutoUpdate(ctx, on)
-        if (on) io.github.alamo3.openblue.update.UpdateWorker.schedule(ctx) else io.github.alamo3.openblue.update.UpdateWorker.cancel(ctx)
-    }
-
-    /** Said once at start when there's a newer build, with an Install button. */
-    var updateNotice by mutableStateOf<String?>(null)
 
     // ------------------------------------------------------------- drives and energy
     var trips by mutableStateOf<List<io.github.alamo3.openblue.api.EvTrip>>(emptyList())
@@ -2219,214 +1979,12 @@ class MainViewModel(
     }
 
     /** Looks for a newer build; [quiet] only mentions it if there is one. */
-    fun checkForUpdate(quiet: Boolean = false) {
-        if (!online || update.checking || update.downloading != null) return
-        update = update.copy(checking = true, error = null)
-        viewModelScope.launch {
-            runCatching { withContext(Dispatchers.IO) { io.github.alamo3.openblue.update.Updater.check() } }
-                .onSuccess { r ->
-                    update = UpdateUi(release = r.takeIf { it.isNewer }, upToDate = !r.isNewer)
-                    if (quiet && r.isNewer) updateNotice = "My IONIQ 5 ${r.versionName} is available."
-                }
-                .onFailure { update = UpdateUi(error = if (quiet) null else "Couldn't check: ${it.message}") }
-        }
-    }
-
-    /** Downloads and installs the newer build now; the app closes while Android replaces it. */
-    fun installUpdate() {
-        val r = update.release ?: return
-        if (update.downloading != null) return
-        val ctx = getApplication<Application>()
-        update = update.copy(downloading = 0f, error = null)
-        viewModelScope.launch {
-            runCatching {
-                val apk = withContext(Dispatchers.IO) {
-                    io.github.alamo3.openblue.update.Updater.download(ctx, r) { f -> viewModelScope.launch { update = update.copy(downloading = f) } }
-                }
-                io.github.alamo3.openblue.update.Updater.install(ctx, apk, r)
-            }.onFailure { update = update.copy(downloading = null, error = "Couldn't update: ${it.message}") }
-                .onSuccess { update = update.copy(downloading = null) }
-        }
-    }
-
-    /** Screenshots: an update waiting. */
-    fun showDemoUpdate() {
-        update = UpdateUi(release = io.github.alamo3.openblue.update.Release(999, "0.1.999", message = "Home-screen widget: battery, lock, climate, refresh"))
-    }
-
-    // ----------------------------------------------------------- engine sound
-
-    private val soundCtl: SoundController? get() = EngineSoundService.current
-    var engineSound by mutableStateOf(store.engineSound?.let { n -> EngineSound.entries.firstOrNull { it.name == n } } ?: EngineSound.STARSHIP)
-        private set
-    var soundVolume by mutableStateOf(store.soundVolume)
-        private set
-    var holdRevs by mutableStateOf(store.holdRevs)
-        private set
-    var gearshifts by mutableStateOf(store.gearshifts)
-        private set
-    var soundLookaheadMs by mutableStateOf(store.soundLookaheadMs)
-        private set
-    var soundOn by mutableStateOf(online && EngineSoundService.current != null)
-        private set
-    /** Live gauge values while the sound runs. */
-    var soundReadout by mutableStateOf<SoundReadout?>(null)
-        private set
-    /** Result of the last delay measurement, for the screen. */
-    var soundDelayNote by mutableStateOf<String?>(null)
-        private set
-    var measuringDelay by mutableStateOf(false)
-        private set
-    private var soundPoll: Job? = null
-
-    init {
-        if (soundOn) pollSound()
-    }
-
-    /** Starts the engine sound (as a foreground service, so it keeps going under Android Auto). */
-    fun startSound() {
-        if (soundOn || !online) return
-        EngineSoundService.start(getApplication())
-        soundOn = true
-        pollSound()
-    }
-
-    private fun pollSound() {
-        soundPoll?.cancel()
-        soundPoll = viewModelScope.launch {
-            var missing = 0
-            while (true) {
-                val c = soundCtl
-                soundReadout = c?.readout
-                // Stopped from the notification: reflect it here.
-                missing = if (c == null) missing + 1 else 0
-                if (missing > 40) {
-                    soundOn = false
-                    soundReadout = null
-                    break
-                }
-                delay(50)
-            }
-        }
-    }
-
-    fun stopSound() {
-        soundPoll?.cancel()
-        soundPoll = null
-        if (online && soundOn) EngineSoundService.stop(getApplication())
-        soundOn = false
-        soundReadout = null
-    }
-
-    /** Revving in place: 0..1 while the slider is held, null when let go. */
-    fun revEngine(throttle: Float?) {
-        soundCtl?.revThrottle = throttle
-    }
-
-    fun changeEngineSound(s: EngineSound) {
-        engineSound = s
-        store.engineSound = s.name
-        soundCtl?.sound = s
-    }
-
-    fun changeSoundVolume(v: Float) {
-        soundVolume = v
-        store.soundVolume = v
-        soundCtl?.volume = v
-    }
-
-    fun changeHoldRevs(on: Boolean) {
-        holdRevs = on
-        store.holdRevs = on
-        soundCtl?.holdRevs = on
-    }
-
-    fun changeGearshifts(on: Boolean) {
-        gearshifts = on
-        store.gearshifts = on
-        soundCtl?.gearshifts = on
-    }
-
-    var soundPlacement by mutableStateOf(store.soundPlacement)
-        private set
-
-    fun changeSoundPlacement(p: Int) {
-        soundPlacement = p
-        store.soundPlacement = p
-        soundCtl?.padSign = p.takeIf { it != 0 }
-    }
-
     /** Hidden for an IONIQ 5 that isn't an N; a sound that's already playing can still be stopped. */
     val showEngineSound: Boolean
-        get() = soundOn || autoSound || !io.github.alamo3.openblue.ui.CarBody.isPlainIoniq5(vehicle?.model, vehicle?.nickname, caps.trim)
-
-    var autoSound by mutableStateOf(store.autoSound)
-        private set
-    var soundCarName by mutableStateOf(store.soundCarName)
-        private set
-
-    fun changeAutoSound(on: Boolean) {
-        autoSound = on
-        store.autoSound = on
-    }
-
-    /** The car whose Bluetooth starts and stops the sound. */
-    fun setSoundCar(address: String, name: String) {
-        store.soundCarAddress = address
-        store.soundCarName = name
-        soundCarName = name
-        changeAutoSound(true)
-    }
-
-    fun forgetSoundCar() {
-        store.soundCarAddress = null
-        store.soundCarName = null
-        soundCarName = null
-        changeAutoSound(false)
-    }
-
-    fun soundMessage(text: String) {
-        message = text
-    }
-
-    fun changeSoundLookahead(ms: Int) {
-        soundLookaheadMs = ms
-        store.soundLookaheadMs = ms
-        soundCtl?.lookaheadMs = ms.toFloat()
-    }
-
-    /** Plays clicks through the current speakers and times them with the microphone. */
-    fun measureSoundDelay() {
-        val c = soundCtl ?: return
-        if (measuringDelay) return
-        measuringDelay = true
-        soundDelayNote = null
-        viewModelScope.launch {
-            val ms = withContext(Dispatchers.IO) { runCatching { c.measureDelayMs() }.getOrNull() }
-            measuringDelay = false
-            soundDelayNote = if (ms == null) {
-                "Couldn't hear the clicks. Turn the volume up and try again, with the phone near a speaker."
-            } else {
-                // Predicting much past ~250 ms does more harm than good.
-                val use = (ms - 15).coerceIn(0, 250)
-                changeSoundLookahead((use / 10) * 10)
-                "Measured ${ms} ms from the phone to your ears. Look-ahead set to ${soundLookaheadMs} ms."
-            }
-        }
-    }
-
-    /** Fills the sound screen with a mid-pull reading, for screenshots. */
-    fun showDemoSound() {
-        soundOn = true
-        soundReadout = SoundReadout(4650f, -1, 92f, 2.6f, 0.68f, 1f, gpsFix = true, hasSensors = true)
-        soundDelayNote = "Measured 182 ms from the phone to your ears. Look-ahead set to 160 ms."
-        setSoundCar("00:11:22:33:44:55", "IONIQ 5")
-        soundLookaheadMs = 160
-    }
+        get() = sound.soundOn || sound.autoSound || !io.github.alamo3.openblue.ui.CarBody.isPlainIoniq5(vehicle?.model, vehicle?.nickname, caps.trim)
 
     override fun onCleared() {
-        // The sound keeps running in its service; only stop watching it.
-        soundPoll?.cancel()
+        sound.release()
         super.onCleared()
     }
 

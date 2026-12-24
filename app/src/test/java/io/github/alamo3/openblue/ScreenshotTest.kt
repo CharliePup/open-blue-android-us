@@ -176,7 +176,7 @@ class ScreenshotTest(private val night: Boolean) {
     @Test fun settingsAccount() {
         tall()
         val vm = demoVm()
-        vm.showDemoUpdate()
+        vm.updates.showDemoUpdate()
         shot { SettingsScreen(vm, onBack = {}, startPage = io.github.alamo3.openblue.ui.SettingsPage.ACCOUNT) }
     }
     @Test fun settingsCar() {
@@ -201,7 +201,7 @@ class ScreenshotTest(private val night: Boolean) {
         shot { SettingsScreen(vm, onBack = {}, startPage = io.github.alamo3.openblue.ui.SettingsPage.NOTIFICATIONS) }
     }
     @Test fun sound() = demoVm().let { vm ->
-        vm.showDemoSound()
+        vm.sound.showDemoSound()
         shot {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides NoopRegistryOwner) {
                 io.github.alamo3.openblue.ui.SoundScreen(vm, onBack = {})
@@ -213,7 +213,7 @@ class ScreenshotTest(private val night: Boolean) {
         paparazzi.unsafeUpdateConfig(
             deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 4200, nightMode = if (night) NightMode.NIGHT else NightMode.NOTNIGHT),
         )
-        val vm = demoVm().apply { showDemoSound() }
+        val vm = demoVm().apply { sound.showDemoSound() }
         shot {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides NoopRegistryOwner) {
                 io.github.alamo3.openblue.ui.SoundScreen(vm, onBack = {})
@@ -221,11 +221,11 @@ class ScreenshotTest(private val night: Boolean) {
         }
     }
     @Test fun surround3dDownload() = demoVm().let { vm ->
-        vm.showDemoSurround(null)
+        vm.surround3d.showDemoSurround(null)
         shot { io.github.alamo3.openblue.ui.Surround3DScreen(vm, onBack = {}) }
     }
     @Test fun surround3dBuilding() = demoVm().let { vm ->
-        vm.showDemoSurround("Estimating depth (5 of 12)")
+        vm.surround3d.showDemoSurround("Estimating depth (5 of 12)")
         shot { io.github.alamo3.openblue.ui.Surround3DScreen(vm, onBack = {}) }
     }
     @Test fun camera() = demoVm().let { vm -> shot { CameraScreen(vm, onBack = {}) } }

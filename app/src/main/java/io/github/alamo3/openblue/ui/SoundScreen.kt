@@ -61,14 +61,14 @@ fun SoundScreen(vm: MainViewModel, onBack: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val app = AppTheme.colors
     val context = LocalContext.current
-    val r = vm.soundReadout
-    val sound = vm.engineSound
+    val r = vm.sound.soundReadout
+    val sound = vm.sound.engineSound
 
     val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        vm.startSound()
+        vm.sound.startSound()
     }
     val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) vm.measureSoundDelay()
+        if (ok) vm.sound.measureSoundDelay()
     }
     fun granted(p: String) = ContextCompat.checkSelfPermission(context, p) == PackageManager.PERMISSION_GRANTED
 
@@ -79,7 +79,7 @@ fun SoundScreen(vm: MainViewModel, onBack: () -> Unit) {
                 val gauge = Modifier.widthIn(max = 300.dp).fillMaxWidth().aspectRatio(1f)
                 if (sound.isEngine) {
                     Tachometer(
-                        rpm = r?.rpm ?: if (vm.soundOn) sound.idleRpm else 0f,
+                        rpm = r?.rpm ?: if (vm.sound.soundOn) sound.idleRpm else 0f,
                         redline = sound.redline,
                         load = r?.load ?: 0f,
                         modifier = gauge,
@@ -121,12 +121,12 @@ fun SoundScreen(vm: MainViewModel, onBack: () -> Unit) {
                     .fillMaxWidth()
                     .padding(top = 8.dp)
                     .clip(CircleShape)
-                    .background(if (vm.soundOn) scheme.surfaceContainerHigh else scheme.primary)
+                    .background(if (vm.sound.soundOn) scheme.surfaceContainerHigh else scheme.primary)
                     .pressable {
-                        if (vm.soundOn) {
-                            vm.stopSound()
+                        if (vm.sound.soundOn) {
+                            vm.sound.stopSound()
                         } else if (granted(Manifest.permission.ACCESS_FINE_LOCATION)) {
-                            vm.startSound()
+                            vm.sound.startSound()
                         } else {
                             askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                         }
@@ -135,12 +135,12 @@ fun SoundScreen(vm: MainViewModel, onBack: () -> Unit) {
                 horizontalArrangement = Arrangement.Center,
             ) {
                 Text(
-                    if (vm.soundOn) "Stop" else "Start",
+                    if (vm.sound.soundOn) "Stop" else "Start",
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (vm.soundOn) scheme.onSurface else scheme.onPrimary,
+                    color = if (vm.sound.soundOn) scheme.onSurface else scheme.onPrimary,
                 )
             }
-            if (vm.soundOn) {
+            if (vm.sound.soundOn) {
                 Text(
                     statusLine(r),
                     style = MaterialTheme.typography.bodySmall,
@@ -155,11 +155,11 @@ fun SoundScreen(vm: MainViewModel, onBack: () -> Unit) {
                     value = rev,
                     onValueChange = {
                         rev = it
-                        vm.revEngine(it)
+                        vm.sound.revEngine(it)
                     },
                     onValueChangeFinished = {
                         rev = 0f
-                        vm.revEngine(null)
+                        vm.sound.revEngine(null)
                     },
                     colors = sliderColors(app.heat),
                 )
@@ -169,11 +169,11 @@ fun SoundScreen(vm: MainViewModel, onBack: () -> Unit) {
             SectionTitle("Sound")
             Text("Made for an EV", style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                EngineSound.entries.filter { !it.isEngine }.forEach { s -> OptionPill(s.label, s == sound, { vm.changeEngineSound(s) }) }
+                EngineSound.entries.filter { !it.isEngine }.forEach { s -> OptionPill(s.label, s == sound, { vm.sound.changeEngineSound(s) }) }
             }
             Text("Engines", style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant, modifier = Modifier.padding(top = 14.dp, bottom = 8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                EngineSound.entries.filter { it.isEngine }.forEach { s -> OptionPill(s.label, s == sound, { vm.changeEngineSound(s) }) }
+                EngineSound.entries.filter { it.isEngine }.forEach { s -> OptionPill(s.label, s == sound, { vm.sound.changeEngineSound(s) }) }
             }
             Text(
                 soundBlurb(sound),
@@ -182,19 +182,19 @@ fun SoundScreen(vm: MainViewModel, onBack: () -> Unit) {
                 modifier = Modifier.padding(top = 10.dp),
             )
             Text("Volume", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
-            Slider(value = vm.soundVolume, onValueChange = { vm.changeSoundVolume(it) }, colors = sliderColors(scheme.primary))
+            Slider(value = vm.sound.soundVolume, onValueChange = { vm.sound.changeSoundVolume(it) }, colors = sliderColors(scheme.primary))
             if (sound.isEngine) {
                 SettingSwitch(
                     "Gearshifts",
                     "Off: one long gear like the car itself, revs rising smoothly with speed. On: a 6-speed gearbox with shifts and kickdowns.",
-                    vm.gearshifts,
-                ) { vm.changeGearshifts(it) }
+                    vm.sound.gearshifts,
+                ) { vm.sound.changeGearshifts(it) }
             }
             SettingSwitch(
                 "Hold revs when not accelerating",
                 "Off: revs drop back to idle whenever you're not on the power. On: they stay where the gear would put them.",
-                vm.holdRevs,
-            ) { vm.changeHoldRevs(it) }
+                vm.sound.holdRevs,
+            ) { vm.sound.changeHoldRevs(it) }
 
             HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))
             SectionTitle("Delay")
@@ -207,36 +207,36 @@ fun SoundScreen(vm: MainViewModel, onBack: () -> Unit) {
             )
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Look-ahead", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Text("${vm.soundLookaheadMs} ms", style = MaterialTheme.typography.titleMedium)
+                Text("${vm.sound.soundLookaheadMs} ms", style = MaterialTheme.typography.titleMedium)
             }
             Slider(
-                value = vm.soundLookaheadMs.toFloat(),
-                onValueChange = { vm.changeSoundLookahead(((it / 10f).roundToInt() * 10)) },
+                value = vm.sound.soundLookaheadMs.toFloat(),
+                onValueChange = { vm.sound.changeSoundLookahead(((it / 10f).roundToInt() * 10)) },
                 valueRange = 0f..300f,
                 colors = sliderColors(scheme.primary),
             )
-            val canMeasure = vm.soundOn && !vm.measuringDelay
+            val canMeasure = vm.sound.soundOn && !vm.sound.measuringDelay
             Row(
                 Modifier
                     .clip(CircleShape)
                     .background(if (canMeasure) scheme.surfaceContainerHigh else scheme.surfaceContainerHigh.copy(alpha = 0.5f))
                     .pressable(canMeasure) {
-                        if (granted(Manifest.permission.RECORD_AUDIO)) vm.measureSoundDelay()
+                        if (granted(Manifest.permission.RECORD_AUDIO)) vm.sound.measureSoundDelay()
                         else askMic.launch(Manifest.permission.RECORD_AUDIO)
                     }
                     .padding(horizontal = 20.dp, vertical = 10.dp),
             ) {
                 Text(
                     when {
-                        vm.measuringDelay -> "Listening…"
-                        vm.soundOn -> "Measure delay"
+                        vm.sound.measuringDelay -> "Listening…"
+                        vm.sound.soundOn -> "Measure delay"
                         else -> "Measure delay (start the sound first)"
                     },
                     style = MaterialTheme.typography.labelLarge,
                     color = if (canMeasure) scheme.onSurface else scheme.onSurfaceVariant,
                 )
             }
-            vm.soundDelayNote?.let {
+            vm.sound.soundDelayNote?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
             }
             SoundAutoStart(vm)

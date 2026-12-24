@@ -403,12 +403,12 @@ fun Surround3DView(
 @Composable
 fun Surround3DScreen(vm: MainViewModel, onBack: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val state = vm.surround
-    LaunchedEffect(Unit) { vm.prepareSurround3d() }
+    val state = vm.surround3d.surround
+    LaunchedEffect(Unit) { vm.surround3d.prepareSurround3d() }
     // Follow a World Labs generation while this screen is open (it runs in the background).
     LaunchedEffect(Unit) {
         while (true) {
-            vm.refreshWorldJob()
+            vm.surround3d.refreshWorldJob()
             kotlinx.coroutines.delay(3_000)
         }
     }
@@ -421,8 +421,8 @@ fun Surround3DScreen(vm: MainViewModel, onBack: () -> Unit) {
                 var canPaint by remember { mutableStateOf(false) }
                 Surround3DView(scene.glb, scene.vehicles, painted, Modifier.fillMaxSize(), body = vm.carBody, paint = vm.carPaint) { canPaint = it }
                 var worldDialog by remember { mutableStateOf(false) }
-                if (vm.canMakeWorld) {
-                    val job = vm.worldJob
+                if (vm.surround3d.canMakeWorld) {
+                    val job = vm.surround3d.worldJob
                     Text(
                         when {
                             job?.status == "done" -> "AI world ✓"
@@ -476,7 +476,7 @@ fun Surround3DScreen(vm: MainViewModel, onBack: () -> Unit) {
                 )
                 Row(
                     Modifier.fillMaxWidth().padding(top = 20.dp).clip(CircleShape).background(scheme.primary)
-                        .pressable { vm.downloadSurroundModels() }.padding(vertical = 14.dp),
+                        .pressable { vm.surround3d.downloadSurroundModels() }.padding(vertical = 14.dp),
                     horizontalArrangement = Arrangement.Center,
                 ) { Text("Download and build", style = MaterialTheme.typography.labelLarge, color = scheme.onPrimary) }
             }
@@ -504,7 +504,7 @@ fun Surround3DScreen(vm: MainViewModel, onBack: () -> Unit) {
 @Composable
 private fun WorldDialog(vm: MainViewModel, onDismiss: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val job = vm.worldJob
+    val job = vm.surround3d.worldJob
     fun open(url: String) {
         runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
     }
@@ -514,7 +514,7 @@ private fun WorldDialog(vm: MainViewModel, onDismiss: () -> Unit) {
         text = {
             Column {
                 when {
-                    !vm.worldLabsKeySet -> Text(
+                    !vm.surround3d.worldLabsKeySet -> Text(
                         "This sends the surroundings as one 360° picture to World Labs, whose model builds a full 3D world " +
                             "from it. It needs your own World Labs API key: add it in Settings > Experiments.",
                     )
@@ -543,17 +543,17 @@ private fun WorldDialog(vm: MainViewModel, onDismiss: () -> Unit) {
         },
         confirmButton = {
             when {
-                !vm.worldLabsKeySet -> androidx.compose.material3.TextButton(onClick = onDismiss) { Text("OK") }
+                !vm.surround3d.worldLabsKeySet -> androidx.compose.material3.TextButton(onClick = onDismiss) { Text("OK") }
                 job?.status == "done" && job.viewerUrl != null ->
                     androidx.compose.material3.TextButton(onClick = { open(job.viewerUrl); onDismiss() }) { Text("Open world") }
                 job?.running == true -> androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Hide") }
-                else -> androidx.compose.material3.TextButton(onClick = { vm.makeWorld() }) { Text(if (job == null) "Generate" else "Try again") }
+                else -> androidx.compose.material3.TextButton(onClick = { vm.surround3d.makeWorld() }) { Text(if (job == null) "Generate" else "Try again") }
             }
         },
         dismissButton = {
-            if (vm.worldLabsKeySet && job?.status == "done") {
-                androidx.compose.material3.TextButton(onClick = { vm.makeWorld() }) { Text("Generate again") }
-            } else if (job?.running != true && vm.worldLabsKeySet) {
+            if (vm.surround3d.worldLabsKeySet && job?.status == "done") {
+                androidx.compose.material3.TextButton(onClick = { vm.surround3d.makeWorld() }) { Text("Generate again") }
+            } else if (job?.running != true && vm.surround3d.worldLabsKeySet) {
                 androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") }
             }
         },
