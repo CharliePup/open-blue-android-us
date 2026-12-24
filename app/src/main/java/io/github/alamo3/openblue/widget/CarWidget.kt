@@ -511,7 +511,7 @@ private fun Hero(context: Context, d: WidgetData, width: Float, height: Float) {
         Spacer(GlanceModifier.height(8.dp))
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             val chips = listOfNotNull(
-                d.battery12v?.let { Chip(R.drawable.ic_w_battery12, "12V $it%", if (it < 40) look.bad else look.text, "12-volt battery") },
+                d.battery12v?.let { Chip(R.drawable.ic_w_battery12, "12V ${io.github.alamo3.openblue.ui.twelveVolt(it)}", if (it < 40) look.bad else look.text, "12-volt battery") },
                 d.odometer?.let { Chip(R.drawable.ic_w_odometer, it, look.text, "Odometer") },
                 d.tempOutside?.let { Chip(R.drawable.ic_w_temp, it, look.text, "Outside temperature") },
                 Chip(R.drawable.ic_w_refresh, d.updated ?: "Refresh", look.text, "Refresh. Last updated", refresh = true),

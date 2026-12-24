@@ -165,6 +165,7 @@ class DocsTest {
         }
     }
     @Test fun rearlamps() = lampShot(180.0, 12.0)
+    @Test fun hometall() = vm().let { vm -> vm.showDemoHistory(); screen(3600) { io.github.alamo3.openblue.ui.HomeScreen(vm, open = {}, onUnlock = {}) } }
     @Test fun appearance() = vm().let { vm -> screen { SettingsScreen(vm, onBack = {}, startPage = SettingsPage.APPEARANCE) } }
 
     private val widgetData = WidgetData(

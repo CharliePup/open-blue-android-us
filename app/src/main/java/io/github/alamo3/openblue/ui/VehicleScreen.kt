@@ -66,7 +66,7 @@ fun VehicleScreen(vm: MainViewModel, onBack: () -> Unit) {
             st.chargeKw?.let { DetailRow("Charging speed", powerText(it), app.charge) }
             if (st.chargeLimitAc != null) DetailRow("Charge limit, AC", "${st.chargeLimitAc}%")
             if (st.chargeLimitDc != null) DetailRow("Charge limit, DC fast", "${st.chargeLimitDc}%")
-            st.battery12v?.let { DetailRow("12V battery", "$it%", if (it < 50) app.alert else MaterialTheme.colorScheme.onSurface) }
+            st.battery12v?.let { DetailRow("12V battery", twelveVolt(it), if (it < 50) app.alert else MaterialTheme.colorScheme.onSurface) }
 
             HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))
             SectionTitle("Cabin")
@@ -134,7 +134,7 @@ private fun CarFromAbove(st: CarStatus, body: CarBody, paint: CarPaint) {
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f), MaterialTheme.shapes.small)
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             )
-            st.battery12v?.let { Tag("12V $it%", it < 50, Modifier.align(Alignment.TopCenter).padding(top = 52.dp)) }
+            st.battery12v?.let { Tag("12V ${twelveVolt(it)}", it < 50, Modifier.align(Alignment.TopCenter).padding(top = 52.dp)) }
             Tag(
                 when (st.locked) { true -> "Locked"; false -> "Unlocked"; null -> "Lock unknown" },
                 st.locked == false, Modifier.align(Alignment.Center).padding(bottom = 24.dp),
