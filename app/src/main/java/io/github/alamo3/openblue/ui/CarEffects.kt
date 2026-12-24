@@ -317,15 +317,61 @@ private class Lamp(val points: List<DoubleArray>)
 private fun lamp(vararg p: Triple<Double, Double, Double>) = Lamp(p.map { v(it.first, it.second, it.third) })
 
 // Measured off car.glb.
-private val HEADLAMP = lamp(Triple(0.45, 0.705, 2.255), Triple(0.55, 0.706, 2.24), Triple(0.65, 0.71, 2.202), Triple(0.75, 0.716, 2.113), Triple(0.83, 0.726, 1.996))
 private val TAIL_LOW = lamp(Triple(0.57, 0.49, -2.26), Triple(0.67, 0.49, -2.233), Triple(0.77, 0.49, -2.19))
 
 private fun DrawScope.drawLamps(cam: CarCamera, tailgateOpen: Boolean) {
-    drawLamp(cam, HEADLAMP, 1.0, Color(0xFFCFE4FF), Color.White)
+    drawHeadlamps(cam)
     val red = Color(0xFFFF2A2A)
     val hot = Color(0xFFFF8A80)
     if (!tailgateOpen) drawPixelBar(cam, red, hot)
     drawLamp(cam, TAIL_LOW, -1.0, red, hot)
+}
+
+/** Depth of the nose across the headlamps, by distance from the middle. */
+private fun noseDepth(x: Double): Double {
+    val xs = doubleArrayOf(0.45, 0.55, 0.65, 0.75, 0.83)
+    val zs = doubleArrayOf(2.255, 2.24, 2.202, 2.113, 1.996)
+    var i = 0
+    while (i < xs.size - 2 && x > xs[i + 1]) i++
+    // A touch proud of the surface.
+    return zs[i] + (zs[i + 1] - zs[i]) * ((x - xs[i]) / (xs[i + 1] - xs[i])) + 0.012
+}
+
+private const val HEAD_TOP = 0.742
+private const val HEAD_BOTTOM = 0.678
+private const val HEAD_SIDE = 0.030
+private const val HEAD_BASE = 0.024
+
+/** The IONIQ 5's headlamps: two square U-shaped pixel lamps on each side. */
+private fun DrawScope.drawHeadlamps(cam: CarCamera) {
+    for (side in doubleArrayOf(-1.0, 1.0)) {
+        for ((from, to) in listOf(0.47 to 0.605, 0.645 to 0.78)) {
+            val mid = (from + to) / 2
+            val len = sqrt((mid * 0.7) * (mid * 0.7) + 1.0)
+            val k = smoothstep(0.05, 0.4, cam.facing(v(side * mid, 0.71, noseDepth(mid)), v(side * mid * 0.7 / len, 0.0, 1.0 / len)))
+            if (k <= 0.01f) continue
+            val outline = listOf(
+                from to HEAD_TOP, from to HEAD_BOTTOM, mid to HEAD_BOTTOM, to to HEAD_BOTTOM, to to HEAD_TOP,
+                to - HEAD_SIDE to HEAD_TOP, to - HEAD_SIDE to HEAD_BOTTOM + HEAD_BASE, mid to HEAD_BOTTOM + HEAD_BASE,
+                from + HEAD_SIDE to HEAD_BOTTOM + HEAD_BASE, from + HEAD_SIDE to HEAD_TOP,
+            )
+            val path = androidx.compose.ui.graphics.Path()
+            var ppm = 0f
+            var visible = true
+            outline.forEachIndexed { i, (x, y) ->
+                if (!cam.project(side * x, y, noseDepth(x), pa)) visible = false
+                if (i == 0) path.moveTo(pa[0].toFloat(), pa[1].toFloat()) else path.lineTo(pa[0].toFloat(), pa[1].toFloat())
+                ppm = cam.pixelsPerMetre(pa[2]).toFloat()
+            }
+            if (!visible) continue
+            path.close()
+            fun stroke(width: Float) = androidx.compose.ui.graphics.drawscope.Stroke(width, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+            val glow = Color(0xFFCFE4FF)
+            drawPath(path, glow.copy(alpha = 0.12f * k), style = stroke(ppm * 0.045f))
+            drawPath(path, glow.copy(alpha = 0.28f * k), style = stroke(ppm * 0.020f))
+            drawPath(path, Color.White.copy(alpha = 0.97f * k))
+        }
+    }
 }
 
 /** Depth of the rear face across the light bar, by distance from the middle. */

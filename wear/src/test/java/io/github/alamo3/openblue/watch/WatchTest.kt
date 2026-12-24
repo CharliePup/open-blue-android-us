@@ -29,6 +29,9 @@ class WatchTest {
     @Test fun find() = shot { FindScreen(car, null, null, false, {}, {}, {}) }
     @Test fun unlock() = shot { UnlockScreen(car.name, {}, {}) }
 
+    @Test fun updateReady() = shot { UpdateContent(300, WatchRelease(305, "0.1.305", "ab", 1), null, null) {} }
+    @Test fun updateCurrent() = shot { UpdateContent(305, WatchRelease(305, "0.1.305", "ab", 1), null, null) {} }
+
     @Test fun distances() {
         assertEquals("160 ft", distanceText(50f, true))
         assertEquals("0.3 mi", distanceText(480f, true))

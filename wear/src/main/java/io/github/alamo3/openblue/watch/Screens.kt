@@ -52,7 +52,7 @@ val WatchColors = Colors(primary = Blue, onPrimary = Color.Black, surface = Pane
 @Composable
 fun CarScreen(
     car: CarSnapshot?, reachable: Boolean, here: Location?,
-    onFind: () -> Unit, onUnlock: () -> Unit, onSend: (String) -> Unit,
+    onFind: () -> Unit, onUnlock: () -> Unit, onSend: (String) -> Unit, onUpdate: () -> Unit = {},
 ) {
     val scroll = rememberScrollState()
     if (car == null || !car.signedIn) {
@@ -90,6 +90,11 @@ fun CarScreen(
                         label = { Text("Refresh") },
                         secondaryLabel = car.updatedAt?.let { t -> { Text("Updated ${ago(t)}") } },
                         icon = { Icon(painterResource(R.drawable.ic_w_refresh), null, Modifier.size(20.dp)) },
+                        colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Chip(
+                        onClick = onUpdate, label = { Text("App update") },
                         colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(44.dp))
