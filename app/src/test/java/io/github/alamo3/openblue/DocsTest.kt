@@ -1,5 +1,7 @@
 package io.github.alamo3.openblue
 
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import android.app.Application
@@ -154,6 +156,15 @@ class DocsTest {
     @Test fun energy() = vm().let { vm -> vm.showDemoTrips(); screen { io.github.alamo3.openblue.ui.EnergyScreen(vm, onBack = {}, today = java.time.LocalDate.of(2026, 12, 23)) } }
     @Test fun energyday() = vm().let { vm -> vm.showDemoTrips(); screen { io.github.alamo3.openblue.ui.EnergyScreen(vm, onBack = {}, today = java.time.LocalDate.of(2026, 12, 22), startDay = true) } }
     @Test fun findcar() = screen { io.github.alamo3.openblue.ui.FindCarView(metres = 42f, arrow = 35f, accuracy = 4f, miles = true, allowed = true, onClose = {}) }
+    private fun lampShot(azimuth: Double, elevation: Double) = screen(800) {
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxWidth().aspectRatio(1100f / 748f)) {
+            val cam = androidx.compose.runtime.remember { io.github.alamo3.openblue.ui.CarCamera().apply { this.azimuth = azimuth; this.elevation = elevation } }
+            val still = javaClass.getResourceAsStream("/preview.png")?.use { android.graphics.BitmapFactory.decodeStream(it) }?.asImageBitmap()
+            if (still != null) androidx.compose.foundation.Image(still, null, androidx.compose.ui.Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.FillBounds)
+            io.github.alamo3.openblue.ui.CarEffects(cam, null, false, false, { 0f }, androidx.compose.ui.Modifier.fillMaxSize(), ownsCamera = true)
+        }
+    }
+    @Test fun rearlamps() = lampShot(180.0, 12.0)
     @Test fun appearance() = vm().let { vm -> screen { SettingsScreen(vm, onBack = {}, startPage = SettingsPage.APPEARANCE) } }
 
     private val widgetData = WidgetData(

@@ -318,15 +318,79 @@ private fun lamp(vararg p: Triple<Double, Double, Double>) = Lamp(p.map { v(it.f
 
 // Measured off car.glb.
 private val HEADLAMP = lamp(Triple(0.45, 0.705, 2.255), Triple(0.55, 0.706, 2.24), Triple(0.65, 0.71, 2.202), Triple(0.75, 0.716, 2.113), Triple(0.83, 0.726, 1.996))
-private val TAIL_BAR = lamp(Triple(0.0, 0.875, -2.285), Triple(0.2, 0.877, -2.275), Triple(0.4, 0.882, -2.246), Triple(0.6, 0.887, -2.19), Triple(0.72, 0.89, -2.138), Triple(0.79, 0.89, -2.082))
 private val TAIL_LOW = lamp(Triple(0.57, 0.49, -2.26), Triple(0.67, 0.49, -2.233), Triple(0.77, 0.49, -2.19))
 
 private fun DrawScope.drawLamps(cam: CarCamera, tailgateOpen: Boolean) {
     drawLamp(cam, HEADLAMP, 1.0, Color(0xFFCFE4FF), Color.White)
     val red = Color(0xFFFF2A2A)
     val hot = Color(0xFFFF8A80)
-    if (!tailgateOpen) drawLamp(cam, TAIL_BAR, -1.0, red, hot)
+    if (!tailgateOpen) drawPixelBar(cam, red, hot)
     drawLamp(cam, TAIL_LOW, -1.0, red, hot)
+}
+
+/** Depth of the rear face across the light bar, by distance from the middle. */
+private fun tailDepth(x: Double): Double {
+    val xs = doubleArrayOf(0.0, 0.2, 0.4, 0.6, 0.72, 0.79)
+    val zs = doubleArrayOf(-2.285, -2.275, -2.246, -2.19, -2.138, -2.082)
+    val d = kotlin.math.abs(x)
+    var i = 0
+    while (i < xs.size - 2 && d > xs[i + 1]) i++
+    return zs[i] + (zs[i + 1] - zs[i]) * ((d - xs[i]) / (xs[i + 1] - xs[i]))
+}
+
+private const val BAR_LOW = 0.864
+private const val BAR_HIGH = 0.936
+
+/**
+ * The IONIQ 5's parametric pixel bar: two hollow pixel boxes on each side, with a dim grid of
+ * pixels across the middle.
+ */
+private fun DrawScope.drawPixelBar(cam: CarCamera, glow: Color, core: Color) {
+    fun seen(x: Double): Float {
+        val len = sqrt((x * 0.7) * (x * 0.7) + 1.0)
+        return smoothstep(0.05, 0.4, cam.facing(v(x, 0.9, tailDepth(x)), v(x * 0.7 / len, 0.0, -1.0 / len)))
+    }
+
+    // The grid between the boxes: small squares, fading in toward the boxes.
+    for (column in -15..15) {
+        val x = column * 0.025
+        val k = seen(x)
+        if (k <= 0.01f) continue
+        for (row in 0..3) {
+            val y = BAR_LOW + 0.009 + row * 0.018
+            if (!cam.project(x, y, tailDepth(x), pa)) continue
+            val size = (cam.pixelsPerMetre(pa[2]) * 0.010).toFloat()
+            drawRect(
+                glow.copy(alpha = (0.28f + 0.22f * (kotlin.math.abs(column) / 15f)) * k),
+                Offset(pa[0].toFloat() - size / 2, pa[1].toFloat() - size / 2), androidx.compose.ui.geometry.Size(size, size),
+            )
+        }
+    }
+
+    for (side in doubleArrayOf(-1.0, 1.0)) {
+        for ((from, to) in listOf(0.415 to 0.585, 0.625 to 0.79)) {
+            val k = seen(side * (from + to) / 2)
+            if (k <= 0.01f) continue
+            val mid = (from + to) / 2
+            val outline = listOf(
+                from to BAR_LOW, mid to BAR_LOW, to to BAR_LOW, to to BAR_HIGH, mid to BAR_HIGH, from to BAR_HIGH, from to BAR_LOW,
+            )
+            val path = androidx.compose.ui.graphics.Path()
+            var ppm = 0f
+            var visible = true
+            outline.forEachIndexed { i, (x, y) ->
+                if (!cam.project(side * x, y, tailDepth(x), pa)) visible = false
+                if (i == 0) path.moveTo(pa[0].toFloat(), pa[1].toFloat()) else path.lineTo(pa[0].toFloat(), pa[1].toFloat())
+                ppm = cam.pixelsPerMetre(pa[2]).toFloat()
+            }
+            if (!visible) continue
+            path.close()
+            fun stroke(width: Float) = androidx.compose.ui.graphics.drawscope.Stroke(width, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+            drawPath(path, glow.copy(alpha = 0.18f * k), style = stroke(ppm * 0.055f))
+            drawPath(path, glow.copy(alpha = 0.95f * k), style = stroke(ppm * 0.022f))
+            drawPath(path, core.copy(alpha = 0.9f * k), style = stroke(ppm * 0.007f))
+        }
+    }
 }
 
 /** Glow then bright core, a short piece at a time so each fades as it turns away from view. */
