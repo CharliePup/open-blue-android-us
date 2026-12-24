@@ -112,7 +112,7 @@ fun ChargersScreen(vm: MainViewModel, onBack: () -> Unit) {
                 car = loc?.let { MapCar(it.lat, it.lon, it.heading) },
                 modifier = Modifier.fillMaxSize(),
                 // With no free/busy to show, US pins are coloured by speed instead.
-                pins = shown.map { MapPin(it.id, it.lat, it.lon, if (us) (if (it.isDc) 3 else 2) else it.state) },
+                pins = shown.map { MapPin(it.id, it.lat, it.lon, if (us) (if (it.isDc) 0 else 2) else it.state) },
                 selected = selected,
                 fitKey = vm.stationsSearch to filter,
                 onPin = { selected = it; detail = it; vm.loadStation(it) },
@@ -210,7 +210,7 @@ private fun Legend(us: Boolean) {
     val app = AppTheme.colors
     Row(Modifier.padding(horizontal = 20.dp).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         if (us) {
-            LegendDot(MaterialTheme.colorScheme.primary, "DC fast")
+            LegendDot(app.charge, "DC fast")
             LegendDot(Color(0xFF8A9199), "Level 2")
             return@Row
         }
@@ -259,7 +259,7 @@ private fun StationRow(s: Station, selected: Boolean, us: Boolean, miles: Boolea
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(12.dp).clip(CircleShape).background(if (us && s.isDc) scheme.primary else stateColor(s, app)))
+        Box(Modifier.size(12.dp).clip(CircleShape).background(if (us && s.isDc) app.charge else stateColor(s, app)))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(s.name, style = MaterialTheme.typography.titleMedium, maxLines = 1)
