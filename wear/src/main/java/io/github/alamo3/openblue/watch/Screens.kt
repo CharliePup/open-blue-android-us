@@ -81,7 +81,7 @@ fun CarScreen(
                     Spacer(Modifier.height(12.dp))
                     car.power?.let { Line("Charging at", it, Green) }
                     car.limit?.let { Line("Charge limit", "$it%") }
-                    car.battery12v?.let { Line("12V battery", "$it%", if (it < 40) Red else Color.White) }
+                    car.battery12v?.let { Line("12V battery", twelveVolt(it), if (it < 40) Red else Color.White) }
                     car.outside?.let { Line("Outside", it) }
                     car.odometer?.let { Line("Odometer", it) }
                     Spacer(Modifier.height(8.dp))

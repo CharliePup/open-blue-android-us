@@ -90,7 +90,7 @@ fun BatteryScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
     val format: (Double) -> String = { v ->
         when (shown) {
-            Metric.LEVEL -> "${v.toInt()}%"
+            Metric.LEVEL -> if (which == Which.V12) twelveVolt(v.toInt()) else "${v.toInt()}%"
             Metric.RANGE -> "${v.toInt()} ${if (km) "km" else "mi"}"
             Metric.SPEED -> powerText(v)
         }

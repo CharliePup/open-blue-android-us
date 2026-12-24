@@ -280,7 +280,7 @@ fun vehicleLine(st: CarStatus): String {
         if (st.frunkOpen) add("frunk open")
         if (st.tireWarning) add("check tire pressure")
     }
-    return if (issues.isEmpty()) "Everything closed" + (st.battery12v?.let { ", 12V at $it%" } ?: "")
+    return if (issues.isEmpty()) "Everything closed" + (st.battery12v?.let { ", 12V at ${twelveVolt(it)}" } ?: "")
     else issues.joinToString(", ").replaceFirstChar { it.uppercase() }
 }
 
@@ -334,7 +334,7 @@ private fun HomeTiles(vm: MainViewModel, st: CarStatus?, open: (Route) -> Unit) 
             HomeTile.BATTERY_12V -> {
                 val level = st?.battery12v
                 val low = level != null && level < 60
-                TileData(tile.label, level?.let { "$it%" } ?: "–", if (low) orange else plain, Route.Battery, Icons.Rounded.BatteryStd, level?.let { health(low) })
+                TileData(tile.label, level?.let { twelveVolt(it) } ?: "–", if (low) orange else plain, Route.Battery, Icons.Rounded.BatteryStd, level?.let { health(low) })
             }
             HomeTile.TODAY -> {
                 val today = java.time.LocalDate.now(zone)

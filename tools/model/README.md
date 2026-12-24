@@ -49,3 +49,6 @@ Outputs live in `app/src/main/assets/models/car_<kind>.glb` with their anchors; 
 `appview.py` with `CAR_ANCHORS=<anchors>` (so the framing matches the app's) and the map markers a
 top-down orthographic render (`res/drawable-nodpi/car_still_<kind>.webp`, `car_top_<kind>.webp`).
 `ui/CarBody.kt` picks one from the Bluelink model name (or Settings > Your car in 3D).
+
+7. `glassroof.py car.glb` cuts the fixed glass roof out of the painted roof (no Blender needed).
+   The flat renders were darkened over the same outline to match.
