@@ -32,7 +32,7 @@ class SecureStore(private val prefs: SharedPreferences) {
         /** Also removed on sign-out, so nothing reaches or shows the car without a login. */
         private val CAR_ACCESS_KEYS = listOf("vehicle", "caps", "cachedStatus", "usDetails", "serverPresetsCache", "widgetPending", "widgetNote", "activeSession", "payCardId")
         /** Belong to this phone, not to an account. */
-        private val SHARED_KEYS = listOf(KEY_DEVICE, "brand", "localPresets", "worldLabsKey")
+        private val SHARED_KEYS = listOf(KEY_DEVICE, "brand", "localPresets", "worldLabsKey", "stationKey")
 
         private fun encryptedPrefs(context: Context): SharedPreferences {
             val key = MasterKey.Builder(context)
@@ -209,6 +209,11 @@ class SecureStore(private val prefs: SharedPreferences) {
         set(v) = write("usDetails", v)
 
     /** The last weather the app fetched (for the home-screen widget and the seat check). */
+    /** The user's own free key for the US government's charger list. */
+    var stationKey: String?
+        get() = read("stationKey")
+        set(v) = write("stationKey", v?.trim()?.takeIf { it.isNotEmpty() })
+
     /** The user's own World Labs API key, for generating 3D worlds (experimental). */
     var worldLabsKey: String?
         get() = read("worldLabsKey")

@@ -94,6 +94,8 @@ data class CommandProgress(val action: Action, val stage: Stage, val note: Strin
     }
 }
 
+private const val US_STATION_MILES = 10
+
 /**
  * [online] = false keeps the ViewModel from making network calls on its own (used by the
  * screenshot tests, which render screens from stored demo data).
@@ -117,6 +119,7 @@ class MainViewModel(
     private suspend fun fetchCached(id: String) = if (isUs) usa.cachedStatus(id) else api.cachedStatus(id)
 
     private val prettyJson = Json { prettyPrint = true }
+
 
     var screen by mutableStateOf<Screen>(Screen.Login)
         private set
@@ -657,17 +660,37 @@ class MainViewModel(
     var stationsSearch by mutableStateOf(0)
         private set
 
+    private val afdc = io.github.alamo3.openblue.api.AfdcClient()
+    var stationKeySet by mutableStateOf(store.stationKey != null)
+        private set
+
+    fun saveStationKey(key: String) {
+        store.stationKey = key
+        stationKeySet = store.stationKey != null
+        stationsError = null
+        val c = stationsCenter ?: location?.let { it.lat to it.lon } ?: return
+        searchStations(c.first, c.second)
+    }
+
     /** Finds stations of every speed (the screen filters AC/DC itself; the server's speed filter isn't reliable). */
     fun searchStations(lat: Double, lon: Double, speeds: String? = null, radiusKm: Int = 15) {
         val v = vehicle ?: return
         if (!online) return
+        val key = if (isUs) store.stationKey ?: return else null
         stationsLoading = true
         stationsError = null
         stationsCenter = lat to lon
-        launchSafely(onDone = { stationsLoading = false }, onError = { stationsError = describe(it) }) {
-            stations = api.iacStations(v.id, lat, lon, radiusKm, speeds)
-                .mapNotNull { Station.from(it) }
-                .sortedBy { it.distanceKm ?: Double.MAX_VALUE }
+        val failed = { e: Throwable ->
+            stationsError = if (isUs && e is IOException) "Couldn't reach the charger list. Check your connection and try again." else describe(e)
+        }
+        launchSafely(onDone = { stationsLoading = false }, onError = failed) {
+            stations = if (key != null) {
+                afdc.nearest(key, lat, lon, US_STATION_MILES)
+            } else {
+                api.iacStations(v.id, lat, lon, radiusKm, speeds)
+                    .mapNotNull { Station.from(it) }
+                    .sortedBy { it.distanceKm ?: Double.MAX_VALUE }
+            }
             stationsSearch++
         }
     }
@@ -675,7 +698,7 @@ class MainViewModel(
     /** Full details for one station (chargers and connectors), merged into the list. */
     fun loadStation(id: String) {
         val v = vehicle ?: return
-        if (!online) return
+        if (!online || isUs) return // The US list already has everything.
         launchSafely(onError = { }) {
             val detail = api.iacStation(v.id, id)?.let { Station.from(it) } ?: return@launchSafely
             stations = stations.map { if (it.id == id) detail.copy(distanceKm = it.distanceKm ?: detail.distanceKm) else it }
@@ -713,7 +736,15 @@ class MainViewModel(
             st(3, "Union Plaza", "FLO", 0.015, -0.01, 100.0, "rapid", 0, 2),
             st(4, "Library Garage", "ChargePoint", -0.02, -0.022, 7.2, "slow", 0, 2, down = 2),
             st(5, "Highway Services", "Petro-Canada", 0.03, 0.035, 200.0, "ultra", 1, 4),
-        ).sortedBy { it.distanceKm }
+        ).sortedBy { it.distanceKm }.let { list ->
+            // The US list has no free/busy, and its own networks.
+            if (!isUs) list else list.map {
+                it.copy(
+                    available = null, total = null, outOfService = 0, dc = it.isDc,
+                    network = when (it.network) { "Electrify Canada" -> "Electrify America"; "FLO" -> "EVgo"; "Petro-Canada" -> "EVgo"; else -> it.network },
+                )
+            }
+        }
         stationsCenter = lat to lon
         stationsSearch++
         chargeHistory = ChargeHistory(

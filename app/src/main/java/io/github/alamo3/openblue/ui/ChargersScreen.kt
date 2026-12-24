@@ -70,7 +70,10 @@ private enum class SpeedFilter(val label: String, val keep: (Station) -> Boolean
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChargersScreen(vm: MainViewModel, onBack: () -> Unit) {
-    LaunchedEffect(Unit) { vm.loadChargeService() }
+    val us = vm.isUs
+    val miles = vm.units.miles
+    val within = if (us) "10 miles" else "15 km"
+    LaunchedEffect(Unit) { if (!us) vm.loadChargeService() }
     val app = AppTheme.colors
     val scheme = MaterialTheme.colorScheme
     var filter by rememberSaveable { mutableStateOf(SpeedFilter.ALL) }
@@ -99,15 +102,20 @@ fun ChargersScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Find chargers", onBack)
+        ScreenHeader(if (us) "Find a charger" else "Find chargers", onBack)
+        if (us && !vm.stationKeySet) {
+            StationKeyForm(vm)
+            return@Column
+        }
         Box(Modifier.fillMaxWidth().height(320.dp)) {
             CarMap(
                 car = loc?.let { MapCar(it.lat, it.lon, it.heading) },
                 modifier = Modifier.fillMaxSize(),
-                pins = shown.map { MapPin(it.id, it.lat, it.lon, it.state) },
+                // With no free/busy to show, US pins are coloured by speed instead.
+                pins = shown.map { MapPin(it.id, it.lat, it.lon, if (us) (if (it.isDc) 3 else 2) else it.state) },
                 selected = selected,
                 fitKey = vm.stationsSearch to filter,
-                onPin = { selected = it },
+                onPin = { selected = it; detail = it; vm.loadStation(it) },
                 onMoved = { la, lo -> mapCentre = la to lo },
             )
             androidx.compose.animation.AnimatedVisibility(
@@ -143,13 +151,13 @@ fun ChargersScreen(vm: MainViewModel, onBack: () -> Unit) {
                 OptionPill(f.label, filter == f, { filter = f })
             }
         }
-        Legend()
+        Legend(us)
 
         when {
             vm.stationsError != null -> Message(vm.stationsError!!)
             loc == null && shown.isEmpty() -> Message(if (vm.progress != null) "Finding the car…" else "Locate the car first to search around it.")
             !vm.stationsLoading && shown.isEmpty() && vm.stationsCenter != null ->
-                Message(if (vm.stations.isEmpty()) "No chargers found within 15 km." else "No ${filter.label} chargers within 15 km. Try another filter or search elsewhere.")
+                Message(if (vm.stations.isEmpty()) "No chargers found within $within." else "No ${filter.label} chargers within $within. Try another filter or search elsewhere.")
         }
 
         LazyColumn(
@@ -159,11 +167,21 @@ fun ChargersScreen(vm: MainViewModel, onBack: () -> Unit) {
             modifier = Modifier.fillMaxSize(),
         ) {
             items(shown, key = { it.id }) { s ->
-                StationRow(s, s.id == selected) {
+                StationRow(s, s.id == selected, us, miles) {
                     selected = s.id
                     detail = s.id
                     vm.loadStation(s.id)
                 }
+            }
+            if (us) item {
+                var changing by remember { mutableStateOf(false) }
+                Text(
+                    "Station data: US Department of Energy. It doesn't show whether a charger is free. Tap to change your key.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.clickable { changing = !changing }.padding(vertical = 8.dp),
+                )
+                if (changing) StationKeyForm(vm, onSaved = { changing = false })
             }
         }
     }
@@ -175,7 +193,7 @@ fun ChargersScreen(vm: MainViewModel, onBack: () -> Unit) {
                 onDismissRequest = { detail = null; vm.clearOffer() },
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             ) {
-                StationDetail(vm, s, onStarted = { detail = null; onBack() })
+                StationDetail(vm, s, miles, onStarted = { detail = null; onBack() })
             }
         }
     }
@@ -188,9 +206,14 @@ private fun distanceKm(a: Pair<Double, Double>, b: Pair<Double, Double>): Double
 }
 
 @Composable
-private fun Legend() {
+private fun Legend(us: Boolean) {
     val app = AppTheme.colors
     Row(Modifier.padding(horizontal = 20.dp).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (us) {
+            LegendDot(MaterialTheme.colorScheme.primary, "DC fast")
+            LegendDot(Color(0xFF8A9199), "Level 2")
+            return@Row
+        }
         LegendDot(app.charge, "Free")
         LegendDot(app.heat, "Busy")
         LegendDot(Color(0xFF8A9199), "Unknown")
@@ -223,7 +246,7 @@ private fun stateColor(s: Station, app: AppColors): Color = when (s.state) {
 }
 
 @Composable
-private fun StationRow(s: Station, selected: Boolean, onClick: () -> Unit) {
+private fun StationRow(s: Station, selected: Boolean, us: Boolean, miles: Boolean, onClick: () -> Unit) {
     val app = AppTheme.colors
     val scheme = MaterialTheme.colorScheme
     Row(
@@ -236,7 +259,7 @@ private fun StationRow(s: Station, selected: Boolean, onClick: () -> Unit) {
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(12.dp).clip(CircleShape).background(stateColor(s, app)))
+        Box(Modifier.size(12.dp).clip(CircleShape).background(if (us && s.isDc) scheme.primary else stateColor(s, app)))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(s.name, style = MaterialTheme.typography.titleMedium, maxLines = 1)
@@ -252,16 +275,43 @@ private fun StationRow(s: Station, selected: Boolean, onClick: () -> Unit) {
         }
         s.distanceKm?.let {
             Spacer(Modifier.width(8.dp))
-            Text(formatKm(it), style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
+            Text(formatDistance(it, miles), style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
         }
     }
 }
 
-private fun formatKm(km: Double) = if (km < 1) "${(km * 1000).roundToInt()} m" else "%.1f km".format(km)
+private fun formatDistance(km: Double, miles: Boolean) = when {
+    miles -> "%.1f mi".format(km / 1.609344)
+    km < 1 -> "${(km * 1000).roundToInt()} m"
+    else -> "%.1f km".format(km)
+}
+
+/** US accounts search the government's charger list, which wants a free key of the user's own. */
+@Composable
+private fun StationKeyForm(vm: MainViewModel, onSaved: () -> Unit = {}) {
+    val context = LocalContext.current
+    var key by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Add your free key", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Chargers come from the US Department of Energy's list. Sign up with your name and email, then paste the key it sends you. " +
+                "Searches send the car's location to that service.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        androidx.compose.material3.OutlinedButton(onClick = {
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://developer.nlr.gov/signup/"))) }
+        }) { Text("Get a free key") }
+        androidx.compose.material3.OutlinedTextField(
+            value = key, onValueChange = { key = it }, label = { Text("Key") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+        )
+        androidx.compose.material3.Button(onClick = { vm.saveStationKey(key); onSaved() }, enabled = key.isNotBlank()) { Text("Save") }
+    }
+}
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun StationDetail(vm: MainViewModel, s: Station, onStarted: () -> Unit) {
+private fun StationDetail(vm: MainViewModel, s: Station, miles: Boolean, onStarted: () -> Unit) {
     val app = AppTheme.colors
     val scheme = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -270,7 +320,7 @@ private fun StationDetail(vm: MainViewModel, s: Station, onStarted: () -> Unit) 
         while (c is android.content.ContextWrapper && c !is androidx.fragment.app.FragmentActivity) c = c.baseContext
         c as? androidx.fragment.app.FragmentActivity
     }
-    val canStart = vm.chargeService?.remoteStart != false
+    val canStart = !vm.isUs && vm.chargeService?.remoteStart != false
     var chosen by remember(s.id) { mutableStateOf<String?>(null) }
     var card by remember(s.id) { mutableStateOf(vm.savedCardId) }
     var agreed by remember(s.id) { mutableStateOf(false) }
@@ -285,6 +335,12 @@ private fun StationDetail(vm: MainViewModel, s: Station, onStarted: () -> Unit) 
     ) {
         Text(s.name, style = MaterialTheme.typography.headlineSmall)
         listOfNotNull(s.network, s.address).forEach {
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+        }
+        s.distanceKm?.let {
+            Text("${formatDistance(it, miles)} away", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+        }
+        listOfNotNull(s.hours, s.phone.takeIf { vm.isUs }).forEach {
             Text(it, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
         }
         s.availability?.let {
@@ -421,7 +477,7 @@ private fun StationDetail(vm: MainViewModel, s: Station, onStarted: () -> Unit) 
                 color = scheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp),
             )
-        } else if (s.chargers.isEmpty()) {
+        } else if (s.chargers.isEmpty() && !vm.isUs) {
             Text(
                 "Loading chargers…",
                 style = MaterialTheme.typography.bodySmall,
@@ -448,7 +504,7 @@ private fun StationDetail(vm: MainViewModel, s: Station, onStarted: () -> Unit) 
         ) {
             Icon(Icons.Rounded.Directions, null, tint = scheme.onSurface, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Directions", style = MaterialTheme.typography.labelLarge, color = scheme.onSurface)
+            Text("Navigate with Google Maps", style = MaterialTheme.typography.labelLarge, color = scheme.onSurface)
         }
     }
 }
