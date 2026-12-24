@@ -179,6 +179,7 @@ class SecureStore(private val prefs: SharedPreferences) {
                 dc = st.charging && o.int("evStatus.batteryPlugin") == 1,
                 // Without a saved home, count charges as home ones; each can be changed by hand.
                 home = carAtHome ?: true,
+                kw = st.chargeKw?.takeIf { st.charging },
             ),
             chargePrices,
         )
@@ -340,11 +341,20 @@ class SecureStore(private val prefs: SharedPreferences) {
         read(key)?.split(',')?.mapNotNull { n -> all.firstOrNull { it.name == n } } ?: all
 
     var homeTiles: List<io.github.alamo3.openblue.ui.HomeTile>
-        get() = choice("homeTiles", io.github.alamo3.openblue.ui.HomeTile.entries)
+        get() {
+            read("homeTiles")?.takeIf { "LEAVE_BY" in it }?.let { write("homeTiles", it.replace("LEAVE_BY", "CHARGED")) }
+            return choice("homeTiles", io.github.alamo3.openblue.ui.HomeTile.entries)
+        }
         set(v) = write("homeTiles", v.joinToString(",") { it.name })
 
     var homeButtons: List<io.github.alamo3.openblue.ui.HomeButton>
-        get() = choice("homeButtons", io.github.alamo3.openblue.ui.HomeButton.entries)
+        get() {
+            // Find my car came later: add it once to a saved choice, after which it can be removed.
+            val saved = read("homeButtons")
+            if (saved != null && read("findButtonAdded") == null) write("homeButtons", "$saved,FIND")
+            if (read("findButtonAdded") == null) write("findButtonAdded", "1")
+            return choice("homeButtons", io.github.alamo3.openblue.ui.HomeButton.entries)
+        }
         set(v) = write("homeButtons", v.joinToString(",") { it.name })
 
     var widgetButtons: List<io.github.alamo3.openblue.ui.WidgetButton>

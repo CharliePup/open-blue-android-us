@@ -5,6 +5,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.NearMe
+import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Place
@@ -82,7 +86,10 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
                     Freshness(st?.updatedAt)
                     PlaceAndWeather(vm, onClick = { open(Route.Location) })
                 }
-                Avatar(caps.photoUrl, v?.nickname.orEmpty(), onClick = { open(Route.Settings) })
+                Box(
+                    Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).pressable(onClick = { open(Route.Settings) }),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Rounded.Settings, contentDescription = "Settings") }
             }
 
             // Battery and range: a ring while charging, otherwise the figures and a bar.
@@ -131,14 +138,13 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
             val isEv = v?.fuelKindCode.equals("E", ignoreCase = true)
             val buttons = buildMap<HomeButton, @Composable () -> Unit> {
                 put(HomeButton.LOCK) {
-                    val locked = st?.locked
                     RoundControl(
-                        icon = if (locked == false) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
-                        label = when (locked) { true -> "Locked"; false -> "Unlocked"; null -> "Lock" },
-                        active = locked == false,
-                        tint = app.alert,
+                        icon = Icons.Rounded.Lock,
+                        label = "Lock",
+                        active = st?.locked == true,
+                        tint = app.charge,
                         enabled = vm.canAct,
-                        onClick = { if (locked == true) onUnlock() else vm.lock() },
+                        onClick = { vm.lock() },
                     )
                 }
                 put(HomeButton.CLIMATE) {
@@ -170,11 +176,25 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
                 if (caps.hasSvm) put(HomeButton.CAMERA) {
                     RoundControl(icon = Icons.Rounded.PhotoCamera, label = "Camera", onClick = { open(Route.Camera) })
                 }
+                put(HomeButton.FIND) {
+                    RoundControl(icon = Icons.Rounded.NearMe, label = "Find my car", onClick = { open(Route.FindCar) })
+                }
                 put(HomeButton.WAKE) {
                     RoundControl(icon = Icons.Rounded.Sync, label = "Wake car", enabled = vm.canAct, onClick = { vm.wakeCar() })
                 }
             }
-            val controls = vm.homeButtons.mapNotNull { buttons[it] }
+            val unlock: @Composable () -> Unit = {
+                RoundControl(
+                    icon = Icons.Rounded.LockOpen,
+                    label = "Unlock",
+                    active = st?.locked == false,
+                    tint = app.alert,
+                    enabled = vm.canAct,
+                    onClick = onUnlock,
+                )
+            }
+            // Lock in Settings stands for the pair.
+            val controls = vm.homeButtons.flatMap { b -> listOfNotNull(buttons[b], unlock.takeIf { b == HomeButton.LOCK }) }
             controls.chunked(3).forEach { row ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
                     row.forEach { c -> Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { c() } }
@@ -296,31 +316,41 @@ private fun HomeTiles(vm: MainViewModel, st: CarStatus?, open: (Route) -> Unit) 
     val app = AppTheme.colors
     val zone = java.time.ZoneId.systemDefault()
     val plain = MaterialTheme.colorScheme.onSurface
+    val orange = androidx.compose.ui.graphics.Color(0xFFFFA24C)
+    fun health(attention: Boolean) = if (attention) orange else app.charge
+    androidx.compose.runtime.LaunchedEffect(vm.vehicle?.id) { vm.refreshTripsIfOld() }
     val tiles = vm.homeTiles.map { tile ->
         when (tile) {
             HomeTile.TIRES -> {
                 val psi = st?.tirePsi?.filterNotNull().orEmpty()
+                val low = st?.tireWarning == true || st?.tireLow?.any { it } == true
                 val value = when {
-                    psi.isEmpty() -> if (st?.tireWarning == true) "Check tires" else "OK"
+                    psi.isEmpty() -> if (low) "Check tires" else if (st != null) "OK" else "–"
                     psi.min() == psi.max() -> "${psi.min()} psi"
                     else -> "${psi.min()}–${psi.max()} psi"
                 }
-                TileData(tile.label, value, if (st?.tireWarning == true) app.alert else plain, Route.Tires)
+                TileData(tile.label, value, if (low) orange else plain, Route.Tires, TireIcon, st?.let { health(low) })
             }
-            HomeTile.BATTERY_12V -> TileData(
-                tile.label, st?.battery12v?.let { "$it%" } ?: "–",
-                if ((st?.battery12v ?: 100) < 50) app.alert else plain, Route.Battery,
-            )
+            HomeTile.BATTERY_12V -> {
+                val level = st?.battery12v
+                val low = level != null && level < 60
+                TileData(tile.label, level?.let { "$it%" } ?: "–", if (low) orange else plain, Route.Battery, Icons.Rounded.BatteryStd, level?.let { health(low) })
+            }
             HomeTile.TODAY -> {
                 val today = java.time.LocalDate.now(zone)
                 val pack = vm.chargePrices.packKwh
-                val kwh = (io.github.alamo3.openblue.work.History.drives(vm.history, pack).filter { io.github.alamo3.openblue.work.History.day(it.at, zone) == today }.sumOf { it.kwh }) +
-                    io.github.alamo3.openblue.work.History.drains(vm.history).filter { io.github.alamo3.openblue.work.History.day(it.at, zone) == today }.sumOf { it.battery * pack / 100 }
-                TileData(tile.label, "%.1f kWh".format(kwh), plain, Route.Driving)
+                // Hyundai's drives for today when it has them, else worked out from battery levels.
+                val reported = vm.trips.filter { it.start.take(10) == today.toString() }
+                val kwh = if (reported.isNotEmpty()) reported.sumOf { it.totalWh } / 1000 else
+                    io.github.alamo3.openblue.work.History.drives(vm.history, pack).filter { io.github.alamo3.openblue.work.History.day(it.at, zone) == today }.sumOf { it.kwh } +
+                        io.github.alamo3.openblue.work.History.drains(vm.history).filter { io.github.alamo3.openblue.work.History.day(it.at, zone) == today }.sumOf { it.battery * pack / 100 }
+                TileData(tile.label, "%.1f kWh".format(kwh), plain, Route.Energy, Icons.Rounded.Bolt)
             }
-            HomeTile.LEAVE_BY -> {
-                val next = vm.departures.mapNotNull { it.nextStart(java.time.ZonedDateTime.now()) }.minOrNull()
-                TileData(tile.label, next?.format(java.time.format.DateTimeFormatter.ofPattern("EEE h:mm a")) ?: "None set", plain, Route.LeaveBy)
+            HomeTile.CHARGED -> {
+                val month = java.time.YearMonth.now(zone)
+                val kwh = vm.chargeLog.filter { java.time.YearMonth.from(java.time.Instant.ofEpochMilli(it.end).atZone(zone)) == month }.sumOf { it.kwh }
+                val name = month.format(java.time.format.DateTimeFormatter.ofPattern("MMM"))
+                TileData("Charged in $name", "%.0f kWh".format(kwh), plain, Route.ChargeLog, Icons.Rounded.EvStation)
             }
         }
     }
@@ -328,11 +358,18 @@ private fun HomeTiles(vm: MainViewModel, st: CarStatus?, open: (Route) -> Unit) 
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
             row.forEachIndexed { i, t ->
                 if (i > 0) Spacer(Modifier.width(10.dp))
-                StatTile(t.label, t.value, Modifier.weight(1f), t.color) { open(t.route) }
+                StatTile(t.label, t.value, Modifier.weight(1f), t.color, t.icon, t.outline) { open(t.route) }
             }
             if (row.size == 1) { Spacer(Modifier.width(10.dp)); Spacer(Modifier.weight(1f)) }
         }
     }
 }
 
-private class TileData(val label: String, val value: String, val color: androidx.compose.ui.graphics.Color, val route: Route)
+private class TileData(
+    val label: String,
+    val value: String,
+    val color: androidx.compose.ui.graphics.Color,
+    val route: Route,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val outline: androidx.compose.ui.graphics.Color? = null,
+)

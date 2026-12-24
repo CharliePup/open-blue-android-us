@@ -18,10 +18,10 @@ It's a personal fork of [Open Blue](docs/OPEN_BLUE.md), developed for a 2026 ION
 | <img src="docs/images/vehicle.webp" width="260" alt="Car from above with tire pressures"> | <img src="docs/images/data.webp" width="260" alt="Data menu"> | <img src="docs/images/batteries.webp" width="260" alt="Battery history graphs"> |
 | Tire pressures, open doors and windows | All the history in one place | High-voltage and 12V history, drain while parked |
 
-| Driving | Tires | Charging log |
+| Energy | Tires | Charging log |
 |:---:|:---:|:---:|
-| <img src="docs/images/driving.webp" width="260" alt="Efficiency and range trends"> | <img src="docs/images/tires.webp" width="260" alt="Tire pressure history"> | <img src="docs/images/chargelog.webp" width="260" alt="Monthly charging graph"> |
-| Efficiency, distance, energy and range trend | Pressure over time, by wheel | kWh or estimated cost by month |
+| <img src="docs/images/energy.webp" width="260" alt="Energy used by each drive"> | <img src="docs/images/tires.webp" width="260" alt="Tire pressure history"> | <img src="docs/images/chargelog.webp" width="260" alt="Monthly charging graph"> |
+| Each drive, by day, week or month | Pressure over time, by wheel | Each session with its charger level, and monthly totals |
 
 | Monthly report | Leave by | Appearance |
 |:---:|:---:|:---:|
@@ -31,6 +31,7 @@ It's a personal fork of [Open Blue](docs/OPEN_BLUE.md), developed for a 2026 ION
 Also in the app:
 
 - **Paint color** chosen in Settings carries through to the car pictures and the app icon.
+- **Find my car:** an arrow and live distance in feet from your phone to the car.
 - **Parking spot** saved when the phone disconnects from the car's Bluetooth.
 - **Quick Settings tiles** for Lock, Unlock and Climate.
 - **Notifications** for command results, ongoing charging, charging finished or stopped, car left unlocked or open, low 12V and tire pressure.

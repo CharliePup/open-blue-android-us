@@ -1,5 +1,7 @@
 package io.github.alamo3.openblue
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import android.app.Application
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -142,7 +144,6 @@ class DocsTest {
     @Test fun vehicle() = vm().let { vm -> screen { VehicleScreen(vm, onBack = {}) } }
     @Test fun data() = vm().let { vm -> screen { DataScreen(vm, onBack = {}, open = {}) } }
     @Test fun batteries() = vm().let { vm -> vm.showDemoHistory(); screen { BatteryScreen(vm, onBack = {}) } }
-    @Test fun driving() = vm().let { vm -> vm.showDemoHistory(); screen { DrivingScreen(vm, onBack = {}) } }
     @Test fun tires() = vm().let { vm -> vm.showDemoHistory(); screen { TiresScreen(vm, onBack = {}) } }
     @Test fun chargelog() = vm().let { vm -> vm.showDemoHistory(); screen { ChargeLogScreen(vm, onBack = {}) } }
     @Test fun report() = vm().let { vm -> vm.showDemoHistory(); vm.changeGas(3.10, 28.0); screen { ReportScreen(vm, onBack = {}) } }
@@ -151,6 +152,8 @@ class DocsTest {
         screen { LeaveByScreen(vm, onBack = {}) }
     }
     @Test fun energy() = vm().let { vm -> vm.showDemoTrips(); screen { io.github.alamo3.openblue.ui.EnergyScreen(vm, onBack = {}, today = java.time.LocalDate.of(2026, 12, 23)) } }
+    @Test fun energyday() = vm().let { vm -> vm.showDemoTrips(); screen { io.github.alamo3.openblue.ui.EnergyScreen(vm, onBack = {}, today = java.time.LocalDate.of(2026, 12, 22), startDay = true) } }
+    @Test fun findcar() = screen { io.github.alamo3.openblue.ui.FindCarView(metres = 42f, arrow = 35f, accuracy = 4f, miles = true, allowed = true, onClose = {}) }
     @Test fun appearance() = vm().let { vm -> screen { SettingsScreen(vm, onBack = {}, startPage = SettingsPage.APPEARANCE) } }
 
     private val widgetData = WidgetData(

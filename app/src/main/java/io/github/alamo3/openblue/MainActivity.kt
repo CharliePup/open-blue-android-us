@@ -212,6 +212,7 @@ private fun App(vm: MainViewModel = viewModel(), climateRequest: Int = 0) {
                         Route.ChargeHistory -> ChargeHistoryScreen(vm, onBack = ::back)
                         Route.Trip -> TripScreen(vm, onBack = ::back)
                         Route.Location -> LocationScreen(vm, onBack = ::back)
+                        Route.FindCar -> LocationScreen(vm, onBack = ::back, find = true)
                         Route.Camera -> CameraScreen(vm, onBack = ::back, onOpen3d = { shot -> vm.openSurround3d(shot); open(Route.Surround3D) })
                         Route.Vehicle -> VehicleScreen(vm, onBack = ::back)
                         Route.Settings -> SettingsScreen(vm, onBack = ::back, open = ::open)
@@ -229,7 +230,6 @@ private fun App(vm: MainViewModel = viewModel(), climateRequest: Int = 0) {
                         Route.Energy -> io.github.alamo3.openblue.ui.EnergyScreen(vm, onBack = ::back)
                         Route.Data -> io.github.alamo3.openblue.ui.DataScreen(vm, onBack = ::back, open = ::open)
                         Route.Battery -> io.github.alamo3.openblue.ui.BatteryScreen(vm, onBack = ::back)
-                        Route.Driving -> io.github.alamo3.openblue.ui.DrivingScreen(vm, onBack = ::back)
                         Route.Tires -> io.github.alamo3.openblue.ui.TiresScreen(vm, onBack = ::back)
                         Route.Report -> io.github.alamo3.openblue.ui.ReportScreen(vm, onBack = ::back)
                     }

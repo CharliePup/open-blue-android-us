@@ -538,7 +538,7 @@ fun Car3D(pose: CarPose, modifier: Modifier = Modifier, body: CarBody = CarBody.
                     modifier = Modifier.fillMaxSize(),
                 )
                 val still = remember(shape) { CarCamera(shape) }
-                CarEffects(still, pose.climate, pose.defrost, pose.charging, { 1f }, Modifier.fillMaxSize(), ownsCamera = true, shape = shape)
+                CarEffects(still, pose.climate, pose.defrost, pose.charging, { 1f }, Modifier.fillMaxSize(), ownsCamera = true, shape = shape, tailgateOpen = Part.TAILGATE.isOpen(pose))
             }
         }
         return
@@ -569,7 +569,7 @@ fun Car3D(pose: CarPose, modifier: Modifier = Modifier, body: CarBody = CarBody.
             modifier = Modifier.fillMaxSize(),
         )
         renderer?.let { r ->
-            CarEffects(r.camera, pose.climate, pose.defrost, pose.charging, { r.cablePlugged }, Modifier.fillMaxSize(), shape = shape)
+            CarEffects(r.camera, pose.climate, pose.defrost, pose.charging, { r.cablePlugged }, Modifier.fillMaxSize(), shape = shape, tailgateOpen = Part.TAILGATE.isOpen(pose))
         }
     } }
 }

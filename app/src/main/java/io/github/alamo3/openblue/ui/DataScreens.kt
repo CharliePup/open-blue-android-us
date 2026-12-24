@@ -55,7 +55,6 @@ fun DataScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit) {
         NavRow(Icons.Rounded.EvStation, "Charging log", "Energy and cost by month", onClick = { open(Route.ChargeLog) })
         NavRow(Icons.Rounded.Bolt, "Energy", "Each drive's use, and your real range", onClick = { open(Route.Energy) })
         NavRow(Icons.Rounded.BatteryFull, "Batteries", "Charge, range, 12V and what's lost while parked", onClick = { open(Route.Battery) })
-        NavRow(Icons.Rounded.RouteIcon, "Driving", "Miles, efficiency and range trend", onClick = { open(Route.Driving) })
         NavRow(Icons.Rounded.TireRepair, "Tires", "Pressure over time", onClick = { open(Route.Tires) })
         NavRow(Icons.Rounded.Summarize, "Monthly report", "A PDF summary with charts", onClick = { open(Route.Report) })
         NavRow(Icons.Rounded.DirectionsCar, "Vehicle", "Doors, tires and everything the car reports", onClick = { open(Route.Vehicle) })
@@ -134,62 +133,6 @@ fun BatteryScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
 }
 
-private enum class Bucket(val label: String) { DAY("By day"), WEEK("By week"), MONTH("By month") }
-private enum class DriveMetric(val label: String) { EFFICIENCY("Efficiency"), DISTANCE("Distance"), ENERGY("Energy used") }
-
-@Composable
-fun DrivingScreen(vm: MainViewModel, onBack: () -> Unit) {
-    var bucket by remember { mutableStateOf(Bucket.DAY) }
-    var metric by remember { mutableStateOf(DriveMetric.EFFICIENCY) }
-    var span by remember { mutableStateOf(Span.QUARTER) }
-    val km = !vm.units.miles
-    val factor = if (km) KM_PER_MILE else 1.0
-    val unit = if (km) "km" else "mi"
-    val list = within(vm.history, span)
-    val drives = History.drives(list, vm.chargePrices.packKwh)
-    fun key(d: LocalDate): LocalDate = when (bucket) {
-        Bucket.DAY -> d
-        Bucket.WEEK -> d.minusDays((d.dayOfWeek.value % 7).toLong())
-        Bucket.MONTH -> d.withDayOfMonth(1)
-    }
-    val groups = drives.groupBy { key(History.day(it.at, zone())) }.toSortedMap()
-    val labels = groups.keys.map {
-        it.format(DateTimeFormatter.ofPattern(when (bucket) { Bucket.DAY -> "MMM d"; Bucket.WEEK -> "'Week of' MMM d"; Bucket.MONTH -> "MMM yyyy" }))
-    }
-    val values = groups.values.map { g ->
-        val miles = g.sumOf { it.miles }
-        val kwh = g.sumOf { it.kwh }
-        when (metric) {
-            DriveMetric.EFFICIENCY -> if (kwh > 0) miles * factor / kwh else 0.0
-            DriveMetric.DISTANCE -> miles * factor
-            DriveMetric.ENERGY -> kwh
-        }
-    }
-    val format: (Double) -> String = {
-        when (metric) {
-            DriveMetric.EFFICIENCY -> "%.1f %s/kWh".format(it, unit)
-            DriveMetric.DISTANCE -> "${it.toInt()} $unit"
-            DriveMetric.ENERGY -> "%.0f kWh".format(it)
-        }
-    }
-    Page("Driving", onBack) {
-        Chips(DriveMetric.entries, metric, { it.label }) { metric = it }
-        Chips(Bucket.entries, bucket, { it.label }) { bucket = it }
-        Chips(Span.entries, span, { it.label }) { span = it }
-        BarChart(labels, values, format)
-        Row(Modifier.fillMaxWidth()) {
-            StatTile("Distance", "${(drives.sumOf { it.miles } * factor).toInt()} $unit", Modifier.weight(1f))
-            Spacer(Modifier.width(8.dp))
-            StatTile("Efficiency", History.efficiency(drives)?.let { "%.1f %s/kWh".format(it * factor, unit) } ?: "–", Modifier.weight(1f))
-        }
-        SectionTitle("Range on a full battery")
-        LineChart(listOf("" to History.fullRange(list, zone()).map { it.day to it.value * factor }), { "${it.toInt()} $unit" })
-        Text(
-            "Estimates from the battery level and odometer. The range figure is the car's own guess scaled to 100%, so it moves with weather and driving style.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
 
 private val WHEELS = listOf("Front left", "Front right", "Rear left", "Rear right")
 

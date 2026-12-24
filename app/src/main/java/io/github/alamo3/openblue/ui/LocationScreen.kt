@@ -1,6 +1,11 @@
 package io.github.alamo3.openblue.ui
 
+import android.Manifest
 import android.content.Intent
+import android.location.Location
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.location.Geocoder
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -17,17 +22,27 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Directions
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -39,7 +54,7 @@ import java.util.Locale
 
 /** Where the car is, on a map, with walking directions in Google Maps. */
 @Composable
-fun LocationScreen(vm: MainViewModel, onBack: () -> Unit) {
+fun LocationScreen(vm: MainViewModel, onBack: () -> Unit, find: Boolean = false) {
     val loc = vm.location
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
@@ -58,6 +73,12 @@ fun LocationScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
             }.getOrNull()
         }
+    }
+
+    var finding by rememberSaveable { mutableStateOf(find) }
+    if (finding && loc != null) {
+        FindCarLive(loc.lat, loc.lon, vm.units.miles, onClose = { if (find) onBack() else finding = false })
+        return
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -93,8 +114,10 @@ fun LocationScreen(vm: MainViewModel, onBack: () -> Unit) {
                     )
                 }
             } else Spacer(Modifier.height(16.dp))
+            BigButton(Icons.Rounded.MyLocation, "Find my car", primary = true, enabled = loc != null, modifier = Modifier.fillMaxWidth()) { finding = true }
+            Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                BigButton(Icons.Rounded.Directions, "Directions", primary = true, enabled = loc != null, modifier = Modifier.weight(1f)) {
+                BigButton(Icons.Rounded.Directions, "Google Maps", primary = false, enabled = loc != null, modifier = Modifier.weight(1f)) {
                     loc ?: return@BigButton
                     // Google Maps if it's installed (walking), otherwise any maps app.
                     val gmaps = Intent(
@@ -129,5 +152,71 @@ private fun BigButton(icon: ImageVector, label: String, primary: Boolean, enable
         Icon(icon, null, tint = fg, modifier = Modifier.size(20.dp))
         Spacer(Modifier.size(8.dp))
         Text(label, style = MaterialTheme.typography.labelLarge, color = fg)
+    }
+}
+
+/** Follows the phone's position and compass and points the way to the car. */
+@Composable
+private fun FindCarLive(lat: Double, lon: Double, miles: Boolean, onClose: () -> Unit) {
+    val context = LocalContext.current
+    var allowed by remember { mutableStateOf(Finder.allowed(context)) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { allowed = Finder.allowed(context) }
+    LaunchedEffect(Unit) {
+        if (!allowed) ask.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+    }
+    val here by produceState<Location?>(null, allowed) { if (allowed) Finder.location(context).collect { value = it } }
+    val heading by produceState<Float?>(null) { Finder.heading(context).collect { value = it } }
+    // The screen stays on while you walk.
+    val view = LocalView.current
+    DisposableEffect(Unit) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
+    BackHandler(onBack = onClose)
+    val me = here
+    FindCarView(
+        metres = me?.let { Finder.metres(it, lat, lon) },
+        arrow = me?.let { m -> heading?.let { Finder.arrow(m, lat, lon, it) } },
+        accuracy = me?.accuracy,
+        miles = miles,
+        allowed = allowed,
+        onClose = onClose,
+    )
+}
+
+@Composable
+internal fun FindCarView(metres: Float?, arrow: Float?, accuracy: Float?, miles: Boolean, allowed: Boolean, onClose: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    // Within the phone's own margin of error, the arrow means nothing.
+    val there = metres != null && metres < 8f
+    val tint = if (there) AppTheme.colors.charge else scheme.primary
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader("Find my car", onClose)
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 20.dp).padding(bottom = 96.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+        ) {
+            Box(Modifier.size(240.dp).clip(CircleShape).background(scheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+                Icon(
+                    if (there) Icons.Rounded.DirectionsCar else Icons.Rounded.Navigation, contentDescription = "Direction to the car",
+                    tint = if (arrow == null && !there) tint.copy(alpha = 0.3f) else tint,
+                    modifier = Modifier.size(160.dp).rotate(if (there) 0f else arrow ?: 0f),
+                )
+            }
+            Spacer(Modifier.height(24.dp))
+            Text(metres?.let { findDistance(it, miles) } ?: "–", style = MaterialTheme.typography.displayLarge)
+            Text(
+                when {
+                    !allowed -> "Allow location for the app to guide you"
+                    metres == null -> "Finding your position…"
+                    there -> "You're at the car"
+                    else -> "Hold the phone flat and follow the arrow"
+                },
+                style = MaterialTheme.typography.titleMedium, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center,
+            )
+            accuracy?.let {
+                Text("Your position is accurate to about ${findDistance(it, miles)}", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+            }
+        }
     }
 }

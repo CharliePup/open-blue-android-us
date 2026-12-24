@@ -10,6 +10,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -32,7 +38,7 @@ import io.github.alamo3.openblue.api.EvTrip
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-private enum class Window(val label: String, val days: Long) { WEEK("7 days", 7), MONTH("30 days", 30), ALL("All", 100_000) }
+private enum class Window(val label: String, val days: Long) { DAY("Day", 1), WEEK("7 days", 7), MONTH("30 days", 30), ALL("All", 100_000) }
 
 private val PARTS = listOf("Driving" to Color(0xFF3EA6FF), "Climate" to Color(0xFF45D483), "Accessories" to Color(0xFFFFA24C), "Battery care" to Color(0xFFC77DFF))
 
@@ -45,11 +51,12 @@ private fun day(t: EvTrip): LocalDate? = runCatching { LocalDate.parse(t.start.t
 
 /** Where the energy went: totals, a ring by use, each day, and each drive. */
 @Composable
-fun EnergyScreen(vm: MainViewModel, onBack: () -> Unit, today: LocalDate = LocalDate.now()) {
-    var window by remember { mutableStateOf(Window.MONTH) }
+fun EnergyScreen(vm: MainViewModel, onBack: () -> Unit, today: LocalDate = LocalDate.now(), startDay: Boolean = false) {
+    var window by remember { mutableStateOf(if (startDay) Window.DAY else Window.MONTH) }
     var open by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { vm.loadTrips() }
-    val list = vm.trips.filter { t -> day(t)?.let { it > today.minusDays(window.days) } ?: false }
+    var picked by remember { mutableStateOf(today) }
+    val list = vm.trips.filter { t -> day(t)?.let { if (window == Window.DAY) it == picked else it > today.minusDays(window.days) } ?: false }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
     Page("Energy", onBack) {
@@ -71,6 +78,17 @@ fun EnergyScreen(vm: MainViewModel, onBack: () -> Unit, today: LocalDate = Local
             )
         } else {
             Chips(Window.entries, window, { it.label }) { window = it }
+            if (window == Window.DAY) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { picked = picked.minusDays(1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous day") }
+                    Text(
+                        picked.format(DateTimeFormatter.ofPattern("EEEE, MMM d")), style = MaterialTheme.typography.titleMedium,
+                        textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = { picked = picked.plusDays(1) }, enabled = picked < today) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Next day") }
+                }
+                if (list.isEmpty()) Text("No drives reported for this day.", style = MaterialTheme.typography.bodyMedium, color = muted, modifier = Modifier.padding(vertical = 8.dp))
+            }
             val used = list.sumOf { it.totalWh }
             val miles = list.sumOf { it.miles ?: 0.0 }
             val measured = list.filter { it.miles != null }.sumOf { it.totalWh }
@@ -108,7 +126,7 @@ fun EnergyScreen(vm: MainViewModel, onBack: () -> Unit, today: LocalDate = Local
             if (days.size > 1) {
                 BarChart(days.keys.map { it.format(DateTimeFormatter.ofPattern("MMM d")) }, days.values.map { g -> g.sumOf { it.totalWh } / 1000 }, { "%.1f kWh".format(it) })
             }
-            SectionTitle("Drives")
+            if (list.isNotEmpty()) SectionTitle("Drives")
             list.take(60).forEach { t ->
                 Surface(
                     onClick = { open = if (open == t.start) null else t.start },
