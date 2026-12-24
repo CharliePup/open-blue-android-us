@@ -345,7 +345,7 @@ private fun HomeTiles(vm: MainViewModel, st: CarStatus?, open: (Route) -> Unit) 
             HomeTile.CHARGED -> {
                 val month = java.time.YearMonth.now(zone)
                 val kwh = vm.chargeLog.filter { java.time.YearMonth.from(java.time.Instant.ofEpochMilli(it.end).atZone(zone)) == month }.sumOf { it.kwh }
-                val name = month.format(java.time.format.DateTimeFormatter.ofPattern("MMMM"))
+                val name = month.format(java.time.format.DateTimeFormatter.ofPattern("MMM"))
                 TileData("Charged in $name", "%.0f kWh".format(kwh), plain, Route.ChargeLog, Icons.Rounded.EvStation)
             }
         }
