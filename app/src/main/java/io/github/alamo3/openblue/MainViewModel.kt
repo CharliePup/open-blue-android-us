@@ -1357,22 +1357,10 @@ class MainViewModel(
         if (isUs) usa.hornLights(it.id, horn) else api.hornLights(it.id, horn)
     }
 
-    /** Hyundai's answers to the last experimental charge-port attempt (US). */
-    var portReport by mutableStateOf<String?>(null)
-        private set
-
     fun chargePort(open: Boolean) = command(
         if (open) CommandProgress.Action.PORT_OPEN else CommandProgress.Action.PORT_CLOSE,
         { it.copy(chargePortOpen = open) },
-    ) {
-        if (!isUs) return@command api.chargePort(it.id, open)
-        portReport = null
-        try {
-            usa.chargePort(it.id, open)
-        } finally {
-            portReport = usa.portReport
-        }
-    }
+    ) { if (isUs) throw ApiException(null, "Charge-port control isn't available for Hyundai USA yet") else api.chargePort(it.id, open) }
 
     /** Starts or stops charging at whatever the car is plugged into (Hyundai USA only). */
     fun carCharging(on: Boolean) = command(

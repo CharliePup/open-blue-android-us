@@ -99,7 +99,8 @@ fun ChargingScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
                 }
             }
 
-            // Charge port. On Hyundai USA this is experimental: the request isn't documented.
+            // Charge port — hidden for Hyundai USA (no such control on the US API yet).
+            if (!vm.isUs) {
             HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 20.dp))
             SectionTitle("Charge port")
             val portOpen = st?.chargePortOpen
@@ -124,13 +125,6 @@ fun ChargingScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
                     ActionPill(if (portOpen) "Close" else "Open", enabled = vm.canAct) { vm.chargePort(open = !portOpen) }
                 }
             }
-            if (vm.isUs) {
-                Text(
-                    "Experimental. Stand by the car and watch the port when you try it.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                )
-                vm.portReport?.let { CopyRow("Hyundai's answer (tap to copy)", it) }
             }
 
             HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 16.dp))
