@@ -10,5 +10,5 @@ fun twelveVolt(percent: Int): String {
     val (to, high) = points.first { it.first >= p && it.first > 0 }
     val (from, low) = points[points.indexOfFirst { it.first == to } - 1]
     val volts = low + (high - low) * (p - from) / (to - from)
-    return "$percent% (≈%.1f V)".format(java.util.Locale.US, volts)
+    return "%d%% (≈%.1f V)".format(java.util.Locale.US, percent, volts)
 }
