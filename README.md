@@ -70,7 +70,7 @@ Find car shows distance and direction to the car or the saved parking spot. Ther
 
 1. On your phone, open the [latest release](https://github.com/CharliePup/open-blue-android-us/releases/tag/latest), download `OpenBlue.apk` and allow the install.
 2. Sign in with **Hyundai USA**: your MyHyundai email, password and Bluelink PIN.
-3. For the watch, install `OpenBlueWatch.apk` on the watch itself. It must be from the same build as the phone app.
+3. For the watch, install `OpenBlueWatch.apk` on the watch itself. After that, use **App update** at the bottom of the watch app.
 
 Optional setup:
 

@@ -86,8 +86,10 @@ private fun App(asked: String?, onShown: () -> Unit) {
                 onFind = { nav.navigate("find") },
                 onUnlock = { nav.navigate("unlock") },
                 onSend = ::send,
+                onUpdate = { nav.navigate("update") },
             )
         }
+        composable("update") { UpdateScreen() }
         composable("find") {
             LaunchedEffect(Unit) {
                 if (!allowed) ask.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))

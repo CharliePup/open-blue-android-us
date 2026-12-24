@@ -55,7 +55,8 @@ jobs:
           jq -n --argjson code "$GITHUB_RUN_NUMBER" --arg name "0.1.$GITHUB_RUN_NUMBER" --arg commit "$GITHUB_SHA" \
             --arg message "$(git log -1 --format=%s)" --arg sha "$(sha256sum OpenBlue.apk | cut -d' ' -f1)" \
             --argjson size "$(stat -c %s OpenBlue.apk)" \
-            '{versionCode: $code, versionName: $name, commit: $commit, message: $message, sha256: $sha, size: $size}' > version.json
+            --arg watchSha "$(sha256sum OpenBlueWatch.apk | cut -d' ' -f1)" --argjson watchSize "$(stat -c %s OpenBlueWatch.apk)" \
+            '{versionCode: $code, versionName: $name, commit: $commit, message: $message, sha256: $sha, size: $size, watchSha256: $watchSha, watchSize: $watchSize}' > version.json
           cat version.json
 
       - uses: actions/upload-artifact@v4
