@@ -2,6 +2,7 @@ package io.github.alamo3.openblue.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -52,12 +53,18 @@ fun <T> Chips(options: List<T>, selected: T, label: (T) -> String, modifier: Mod
 }
 
 @Composable
-fun StatTile(label: String, value: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurface, onClick: (() -> Unit)? = null) {
+fun StatTile(label: String, value: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurface,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null, outline: Color? = null, onClick: (() -> Unit)? = null,
+) {
     Column(
         modifier.clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .then(if (outline != null) Modifier.border(2.dp, outline, MaterialTheme.shapes.large) else Modifier)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(14.dp),
     ) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            icon?.let { androidx.compose.material3.Icon(it, null, Modifier.padding(end = 6.dp).size(18.dp), tint = outline ?: MaterialTheme.colorScheme.onSurfaceVariant) }
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
         Text(value, style = MaterialTheme.typography.titleLarge, color = color, maxLines = 1)
     }
 }

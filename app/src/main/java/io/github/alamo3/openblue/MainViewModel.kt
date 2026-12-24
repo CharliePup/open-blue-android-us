@@ -1649,6 +1649,11 @@ class MainViewModel(
         },
     )
 
+    /** Sets which kind of charger a charge used. */
+    fun changeChargeLevel(s: io.github.alamo3.openblue.work.ChargeSession, level: Int) = saveChargeLog(
+        store.chargeLog.sessions.map { if (it == s) it.copy(set = level, dc = level == 3) else it },
+    )
+
     /** Past reports from the car, for the graphs. */
     var history by mutableStateOf(store.history)
         private set
@@ -1727,7 +1732,7 @@ class MainViewModel(
         chargeLog = (11 downTo 0).flatMap { m ->
             (0..3).map { i ->
                 val end = now - m * 30 * day - i * 7 * day - 5 * h
-                io.github.alamo3.openblue.work.ChargeSession(end - 6 * h, end, 30 + (m + i) % 4 * 5, 80, i != 3, i == 3, 84.0, if (i == 3) 0.48 else 0.15)
+                io.github.alamo3.openblue.work.ChargeSession(end - 6 * h, end, 30 + (m + i) % 4 * 5, 80, i != 3, i == 3, 84.0, if (i == 3) 0.48 else 0.15, kw = if (i == 3) 120.0 else if (i == 1) 1.4 else 7.2)
             }
         }.sortedBy { it.end }
     }
@@ -2112,11 +2117,18 @@ class MainViewModel(
     var tripsError by mutableStateOf<String?>(null)
         private set
 
+    private var tripsAsked = 0L
+
+    fun refreshTripsIfOld() {
+        if (System.currentTimeMillis() - tripsAsked > 30 * 60_000) loadTrips()
+    }
+
     fun loadTrips() {
         val v = vehicle ?: return
         if (!online || !isUs || tripsLoading) return
         val disk = io.github.alamo3.openblue.data.TripStore(getApplication(), v.id)
         tripsLoading = true
+        tripsAsked = System.currentTimeMillis()
         tripsError = null
         viewModelScope.launch {
             trips = withContext(Dispatchers.IO) { disk.load() }

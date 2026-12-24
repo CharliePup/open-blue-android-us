@@ -229,7 +229,6 @@ private fun App(vm: MainViewModel = viewModel(), climateRequest: Int = 0) {
                         Route.Energy -> io.github.alamo3.openblue.ui.EnergyScreen(vm, onBack = ::back)
                         Route.Data -> io.github.alamo3.openblue.ui.DataScreen(vm, onBack = ::back, open = ::open)
                         Route.Battery -> io.github.alamo3.openblue.ui.BatteryScreen(vm, onBack = ::back)
-                        Route.Driving -> io.github.alamo3.openblue.ui.DrivingScreen(vm, onBack = ::back)
                         Route.Tires -> io.github.alamo3.openblue.ui.TiresScreen(vm, onBack = ::back)
                         Route.Report -> io.github.alamo3.openblue.ui.ReportScreen(vm, onBack = ::back)
                     }

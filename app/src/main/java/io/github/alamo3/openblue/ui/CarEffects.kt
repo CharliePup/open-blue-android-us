@@ -44,6 +44,8 @@ fun CarEffects(
     modifier: Modifier = Modifier,
     ownsCamera: Boolean = false,
     shape: CarShape = CarShape.IONIQ5,
+    /** The light bar moves with the tailgate, so it isn't drawn while that's open. */
+    tailgateOpen: Boolean = false,
 ) {
     val flows = Flows.of(shape)
     val colors = AppTheme.colors
@@ -56,7 +58,8 @@ fun CarEffects(
     if (climate != null) airColor = if (climate == ClimateFx.HEAT) 0f else 1f
 
     var time by remember { mutableFloatStateOf(0f) }
-    val active = climate != null || charging || air.value > 0f || power.value > 0f
+    val lamps = shape == CarShape.IONIQ5
+    val active = lamps || climate != null || charging || air.value > 0f || power.value > 0f
     LaunchedEffect(active) {
         if (!active) return@LaunchedEffect
         val start = withFrameNanos { it }
@@ -72,6 +75,7 @@ fun CarEffects(
             return@Canvas // the renderer hasn't laid out yet
         }
         val t = time
+        if (lamps) drawLamps(camera, tailgateOpen)
         if (air.value > 0f) {
             val tint = lerp(colors.heat, colors.cool, airColor)
             val heat = airColor < 0.5f
@@ -304,5 +308,44 @@ private fun DrawScope.drawCharging(Flows: Flows, cam: CarCamera, t: Float, green
         val glow = (ppm * 0.07).toFloat()
         drawCircle(Brush.radialGradient(listOf(green.copy(alpha = 0.55f * a * fade), Color.Transparent), c, glow), glow, c)
         drawCircle(bright.copy(alpha = a * fade), (ppm * 0.016).toFloat().coerceAtLeast(1.5f), c)
+    }
+}
+
+/** A lamp as points along one side of the car (x >= 0 is mirrored), as height and depth. */
+private class Lamp(val points: List<DoubleArray>)
+
+private fun lamp(vararg p: Triple<Double, Double, Double>) = Lamp(p.map { v(it.first, it.second, it.third) })
+
+// Measured off car.glb.
+private val HEADLAMP = lamp(Triple(0.45, 0.705, 2.255), Triple(0.55, 0.706, 2.24), Triple(0.65, 0.71, 2.202), Triple(0.75, 0.716, 2.113), Triple(0.83, 0.726, 1.996))
+private val TAIL_BAR = lamp(Triple(0.0, 0.875, -2.285), Triple(0.2, 0.877, -2.275), Triple(0.4, 0.882, -2.246), Triple(0.6, 0.887, -2.19), Triple(0.72, 0.89, -2.138), Triple(0.79, 0.89, -2.082))
+private val TAIL_LOW = lamp(Triple(0.57, 0.49, -2.26), Triple(0.67, 0.49, -2.233), Triple(0.77, 0.49, -2.19))
+
+private fun DrawScope.drawLamps(cam: CarCamera, tailgateOpen: Boolean) {
+    drawLamp(cam, HEADLAMP, 1.0, Color(0xFFCFE4FF), Color.White)
+    val red = Color(0xFFFF2A2A)
+    val hot = Color(0xFFFF8A80)
+    if (!tailgateOpen) drawLamp(cam, TAIL_BAR, -1.0, red, hot)
+    drawLamp(cam, TAIL_LOW, -1.0, red, hot)
+}
+
+/** Glow then bright core, a short piece at a time so each fades as it turns away from view. */
+private fun DrawScope.drawLamp(cam: CarCamera, lamp: Lamp, front: Double, glow: Color, core: Color) {
+    for (side in doubleArrayOf(-1.0, 1.0)) {
+        for ((a, b) in lamp.points.zipWithNext()) {
+            val mid = v(side * (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2)
+            val normal = v(side * (a[0] + b[0]) * 0.35, 0.0, front)
+            val len = sqrt(normal[0] * normal[0] + 1.0)
+            normal[0] /= len; normal[2] /= len
+            val seen = smoothstep(0.05, 0.4, cam.facing(mid, normal))
+            if (seen <= 0.01f) continue
+            if (!cam.project(side * a[0], a[1], a[2], pa) || !cam.project(side * b[0], b[1], b[2], pb)) continue
+            val from = Offset(pa[0].toFloat(), pa[1].toFloat())
+            val to = Offset(pb[0].toFloat(), pb[1].toFloat())
+            val ppm = cam.pixelsPerMetre(pa[2]).toFloat()
+            drawLine(glow.copy(alpha = 0.16f * seen), from, to, ppm * 0.11f, StrokeCap.Round)
+            drawLine(glow.copy(alpha = 0.35f * seen), from, to, ppm * 0.055f, StrokeCap.Round)
+            drawLine(core.copy(alpha = 0.95f * seen), from, to, ppm * 0.022f, StrokeCap.Round)
+        }
     }
 }

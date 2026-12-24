@@ -158,7 +158,6 @@ class ScreenshotTest(private val night: Boolean) {
     )
     @Test fun data() = demoVm().let { vm -> shot { io.github.alamo3.openblue.ui.DataScreen(vm, onBack = {}, open = {}) } }
     @Test fun batteries() { tall(); val vm = demoVm().apply { showDemoHistory() }; shot { io.github.alamo3.openblue.ui.BatteryScreen(vm, onBack = {}) } }
-    @Test fun driving() { tall(); val vm = demoVm().apply { showDemoHistory() }; shot { io.github.alamo3.openblue.ui.DrivingScreen(vm, onBack = {}) } }
     @Test fun tires() = demoVm().let { vm -> vm.showDemoHistory(); shot { io.github.alamo3.openblue.ui.TiresScreen(vm, onBack = {}) } }
     @Test fun report() = demoVm().let { vm -> vm.showDemoHistory(); vm.changeGas(3.10, 28.0); shot { io.github.alamo3.openblue.ui.ReportScreen(vm, onBack = {}) } }
     @Test fun chargeGraph() = demoVm().let { vm -> vm.showDemoHistory(); shot { io.github.alamo3.openblue.ui.ChargeLogScreen(vm, onBack = {}) } }

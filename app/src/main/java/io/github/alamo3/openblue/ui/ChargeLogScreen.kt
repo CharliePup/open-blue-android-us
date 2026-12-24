@@ -15,7 +15,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -89,21 +88,34 @@ fun ChargeLogScreen(vm: MainViewModel, onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 12.dp),
                 )
             }
+            if (sessions.isNotEmpty()) SectionTitle("Sessions")
             sessions.forEach { s ->
-                Row(Modifier.fillMaxWidth().clickable { editing = s }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(Instant.ofEpochMilli(s.end).atZone(zone).format(DateTimeFormatter.ofPattern("EEE, MMM d")), style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            listOfNotNull(if (s.home) "Home" else "Public", "DC fast".takeIf { s.dc }, "${s.from}% to ${s.to}%").joinToString(" · "),
-                            style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant,
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text("%.1f kWh".format(s.kwh), style = MaterialTheme.typography.titleMedium)
-                        s.cost?.let { Text(money.format(it), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant) }
+                androidx.compose.material3.Surface(
+                    onClick = { editing = s }, shape = MaterialTheme.shapes.medium, color = scheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                ) {
+                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(Instant.ofEpochMilli(s.end).atZone(zone).format(DateTimeFormatter.ofPattern("EEE, MMM d · HH:mm")), style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                listOfNotNull(levelName(s.level), if (s.home) "Home" else "Public", "${s.from}% to ${s.to}%").joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant,
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("%.1f kWh".format(s.kwh), style = MaterialTheme.typography.titleMedium)
+                            s.cost?.let { Text(money.format(it), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant) }
+                        }
                     }
                 }
-                HorizontalDivider(color = AppTheme.colors.hairline)
+            }
+
+            if (byMonth.isNotEmpty()) SectionTitle("Total by month")
+            byMonth.keys.sortedDescending().take(24).forEach { m ->
+                Row(Modifier.fillMaxWidth().clickable { month = m }.padding(vertical = 8.dp)) {
+                    Text(m.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Text("%.0f kWh".format(byMonth.getValue(m).sumOf { it.kwh }), style = MaterialTheme.typography.titleSmall)
+                }
             }
 
             SectionTitle("Prices")
@@ -123,7 +135,7 @@ fun ChargeLogScreen(vm: MainViewModel, onBack: () -> Unit) {
                 vm.watchEnabled,
             ) { vm.changeWatch(it) }
             Text(
-                "Estimates from the battery level the car reports. Cost allows for energy lost while charging (about 11% on AC). " +
+                "Estimates from the battery level the car reports. The charger level is worked out from charging speed; tap a session to correct it. Cost allows for energy lost while charging (about 11% on AC). " +
                     "Driving and charging between two reports can make a charge look smaller. Price changes apply to new charges.",
                 style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp),
             )
@@ -133,14 +145,16 @@ fun ChargeLogScreen(vm: MainViewModel, onBack: () -> Unit) {
     editing?.let { s ->
         AlertDialog(
             onDismissRequest = { editing = null },
-            title = { Text("Where was this charge?") },
-            text = { Text("It uses that place's current price.") },
-            confirmButton = {
-                Row {
-                    TextButton(onClick = { vm.changeCharge(s, true); editing = null }) { Text("Home") }
-                    TextButton(onClick = { vm.changeCharge(s, false); editing = null }) { Text("Public") }
+            title = { Text("Edit this charge") },
+            text = {
+                Column {
+                    Text("Charger", style = MaterialTheme.typography.labelLarge)
+                    Chips(listOf(1, 2, 3), s.level ?: 0, { levelName(it) }) { vm.changeChargeLevel(s, it); editing = null }
+                    Text("Where it was (sets the price)", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp))
+                    Chips(listOf(true, false), s.home, { if (it) "Home" else "Public" }) { vm.changeCharge(s, it); editing = null }
                 }
             },
+            confirmButton = { TextButton(onClick = { editing = null }) { Text("Close") } },
             dismissButton = { TextButton(onClick = { vm.changeCharge(s, null); editing = null }) { Text("Delete", color = AppTheme.colors.alert) } },
         )
     }
@@ -165,6 +179,13 @@ fun ChargeLogScreen(vm: MainViewModel, onBack: () -> Unit) {
             dismissButton = { TextButton(onClick = { pricing = null }) { Text("Cancel") } },
         )
     }
+}
+
+private fun levelName(level: Int?) = when (level) {
+    1 -> "Level 1"
+    2 -> "Level 2"
+    3 -> "DC fast"
+    else -> "Level unknown"
 }
 
 @Composable
