@@ -13,7 +13,7 @@ enum class ThemeMode(val label: String) { PHONE("Follow the phone"), LIGHT("Ligh
 enum class HomeTile(val label: String) { TIRES("Tire pressure"), BATTERY_12V("12V battery"), TODAY("Energy used today"), CHARGED("Charged this month") }
 
 /** The round buttons on the home screen. */
-enum class HomeButton(val label: String) { LOCK("Lock"), CLIMATE("Climate"), PORT("Charge port"), HORN("Horn & lights"), CAMERA("Camera"), WAKE("Wake car") }
+enum class HomeButton(val label: String) { LOCK("Lock"), CLIMATE("Climate"), PORT("Charge port"), HORN("Horn & lights"), CAMERA("Camera"), WAKE("Wake car"), FIND("Find my car") }
 
 /** The buttons on the home-screen widget. */
 enum class WidgetButton(val label: String) { LOCK("Lock"), UNLOCK("Unlock"), CLIMATE("Climate"), CHARGE("Charge") }

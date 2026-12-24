@@ -54,7 +54,7 @@ import java.util.Locale
 
 /** Where the car is, on a map, with walking directions in Google Maps. */
 @Composable
-fun LocationScreen(vm: MainViewModel, onBack: () -> Unit) {
+fun LocationScreen(vm: MainViewModel, onBack: () -> Unit, find: Boolean = false) {
     val loc = vm.location
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
@@ -75,9 +75,9 @@ fun LocationScreen(vm: MainViewModel, onBack: () -> Unit) {
         }
     }
 
-    var finding by rememberSaveable { mutableStateOf(false) }
+    var finding by rememberSaveable { mutableStateOf(find) }
     if (finding && loc != null) {
-        FindCarLive(loc.lat, loc.lon, vm.units.miles, onClose = { finding = false })
+        FindCarLive(loc.lat, loc.lon, vm.units.miles, onClose = { if (find) onBack() else finding = false })
         return
     }
 

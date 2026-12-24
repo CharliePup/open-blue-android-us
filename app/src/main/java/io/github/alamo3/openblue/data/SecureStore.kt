@@ -348,7 +348,13 @@ class SecureStore(private val prefs: SharedPreferences) {
         set(v) = write("homeTiles", v.joinToString(",") { it.name })
 
     var homeButtons: List<io.github.alamo3.openblue.ui.HomeButton>
-        get() = choice("homeButtons", io.github.alamo3.openblue.ui.HomeButton.entries)
+        get() {
+            // Find my car came later: add it once to a saved choice, after which it can be removed.
+            val saved = read("homeButtons")
+            if (saved != null && read("findButtonAdded") == null) write("homeButtons", "$saved,FIND")
+            if (read("findButtonAdded") == null) write("findButtonAdded", "1")
+            return choice("homeButtons", io.github.alamo3.openblue.ui.HomeButton.entries)
+        }
         set(v) = write("homeButtons", v.joinToString(",") { it.name })
 
     var widgetButtons: List<io.github.alamo3.openblue.ui.WidgetButton>
