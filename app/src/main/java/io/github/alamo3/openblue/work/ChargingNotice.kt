@@ -1,16 +1,25 @@
 package io.github.alamo3.openblue.work
 
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import io.github.alamo3.openblue.CommandProgress
 import io.github.alamo3.openblue.MainActivity
 import io.github.alamo3.openblue.R
+import io.github.alamo3.openblue.api.Brand
 import io.github.alamo3.openblue.data.SecureStore
 import io.github.alamo3.openblue.ui.CarStatus
 import io.github.alamo3.openblue.ui.finishTime
 import io.github.alamo3.openblue.ui.powerText
+import io.github.alamo3.openblue.widget.CarWidget
+import io.github.alamo3.openblue.widget.WidgetAction
+import io.github.alamo3.openblue.widget.WidgetData
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import java.text.DateFormat
@@ -38,7 +47,8 @@ object ChargingNotice {
             Notifier.createChannels(context)
             val name = store.vehicle?.nickname?.ifBlank { null } ?: "Your car"
             val time = DateFormat.getTimeInstance(DateFormat.SHORT)
-            val text = listOfNotNull(
+            val stopping = WidgetData.pendingAction(store) == CommandProgress.Action.CHARGE_STOP
+            val text = if (stopping) "Stopping charging…" else listOfNotNull(
                 st.chargeKw?.let(::powerText),
                 done?.let { "done around ${time.format(it)}" },
                 "as of ${time.format(st.updatedAt)}",
@@ -56,9 +66,37 @@ object ChargingNotice {
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setProgress(100, st.battery ?: 0, false)
+            // Only the USA client can stop a charge from the background.
+            if (!stopping && store.brand == Brand.HYUNDAI_USA) {
+                val stop = PendingIntent.getBroadcast(
+                    context, 2, Intent(context, StopChargeReceiver::class.java),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+                b.addAction(
+                    // Asks a locked phone to be unlocked first.
+                    NotificationCompat.Action.Builder(R.drawable.ic_notification, "Stop charging", stop)
+                        .setAuthenticationRequired(true).build(),
+                )
+            }
             if (done != null && done > now) b.setWhen(done).setUsesChronometer(true).setChronometerCountDown(true).setTimeoutAfter(done - now + 15 * 60_000)
             @Suppress("MissingPermission")
             nm.notify(ID, b.build())
+        }
+    }
+}
+
+/** The notification's "Stop charging" button: sends the same command the widget would. */
+class StopChargeReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        WidgetAction.send(context, WidgetAction.CHARGE_STOP)
+        // Shows "Stopping charging…" here, on the widget and on the watch.
+        val done = goAsync()
+        CoroutineScope(Dispatchers.Default).launch {
+            try {
+                CarWidget.updateAll(context.applicationContext)
+            } finally {
+                done.finish()
+            }
         }
     }
 }
