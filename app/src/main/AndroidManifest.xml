@@ -231,6 +231,9 @@
             android:taskAffinity=""
             android:theme="@style/Theme.OpenBlue.Picker" />
         <receiver
+            android:name=".work.StopChargeReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".update.InstallReceiver"
             android:exported="false" />
         <receiver
