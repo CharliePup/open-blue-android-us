@@ -32,9 +32,15 @@ data class AppColors(
     val cool: Color,
     val charge: Color,
     val alert: Color,
+    /** Needs a look soon, short of an alert: low tires, a low 12V battery, service coming up. */
+    val warn: Color,
     val muted: Color,
     val hairline: Color,
     val raised: Color,
+    /** The car's stage on Home: the darkest level, behind the 3D car. */
+    val stage: Color,
+    /** The sheet that holds tiles and links over the stage. */
+    val sheet: Color,
 )
 
 private val LightApp = AppColors(
@@ -42,9 +48,12 @@ private val LightApp = AppColors(
     cool = Color(0xFF1F8FCE),
     charge = Color(0xFF1AA866),
     alert = Color(0xFFD63B3B),
+    warn = Color(0xFFC2621D),
     muted = Color(0xFF6A7178),
     hairline = Color(0xFFE1E4E7),
     raised = Color(0xFFECEEF0),
+    stage = Color(0xFFE9EDF1),
+    sheet = Color(0xFFFFFFFF),
 )
 
 private val DarkApp = AppColors(
@@ -52,9 +61,12 @@ private val DarkApp = AppColors(
     cool = Color(0xFF55B6EE),
     charge = Color(0xFF44D58C),
     alert = Color(0xFFFF6464),
+    warn = Color(0xFFFFA24C),
     muted = Color(0xFF959CA3),
     hairline = Color(0xFF2B3035),
     raised = Color(0xFF262A2F),
+    stage = Color(0xFF0B0D0F),
+    sheet = Color(0xFF171A1D),
 )
 
 val LocalAppColors = staticCompositionLocalOf { LightApp }
@@ -107,11 +119,17 @@ val BarlowNumerals = FontFamily(
     Font(R.font.barlow_sc_semibold, FontWeight.SemiBold),
 )
 
+/** Tabular figures, so digits keep their width while a number changes or animates. */
+private const val FIGURES = "tnum"
+
+/** The battery number on Home's stage. */
+val HeroNumber = TextStyle(fontFamily = BarlowNumerals, fontWeight = FontWeight.SemiBold, fontSize = 80.sp, lineHeight = 80.sp, letterSpacing = (-2).sp, fontFeatureSettings = FIGURES)
+
 // Scale steps of ~1.25 from a 16sp body.
 private val AppTypography = Typography(
-    displayLarge = TextStyle(fontFamily = BarlowNumerals, fontWeight = FontWeight.SemiBold, fontSize = 72.sp, lineHeight = 72.sp, letterSpacing = (-1.5).sp),
-    displayMedium = TextStyle(fontFamily = BarlowNumerals, fontWeight = FontWeight.Medium, fontSize = 56.sp, lineHeight = 60.sp, letterSpacing = (-1).sp),
-    displaySmall = TextStyle(fontFamily = BarlowNumerals, fontWeight = FontWeight.Medium, fontSize = 40.sp, lineHeight = 44.sp, letterSpacing = (-0.5).sp),
+    displayLarge = TextStyle(fontFamily = BarlowNumerals, fontWeight = FontWeight.SemiBold, fontSize = 72.sp, lineHeight = 72.sp, letterSpacing = (-1.5).sp, fontFeatureSettings = FIGURES),
+    displayMedium = TextStyle(fontFamily = BarlowNumerals, fontWeight = FontWeight.Medium, fontSize = 56.sp, lineHeight = 60.sp, letterSpacing = (-1).sp, fontFeatureSettings = FIGURES),
+    displaySmall = TextStyle(fontFamily = BarlowNumerals, fontWeight = FontWeight.Medium, fontSize = 40.sp, lineHeight = 44.sp, letterSpacing = (-0.5).sp, fontFeatureSettings = FIGURES),
     headlineMedium = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.SemiBold, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.3).sp),
     headlineSmall = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, lineHeight = 30.sp),
     titleLarge = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 26.sp),
@@ -130,7 +148,7 @@ private val AppShapes = Shapes(
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(18.dp),
     large = RoundedCornerShape(26.dp),
-    extraLarge = RoundedCornerShape(32.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 @Composable

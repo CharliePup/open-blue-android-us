@@ -294,7 +294,7 @@ private fun HomeTiles(vm: MainViewModel, st: CarStatus?, open: (Route) -> Unit) 
     val app = AppTheme.colors
     val zone = java.time.ZoneId.systemDefault()
     val plain = MaterialTheme.colorScheme.onSurface
-    val orange = androidx.compose.ui.graphics.Color(0xFFFFA24C)
+    val orange = app.warn
     fun health(attention: Boolean) = if (attention) orange else app.charge
     androidx.compose.runtime.LaunchedEffect(vm.vehicle?.id) { vm.refreshTripsIfOld() }
     val tiles = vm.homeTiles.map { tile ->
