@@ -388,7 +388,7 @@ internal fun SeatTemperatures(
 private fun symbol(id: Int): ImageVector = ImageVector.vectorResource(id)
 
 @Composable
-private fun BigButton(text: String, background: Color, content: Color, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun BigButton(text: String, background: Color, content: Color, enabled: Boolean = true, onClick: () -> Unit) {
     Box(
         Modifier.fillMaxWidth().clip(CircleShape).background(if (enabled) background else background.copy(alpha = 0.4f))
             .pressable(enabled, onClick = onClick).padding(vertical = 16.dp),
@@ -397,7 +397,7 @@ private fun BigButton(text: String, background: Color, content: Color, enabled: 
 }
 
 @Composable
-private fun RoundStep(icon: ImageVector, description: String, onClick: () -> Unit) {
+internal fun RoundStep(icon: ImageVector, description: String, onClick: () -> Unit) {
     Box(
         Modifier.size(width = 52.dp, height = 38.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).pressable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -406,7 +406,7 @@ private fun RoundStep(icon: ImageVector, description: String, onClick: () -> Uni
 
 /** A value with − on its left and + on its right. */
 @Composable
-private fun Stepper(less: String, more: String, onLess: () -> Unit, onMore: () -> Unit, value: @Composable () -> Unit) {
+internal fun Stepper(less: String, more: String, onLess: () -> Unit, onMore: () -> Unit, value: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         RoundStep(Icons.Rounded.Remove, less, onLess)
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) { value() }
@@ -415,13 +415,16 @@ private fun Stepper(less: String, more: String, onLess: () -> Unit, onMore: () -
 }
 
 @Composable
-private fun Tile(icon: ImageVector, label: String, on: Boolean, modifier: Modifier, more: Boolean = false, onClick: () -> Unit) {
+internal fun Tile(
+    icon: ImageVector, label: String, on: Boolean, modifier: Modifier, more: Boolean = false,
+    accent: Color = MaterialTheme.colorScheme.primary, enabled: Boolean = true, onLongClick: (() -> Unit)? = null, onClick: () -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
-    val tint = if (on) scheme.primary else scheme.onSurfaceVariant
+    val tint = if (on) accent else scheme.onSurfaceVariant
     Box(
         modifier.clip(MaterialTheme.shapes.large)
-            .background(if (on) scheme.primary.copy(alpha = 0.18f) else scheme.surfaceContainerHigh)
-            .pressable(onClick = onClick).heightIn(min = 84.dp).padding(10.dp),
+            .background(if (on) accent.copy(alpha = 0.18f) else scheme.surfaceContainerHigh)
+            .pressable(enabled, onLongClick, onClick).heightIn(min = 84.dp).padding(10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -470,7 +473,7 @@ private fun ModeCard(vm: MainViewModel, p: ClimateSettings, tint: Color, icon: I
 }
 
 @Composable
-private fun LinkRow(icon: ImageVector, title: String, subtitle: String, modifier: Modifier, onClick: () -> Unit) {
+internal fun LinkRow(icon: ImageVector, title: String, subtitle: String, modifier: Modifier, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Row(
         modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).background(scheme.surfaceContainer).clickable(onClick = onClick).padding(16.dp),

@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.NearMe
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.Alarm
@@ -92,139 +93,114 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
                 ) { Icon(Icons.Rounded.Settings, contentDescription = "Settings") }
             }
 
-            // Battery and range: a ring while charging, otherwise the figures and a bar.
-            Spacer(Modifier.height(20.dp))
-            if (st?.charging == true) {
-                LiveCharge(st, st.range?.let { vm.units.distanceText(it.toDouble(), st.rangeUnit) })
-            } else {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(st?.battery?.let { "$it%" } ?: "–", style = MaterialTheme.typography.displaySmall)
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        st?.range?.let { vm.units.distanceText(it.toDouble(), st.rangeUnit) } ?: "",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 6.dp),
-                    )
-                    Spacer(Modifier.weight(1f))
-                    if (st?.charging == true) {
-                        Icon(Icons.Rounded.Bolt, contentDescription = "Charging", tint = app.charge, modifier = Modifier.padding(bottom = 8.dp))
+            // Battery, range and the car in one card, with the controls under it.
+            Spacer(Modifier.height(16.dp))
+            Column(
+                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp),
+            ) {
+                if (st?.charging == true) {
+                    LiveCharge(st, st.range?.let { vm.units.distanceText(it.toDouble(), st.rangeUnit) })
+                } else {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(st?.battery?.let { "$it%" } ?: "–", style = MaterialTheme.typography.displaySmall)
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            st?.range?.let { vm.units.distanceText(it.toDouble(), st.rangeUnit) } ?: "",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 6.dp),
+                        )
+                        Spacer(Modifier.weight(1f))
+                        if (st?.charging == true) {
+                            Icon(Icons.Rounded.Bolt, contentDescription = "Charging", tint = app.charge, modifier = Modifier.padding(bottom = 8.dp))
+                        }
                     }
+                    Spacer(Modifier.height(10.dp))
+                    BatteryBar(st?.battery, st?.charging == true, Modifier.fillMaxWidth())
                 }
-                Spacer(Modifier.height(10.dp))
-                BatteryBar(st?.battery, st?.charging == true, Modifier.fillMaxWidth())
-            }
-            vm.yourRange()?.let {
-                Text(
-                    "Your driving suggests ≈ ${vm.units.distanceText(it.toDouble(), "mi")}",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp).clickable { open(Route.Energy) },
-                )
-            }
-            if (st != null && !st.charging && st.pluggedIn) {
-                Text(
-                    chargingLine(st),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (st.charging) app.charge else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            }
+                vm.yourRange()?.let {
+                    Text(
+                        "Your driving suggests ≈ ${vm.units.distanceText(it.toDouble(), "mi")}",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp).clickable { open(Route.Energy) },
+                    )
+                }
+                if (st != null && !st.charging && st.pluggedIn) {
+                    Text(
+                        chargingLine(st),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (st.charging) app.charge else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
 
-            // The car, in 3D: doors, frunk and tailgate follow the status; airflow shows climate,
-            // and the charging cable shows when it's plugged in.
-            Car3D(st.toPose(vm.editor.tempC), Modifier.fillMaxWidth().height(240.dp), body = vm.carBody, paint = vm.carPaint)
+                // The car, in 3D: doors, frunk and tailgate follow the status; airflow shows climate,
+                // and the charging cable shows when it's plugged in.
+                Car3D(st.toPose(vm.editor.tempC), Modifier.fillMaxWidth().height(210.dp), body = vm.carBody, paint = vm.carPaint)
 
             // One-tap controls, three to a row.
             val isEv = v?.fuelKindCode.equals("E", ignoreCase = true)
-            val buttons = buildMap<HomeButton, @Composable () -> Unit> {
-                put(HomeButton.LOCK) {
-                    RoundControl(
-                        icon = Icons.Rounded.Lock,
-                        label = "Lock",
-                        active = st?.locked == true,
-                        tint = app.charge,
-                        enabled = vm.canAct,
-                        onClick = { vm.lock() },
-                    )
+            val buttons = buildMap<HomeButton, @Composable (Modifier) -> Unit> {
+                put(HomeButton.LOCK) { m ->
+                    Tile(Icons.Rounded.Lock, "Lock", st?.locked == true, m, accent = app.charge, enabled = vm.canAct, onClick = { vm.lock() })
                 }
-                put(HomeButton.CLIMATE) {
+                put(HomeButton.CLIMATE) { m ->
                     // Tap opens the climate screen; press and hold starts or stops with the last settings.
                     val climateOn = st?.climateOn == true
-                    RoundControl(
-                        icon = Icons.Rounded.Air,
-                        label = if (climateOn) (st?.setTempC?.let { c -> "${vm.units.setPoint(c)}° on" } ?: "On") else "Climate",
-                        active = climateOn,
-                        tint = if ((st?.setTempC ?: vm.editor.tempC) >= 20) app.heat else app.cool,
-                        onClick = { open(Route.Climate) },
-                        onLongClick = { if (vm.canAct) { if (climateOn) vm.stopClimate() else vm.startClimate() } },
-                    )
+                    Tile(Icons.Rounded.Air, if (climateOn) (st?.setTempC?.let { c -> "${vm.units.setPoint(c)}° on" } ?: "On") else "Climate", climateOn, m, accent = if ((st?.setTempC ?: vm.editor.tempC) >= 20) app.heat else app.cool, onLongClick = { if (vm.canAct) { if (climateOn) vm.stopClimate() else vm.startClimate() } }, onClick = { open(Route.Climate) })
                 }
-                if (isEv && !vm.isUs) put(HomeButton.PORT) {
+                if (isEv && !vm.isUs) put(HomeButton.PORT) { m ->
                     val portOpen = st?.chargePortOpen == true
-                    RoundControl(
-                        icon = Icons.Rounded.EvStation,
-                        label = if (portOpen) "Port open" else "Charge port",
-                        active = portOpen,
-                        tint = app.charge,
-                        enabled = vm.canAct,
-                        onClick = { vm.chargePort(open = !portOpen) },
-                    )
+                    Tile(Icons.Rounded.EvStation, if (portOpen) "Port open" else "Charge port", portOpen, m, accent = app.charge, enabled = vm.canAct, onClick = { vm.chargePort(open = !portOpen) })
                 }
-                put(HomeButton.HORN) {
-                    RoundControl(icon = Icons.Rounded.Campaign, label = "Horn & lights", enabled = vm.canAct, onClick = { hornDialog = true })
+                put(HomeButton.HORN) { m ->
+                    Tile(Icons.Rounded.Campaign, "Horn & lights", false, m, enabled = vm.canAct, onClick = { hornDialog = true })
                 }
-                if (caps.hasSvm || vm.isUs) put(HomeButton.CAMERA) {
-                    RoundControl(icon = Icons.Rounded.PhotoCamera, label = "Camera", onClick = { open(Route.Camera) })
+                if (caps.hasSvm || vm.isUs) put(HomeButton.CAMERA) { m ->
+                    Tile(Icons.Rounded.PhotoCamera, "Camera", false, m, onClick = { open(Route.Camera) })
                 }
-                put(HomeButton.FIND) {
-                    RoundControl(icon = Icons.Rounded.NearMe, label = "Find my car", onClick = { open(Route.FindCar) })
+                put(HomeButton.FIND) { m ->
+                    Tile(Icons.Rounded.NearMe, "Find my car", false, m, onClick = { open(Route.FindCar) })
                 }
-                put(HomeButton.WAKE) {
-                    RoundControl(icon = Icons.Rounded.Sync, label = "Wake car", enabled = vm.canAct, onClick = { vm.wakeCar() })
+                put(HomeButton.WAKE) { m ->
+                    Tile(Icons.Rounded.Sync, "Wake car", false, m, enabled = vm.canAct, onClick = { vm.wakeCar() })
                 }
             }
-            val unlock: @Composable () -> Unit = {
-                RoundControl(
-                    icon = Icons.Rounded.LockOpen,
-                    label = "Unlock",
-                    active = st?.locked == false,
-                    tint = app.alert,
-                    enabled = vm.canAct,
-                    onClick = onUnlock,
-                )
+            val unlock: @Composable (Modifier) -> Unit = { m ->
+                Tile(Icons.Rounded.LockOpen, "Unlock", st?.locked == false, m, accent = app.alert, enabled = vm.canAct, onClick = onUnlock)
             }
             // Lock in Settings stands for the pair.
             val controls = vm.homeButtons.flatMap { b -> listOfNotNull(buttons[b], unlock.takeIf { b == HomeButton.LOCK }) }
-            // Seven or eight go four to a row, a short last row spread out rather than leaving gaps.
+            // Seven or eight go four to a row; a short last row stretches to fill it.
             val perRow = if (controls.size > 6) 4 else 3
+            Spacer(Modifier.height(10.dp))
             controls.chunked(perRow).forEach { row ->
-                Row(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-                    row.forEach { c -> Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { c() } }
-                    if (perRow == 3) repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { c -> c(Modifier.weight(1f)) }
                 }
             }
+            }
+            Spacer(Modifier.height(14.dp))
 
             HomeTiles(vm, st, open)
 
-            Spacer(Modifier.height(8.dp))
-            HorizontalDivider(color = app.hairline)
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
 
-            NavRow(
+            HomeLink(
                 Icons.Rounded.Place, "Location",
                 vm.location?.let { l -> listOfNotNull(if (vm.carAtHome == true) "Home" else vm.place, "located ${relativeTime(java.util.Date(l.fetchedAt))}").joinToString(" · ").replaceFirstChar { it.uppercase() } }
                     ?: "Find your car on a map",
                 onClick = { open(Route.Location) },
             )
-            if (vm.showEngineSound) NavRow(
+            if (vm.showEngineSound) HomeLink(
                 Icons.Rounded.GraphicEq, "Engine sound",
                 if (vm.sound.soundOn) "On · ${vm.sound.engineSound.label}" else "A virtual engine that follows the car",
                 onClick = { open(Route.Sound) },
                 iconTint = if (vm.sound.soundOn) AppTheme.colors.heat else MaterialTheme.colorScheme.onSurface,
             )
-            NavRow(Icons.Rounded.DirectionsCar, "Vehicle", st?.let { vehicleLine(it) }, onClick = { open(Route.Vehicle) },
+            HomeLink(Icons.Rounded.DirectionsCar, "Vehicle", st?.let { vehicleLine(it) }, onClick = { open(Route.Vehicle) },
                 iconTint = if (st != null && needsAttention(st)) app.alert else MaterialTheme.colorScheme.onSurface)
-            NavRow(
+            HomeLink(
                 Icons.Rounded.Alarm, "Leave by",
                 vm.departures.filter { it.on }.let { on ->
                     when (on.size) {
@@ -236,9 +212,9 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
                 onClick = { open(Route.LeaveBy) },
             )
             // Schedules use the Canadian service; for US accounts the screen could only show an error.
-            if (!vm.isUs) NavRow(Icons.Rounded.Schedule, "Schedules", if (isEv) "Climate starts and a charging window" else "Climate starts", onClick = { open(Route.Schedules) })
+            if (!vm.isUs) HomeLink(Icons.Rounded.Schedule, "Schedules", if (isEv) "Climate starts and a charging window" else "Climate starts", onClick = { open(Route.Schedules) })
             if (vm.brand.hasStore) {
-                NavRow(Icons.Rounded.Storefront, "Bluelink Store", "Features on demand from Hyundai", onClick = { open(Route.Store) })
+                HomeLink(Icons.Rounded.Storefront, "Bluelink Store", "Features on demand from Hyundai", onClick = { open(Route.Store) })
             }
         }
     }
@@ -360,7 +336,7 @@ private fun HomeTiles(vm: MainViewModel, st: CarStatus?, open: (Route) -> Unit) 
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
             row.forEachIndexed { i, t ->
                 if (i > 0) Spacer(Modifier.width(10.dp))
-                StatTile(t.label, t.value, Modifier.weight(1f), t.color, t.icon, t.outline) { open(t.route) }
+                HomeCard(t, Modifier.weight(1f)) { open(t.route) }
             }
             if (row.size == 1) { Spacer(Modifier.width(10.dp)); Spacer(Modifier.weight(1f)) }
         }
@@ -375,3 +351,44 @@ private class TileData(
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
     val outline: androidx.compose.ui.graphics.Color? = null,
 )
+
+@Composable
+private fun HomeCard(t: TileData, modifier: Modifier, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val tint = t.outline
+    Column(
+        modifier.clip(MaterialTheme.shapes.extraLarge).background(tint?.copy(alpha = 0.16f) ?: scheme.surfaceContainer)
+            .clickable(onClick = onClick).padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(t.label, style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.weight(1f))
+            Icon(Icons.Rounded.ChevronRight, contentDescription = null, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(t.icon, contentDescription = null, tint = tint ?: scheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(t.value, style = MaterialTheme.typography.titleLarge, color = tint ?: scheme.onSurface, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun HomeLink(
+    icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String?, onClick: () -> Unit,
+    iconTint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(MaterialTheme.shapes.extraLarge).background(scheme.surfaceContainer)
+            .clickable(onClick = onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = iconTint)
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+        }
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+    }
+}

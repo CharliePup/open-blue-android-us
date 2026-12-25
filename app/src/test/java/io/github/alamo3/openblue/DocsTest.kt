@@ -50,7 +50,7 @@ class DocsTest {
         appCompatEnabled = false, // widgets are RemoteViews, which refuse AppCompat's stand-in views
     )
 
-    private fun vm(): MainViewModel {
+    private fun vm(charging: Boolean = true): MainViewModel {
         val stamp = SimpleDateFormat("yyyyMMddHHmmss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
             .format(Date(System.currentTimeMillis() - 4 * 60_000))
         val store = SecureStore(DocsPrefs())
@@ -75,6 +75,7 @@ class DocsTest {
              "battery":{"batSoc":89},"odometer":8112,"tirePressure":{"tirePressureFrontLeft":37,"tirePressureFrontRight":37,"tirePressureRearLeft":36,"tirePressureRearRight":37},"tirePressureLamp":{"tirePressureLampAll":0},
              "seatHeaterVentInfo":{"drvSeatHeatState":8,"astSeatHeatState":3,"rlSeatHeatState":2,"rrSeatHeatState":2}}
         """
+        if (!charging) store.cachedStatus = store.cachedStatus!!.replace("\"batteryCharge\":true", "\"batteryCharge\":false")
         store.lastClimate = ClimateSettings(tempC = 22.0, driverSeat = 8, passengerSeat = 3, heating = 1, durationMin = 10)
         return MainViewModel(Application(), store, online = false).also { it.showDemoLook(CarBody.IONIQ5, CarPaint.LUCID_BLUE) }
     }
@@ -139,6 +140,10 @@ class DocsTest {
         // The still picture of the car: 3D can't run here.
         CompositionLocalProvider(androidx.compose.ui.platform.LocalInspectionMode provides true) { HomeScreen(vm, open = {}, onUnlock = {}) }
     } }
+    @Test fun homeIdle() = vm(charging = false).let { vm -> vm.showDemoHistory(); screen(3300) {
+        CompositionLocalProvider(androidx.compose.ui.platform.LocalInspectionMode provides true) { HomeScreen(vm, open = {}, onUnlock = {}) }
+    } }
+    @Test fun chargingIdle() = vm(charging = false).let { vm -> screen { ChargingScreen(vm, onBack = {}) } }
     @Test fun climate() = vm().let { vm -> screen { ClimateScreen(vm, onBack = {}) } }
     @Test fun charging() = vm().let { vm -> screen { ChargingScreen(vm, onBack = {}) } }
     @Test fun climateSeats() = vm().let { vm ->
