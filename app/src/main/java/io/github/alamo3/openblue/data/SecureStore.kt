@@ -352,12 +352,12 @@ class SecureStore(private val prefs: SharedPreferences) {
 
     /** Check the car's last reported status in the background and alert on changes. */
     var watchEnabled: Boolean
-        get() = prefs.getBoolean("watchEnabled", brand == Brand.HYUNDAI_USA)
+        get() = prefs.getBoolean("watchEnabled", brand.isUsa)
         set(v) = prefs.edit().putBoolean("watchEnabled", v).apply()
 
     /** Minutes between background checks (Android's minimum is 15). */
     var watchMinutes: Int
-        get() = prefs.getInt("watchMinutes", if (brand == Brand.HYUNDAI_USA) 180 else 30)
+        get() = prefs.getInt("watchMinutes", if (brand.isUsa) 180 else 30)
         set(v) = prefs.edit().putInt("watchMinutes", v).apply()
 
     fun alertOn(alert: String): Boolean = prefs.getBoolean("alert.$alert", true)

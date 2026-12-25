@@ -138,7 +138,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
                 "Lets the My IONIQ 5 watch app unlock the car. The watch asks you to confirm, but not for a fingerprint.",
                 vm.watchUnlock,
             ) { vm.changeWatchUnlock(it) }
-            ClickRow("Bluelink PIN", "Used for remote commands. Change it here if you change it on Bluelink.") { editingPin = true }
+            if (!vm.isKia) ClickRow("Bluelink PIN", "Used for remote commands. Change it here if you change it on Bluelink.") { editingPin = true }
             HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))
             SectionTitle("Climate")
             Picker(
@@ -248,6 +248,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
             HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))
             SectionTitle("Help")
             ClickRow("Show raw vehicle data", "What ${vm.brand.serviceName} reports for your car, for troubleshooting", enabled = vm.busy == null) { vm.loadDiagnostics() }
+            if (vm.isKia) KiaReportButton()
             Spacer(Modifier.height(8.dp))
             Text(
                 "My IONIQ 5 ${BuildConfig.VERSION_NAME}, based on Open Blue. An unofficial app, not affiliated with Hyundai or Kia. " +
@@ -413,7 +414,7 @@ private fun NotificationSettings(vm: MainViewModel) {
     }
     SettingSwitch(
         "Check the car in the background",
-        "Reads the status Bluelink already has, the same as pulling to refresh, so the car isn't woken",
+        "Reads the status ${vm.brand.serviceName} already has, the same as pulling to refresh, so the car isn't woken",
         vm.watchEnabled,
     ) {
         vm.changeWatch(it)
@@ -432,9 +433,9 @@ private fun NotificationSettings(vm: MainViewModel) {
             SettingSwitch(kind.label, kind.detail, vm.alertsOn[kind] != false) { vm.changeAlert(kind, it) }
         }
         Text(
-            (if (vm.isUs) "Hyundai USA limits how often apps can ask, so checks are a few hours apart. " else "") +
+            (if (vm.isUs) "${vm.brand.company} limits how often apps can ask, so checks are a few hours apart. " else "") +
                 "Android decides the exact timing and may wait longer when the phone is idle or saving battery. " +
-                "Alerts are only as fresh as what the car last sent Bluelink.",
+                "Alerts are only as fresh as what the car last sent ${vm.brand.serviceName}.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp),
@@ -459,7 +460,7 @@ private fun AppearanceSettings(vm: MainViewModel) {
         optionLabel = { it.label }, onSelect = { vm.changeThemeMode(it) }, modifier = Modifier.fillMaxWidth(),
     )
     SettingSwitch("Accent matches the paint", "Buttons and highlights take your car's color", vm.accentFromPaint) { vm.changeAccentFromPaint(it) }
-    SettingSwitch("Hyundai emblem on the app icon", "Your home screen may move the icon when this changes", vm.iconEmblem) { vm.changeIconEmblem(it) }
+    if (!vm.isKia) SettingSwitch("Hyundai emblem on the app icon", "Your home screen may move the icon when this changes", vm.iconEmblem) { vm.changeIconEmblem(it) }
     OrderedChoice("Home buttons", HomeButton.entries, vm.homeButtons, { it.label }) { vm.changeHomeButtons(it) }
     OrderedChoice("Home tiles", HomeTile.entries, vm.homeTiles, { it.label }) { vm.changeHomeTiles(it) }
     OrderedChoice("Widget buttons", WidgetButton.entries, vm.widgetButtons, { it.label }) { vm.changeWidgetButtons(it) }

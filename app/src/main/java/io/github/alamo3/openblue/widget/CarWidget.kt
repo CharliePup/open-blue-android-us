@@ -144,7 +144,7 @@ data class WidgetData(
                 runCatching { CarStatus.from(Json.parseToJsonElement(raw).jsonObject, emptyList()) }.getOrNull()
             }
             val weather = store.lastWeather?.takeIf { now - it.fetchedAt < 3 * 3600_000L }
-            val isUs = store.brand == Brand.HYUNDAI_USA
+            val isUs = store.brand.isUsa
             val units = Units.of(store)
             val rawNote = store.widgetNote?.split('|', limit = 3)?.takeIf { it.size == 3 }
             // "Refreshing…" is a state, not a result; ignore one left behind by a killed process.

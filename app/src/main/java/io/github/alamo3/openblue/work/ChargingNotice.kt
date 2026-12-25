@@ -72,7 +72,7 @@ object ChargingNotice {
                 .setOnlyAlertOnce(true)
                 .setProgress(100, st.battery ?: 0, false)
             // Only the USA client can stop a charge from the background.
-            if (!stopping && store.brand == Brand.HYUNDAI_USA) {
+            if (!stopping && store.brand.isUsa) {
                 val stop = PendingIntent.getBroadcast(
                     context, 2, Intent(context, StopChargeReceiver::class.java),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,

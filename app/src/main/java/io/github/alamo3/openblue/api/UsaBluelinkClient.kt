@@ -40,7 +40,7 @@ import kotlin.math.roundToInt
  * (auth error codes, refresh fallback rules, gen-2 seat key names, climate body shapes,
  * polling service types, removal of shadow JSON helpers that clashed with JsonUtil).
  */
-class UsaBluelinkClient(private val store: SecureStore) {
+class UsaBluelinkClient(private val store: SecureStore) : UsClient {
 
     companion object {
         // Public client credentials embedded in the official MyHyundai app, as published in
@@ -91,10 +91,10 @@ class UsaBluelinkClient(private val store: SecureStore) {
      * command poll, including the server's own fields. The ViewModel appends it to failure
      * notes so a screenshot shows what Hyundai actually answered. Never holds credentials.
      */
-    @Volatile var lastDiag: String? = null
+    @Volatile override var lastDiag: String? = null
 
     /** Coordinates captured from a status envelope, when Hyundai includes them. */
-    @Volatile var lastStatusCoord: CarLocation? = null
+    @Volatile override var lastStatusCoord: CarLocation? = null
         private set
 
     private fun diag(tag: String, body: JsonObject) {
@@ -229,7 +229,7 @@ class UsaBluelinkClient(private val store: SecureStore) {
      * The US flow has no OTP step of its own; if Hyundai demands device verification we
      * surface the official-app workaround instead of an OTP screen.
      */
-    suspend fun login(username: String, password: String): LoginResult {
+    override suspend fun login(username: String, password: String): LoginResult {
         val reply = try {
             request(
                 "POST", TOKEN_URL,
@@ -323,7 +323,7 @@ class UsaBluelinkClient(private val store: SecureStore) {
     // ------------------------------------------------------------------ vehicles
 
     /** GET enrollment/details/{username}: the US vehicle list (id = the server regid). */
-    suspend fun vehicles(): List<VehicleInfo> = authed {
+    override suspend fun vehicles(): List<VehicleInfo> = authed {
         val u = store.username ?: throw ApiException("auth", "Not signed in")
         val reply = request("GET", "${API_BASE}enrollment/details/$u", null, authedHeaders())
         if (reply.body["enrolledVehicleDetails"] == null) {
@@ -372,7 +372,7 @@ class UsaBluelinkClient(private val store: SecureStore) {
     }
 
     /** Capabilities from enrollment details, in the shape the UI expects. */
-    suspend fun capsFor(vehicle: VehicleInfo): VehicleCaps {
+    override suspend fun capsFor(vehicle: VehicleInfo): VehicleCaps {
         // The odometer lives here too, so don't settle for the stored copy.
         if (!detailsFresh) vehicles()
         val d = detailsFor(vehicle.id)
@@ -408,14 +408,14 @@ class UsaBluelinkClient(private val store: SecureStore) {
     // ------------------------------------------------------------------ status
 
     /** GET rcs/rvs/vehicleStatus (cached copy), translated to the Canada status shape. */
-    suspend fun cachedStatus(vehicleId: String): JsonObject = authed { fetchStatus(vehicleId, refresh = false) }
+    override suspend fun cachedStatus(vehicleId: String): JsonObject = authed { fetchStatus(vehicleId, refresh = false) }
 
     /**
      * For Settings > Show raw vehicle data: the stored status exactly as Hyundai USA sends it,
      * before translation, so fields the app doesn't read yet are visible. Doesn't wake the car.
      * The caller must pass it through [Redact] before showing it.
      */
-    suspend fun rawData(vehicleId: String): JsonObject = authed {
+    override suspend fun rawData(vehicleId: String): JsonObject = authed {
         val details = detailsFor(vehicleId)
         val headers = vehicleHeaders(vehicleId) + mapOf("REFRESH" to "false")
         val reply = request("GET", "${API_BASE}rcs/rvs/vehicleStatus", null, headers)
@@ -423,14 +423,14 @@ class UsaBluelinkClient(private val store: SecureStore) {
     }
 
     /** Recent drives with the energy each used (EVs only). */
-    suspend fun tripDetails(vehicleId: String): JsonObject = authed {
+    override suspend fun tripDetails(vehicleId: String): JsonObject = authed {
         detailsFor(vehicleId)
         val headers = vehicleHeaders(vehicleId) + mapOf("userId" to store.username.orEmpty())
         request("GET", "${API_BASE}ts/alerts/maintenance/evTripDetails", null, headers).body
     }
 
     /** GET rcs/rvs/vehicleStatus with REFRESH: true (wakes the car — use sparingly). */
-    suspend fun liveStatus(vehicleId: String): JsonObject = authed { fetchStatus(vehicleId, refresh = true) }
+    override suspend fun liveStatus(vehicleId: String): JsonObject = authed { fetchStatus(vehicleId, refresh = true) }
 
     private suspend fun fetchStatus(vehicleId: String, refresh: Boolean): JsonObject {
         // After a process restart the details cache is empty and the vin/gen headers would
@@ -534,7 +534,7 @@ class UsaBluelinkClient(private val store: SecureStore) {
      * Location: coordinates already inside the status when present, else
      * GET rcs/rfc/findMyCar (rate-limited server-side; errors surface as ApiException).
      */
-    suspend fun locate(vehicleId: String): CarLocation = authed {
+    override suspend fun locate(vehicleId: String): CarLocation = authed {
         val status = fetchStatus(vehicleId, refresh = false)
         val loc = status["vehicleLocation"] as? JsonObject
         val coord = (loc?.get("coord") as? JsonObject) ?: loc
@@ -595,7 +595,7 @@ class UsaBluelinkClient(private val store: SecureStore) {
     // ------------------------------------------------------------------ surround view
 
     /** Asks the car for new surround-view photos (svm/findMyCarSVM); they arrive a minute or so later. */
-    suspend fun requestSurroundView(vehicleId: String) {
+    override suspend fun requestSurroundView(vehicleId: String) {
         val pin = store.pin ?: throw ApiException(null, "No Bluelink PIN saved")
         authed {
             val details = detailsFor(vehicleId)
@@ -610,7 +610,7 @@ class UsaBluelinkClient(private val store: SecureStore) {
     }
 
     /** The latest photos Hyundai is holding for the car (svm/getSVMDetails). */
-    suspend fun lastSurroundView(vehicleId: String): List<SvmCapture> = authed {
+    override suspend fun lastSurroundView(vehicleId: String): List<SvmCapture> = authed {
         detailsFor(vehicleId)
         val reply = request("GET", "${API_BASE}svm/getSVMDetails", null, vehicleHeaders(vehicleId))
         parseSurroundView(reply.body) { runCatching { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }.getOrNull() }
@@ -648,17 +648,17 @@ class UsaBluelinkClient(private val store: SecureStore) {
     }
 
     /** POST rcs/rdo/off — lock. */
-    suspend fun lock(vehicleId: String): String = authed { command(vehicleId, "rcs/rdo/off", userVinBody(vehicleId)) }
+    override suspend fun lock(vehicleId: String): String = authed { command(vehicleId, "rcs/rdo/off", userVinBody(vehicleId)) }
 
     /** POST rcs/rdo/on — unlock. */
-    suspend fun unlock(vehicleId: String): String = authed { command(vehicleId, "rcs/rdo/on", userVinBody(vehicleId)) }
+    override suspend fun unlock(vehicleId: String): String = authed { command(vehicleId, "rcs/rdo/on", userVinBody(vehicleId)) }
 
     /**
      * Climate start: EV -> POST evc/fatc/start, ICE/PHEV -> POST rcs/rsc/start.
      * Gen-2 EVs take a minimal body (no duration, no seat block — the car rejects them);
      * gen-3 EVs add duration + seats; ICE always takes the full body with a numeric temp.
      */
-    suspend fun startClimate(vehicle: VehicleInfo, s: ClimateSettings): String = authed {
+    override suspend fun startClimate(vehicle: VehicleInfo, s: ClimateSettings): String = authed {
         val gen = detailsFor(vehicle.id).str("vehicleGeneration") ?: "2"
         val isEv = vehicle.fuelKindCode == "E"
         // The same °F label the app shows for this step (74 for 23 °C; converting exactly gives 73).
@@ -705,19 +705,19 @@ class UsaBluelinkClient(private val store: SecureStore) {
     }
 
     /** Climate stop: EV -> POST evc/fatc/stop, ICE/PHEV -> POST rcs/rsc/stop. No body. */
-    suspend fun stopClimate(vehicleId: String): String = authed {
+    override suspend fun stopClimate(vehicleId: String): String = authed {
         val isEv = detailsFor(vehicleId).str("evStatus") == "E"
         command(vehicleId, if (isEv) "evc/fatc/stop" else "rcs/rsc/stop", null)
     }
 
     /** POST evc/charge/start — no body. */
-    suspend fun startCharge(vehicleId: String): String = authed { command(vehicleId, "evc/charge/start", null) }
+    override suspend fun startCharge(vehicleId: String): String = authed { command(vehicleId, "evc/charge/start", null) }
 
     /** POST evc/charge/stop — no body. */
-    suspend fun stopCharge(vehicleId: String): String = authed { command(vehicleId, "evc/charge/stop", null) }
+    override suspend fun stopCharge(vehicleId: String): String = authed { command(vehicleId, "evc/charge/stop", null) }
 
     /** POST evc/charge/targetsoc/set (plugType 0 = DC, 1 = AC in this list only). */
-    suspend fun setChargeLimits(vehicleId: String, ac: Int, dc: Int): String = authed {
+    override suspend fun setChargeLimits(vehicleId: String, ac: Int, dc: Int): String = authed {
         command(
             vehicleId, "evc/charge/targetsoc/set",
             buildJsonObject {
@@ -730,7 +730,7 @@ class UsaBluelinkClient(private val store: SecureStore) {
     }
 
     /** POST rcs/rhl/hnl (horn + lights) or rcs/rhl/light (lights only). */
-    suspend fun hornLights(vehicleId: String, horn: Boolean): String = authed {
+    override suspend fun hornLights(vehicleId: String, horn: Boolean): String = authed {
         command(
             vehicleId,
             if (horn) "rcs/rhl/hnl" else "rcs/rhl/light",
@@ -745,7 +745,7 @@ class UsaBluelinkClient(private val store: SecureStore) {
      * empty-body 200 and there is nothing to poll — reported as SUCCESS, and the caller's
      * status refresh shows the result.
      */
-    suspend fun awaitResult(vehicleId: String, transactionId: String, timeoutMs: Long = 120_000): CommandResult {
+    override suspend fun awaitResult(vehicleId: String, transactionId: String, timeoutMs: Long): CommandResult {
         if (transactionId.isBlank()) return CommandResult.SUCCESS
         val serviceType = serviceTypes.remove(transactionId) ?: "REMOTE_POLL"
         val deadline = System.currentTimeMillis() + timeoutMs

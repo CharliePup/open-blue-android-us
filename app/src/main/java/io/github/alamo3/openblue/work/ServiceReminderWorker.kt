@@ -19,7 +19,7 @@ class ServiceReminderWorker(context: Context, params: WorkerParameters) : Corout
         val records = ServiceStore(applicationContext)
         val data = records.load()
         val secure = SecureStore(applicationContext)
-        if (secure.vehicle == null) return Result.success()
+        if (secure.vehicle == null || secure.brand == io.github.alamo3.openblue.api.Brand.KIA_USA) return Result.success()
         val due = Maintenance.due(data, odometerMiles(secure), LocalDate.now())
         val fresh = Maintenance.reminders(data, due)
         if (fresh.isNotEmpty() && Notifier.allowed(applicationContext)) {

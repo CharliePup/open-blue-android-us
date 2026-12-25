@@ -12,7 +12,7 @@ import io.github.alamo3.openblue.api.ApiException
 import io.github.alamo3.openblue.api.BluelinkClient
 import io.github.alamo3.openblue.api.Brand
 import io.github.alamo3.openblue.api.OtpRequiredException
-import io.github.alamo3.openblue.api.UsaBluelinkClient
+import io.github.alamo3.openblue.api.usClient
 import io.github.alamo3.openblue.data.SecureStore
 import io.github.alamo3.openblue.ui.CarStatus
 import java.io.IOException
@@ -30,8 +30,8 @@ class StatusWatchWorker(context: Context, params: WorkerParameters) : CoroutineW
         val v = store.vehicle ?: return Result.success()
         if (store.username == null) return Result.success()
         val raw = try {
-            if (store.brand == Brand.HYUNDAI_USA) {
-                val usa = UsaBluelinkClient(store)
+            if (store.brand.isUsa) {
+                val usa = usClient(store)
                 usa.cachedStatus(v.id).also { usa.lastStatusCoord?.let { c -> store.takeStatusLocation(c) } }
             } else {
                 BluelinkClient(store).cachedStatus(v.id)
@@ -71,7 +71,7 @@ class StatusWatchWorker(context: Context, params: WorkerParameters) : CoroutineW
                 return
             }
             // Hyundai USA allows roughly 30 calls a day in all, so check there only a few times.
-            val least = if (store.brand == Brand.HYUNDAI_USA) US_MINUTES.first() else 15
+            val least = if (store.brand.isUsa) US_MINUTES.first() else 15
             val req = PeriodicWorkRequestBuilder<StatusWatchWorker>(store.watchMinutes.coerceAtLeast(least).toLong(), TimeUnit.MINUTES)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()

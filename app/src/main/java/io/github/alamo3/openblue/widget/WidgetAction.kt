@@ -16,7 +16,7 @@ import androidx.work.workDataOf
 import io.github.alamo3.openblue.CommandProgress
 import io.github.alamo3.openblue.api.BluelinkClient
 import io.github.alamo3.openblue.api.Brand
-import io.github.alamo3.openblue.api.UsaBluelinkClient
+import io.github.alamo3.openblue.api.usClient
 import io.github.alamo3.openblue.api.ClimateSettings
 import io.github.alamo3.openblue.api.CommandResult
 import io.github.alamo3.openblue.api.VehicleCaps
@@ -118,8 +118,8 @@ class WidgetCommandWorker(context: Context, params: WorkerParameters) : Coroutin
         val car = v.nickname.ifBlank { "Your car" }
         val action = WidgetAction.actionFor(what)
         try {
-            if (store.brand == Brand.HYUNDAI_USA) {
-                val usa = UsaBluelinkClient(store)
+            if (store.brand.isUsa) {
+                val usa = usClient(store)
                 if (action == null) {
                     // Refresh: what Bluelink already has, without waking the car.
                     val status = usa.cachedStatus(v.id).toString()
