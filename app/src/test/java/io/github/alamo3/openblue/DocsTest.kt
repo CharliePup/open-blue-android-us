@@ -90,7 +90,8 @@ class DocsTest {
         paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = height, nightMode = NightMode.NIGHT))
         paparazzi.snapshot {
             OpenBlueTheme {
-                CompositionLocalProvider(LocalActivityResultRegistryOwner provides DocsRegistry) {
+                // Inspection mode: the map and the 3D car draw placeholders, since neither MapLibre nor Filament runs in the renderer.
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides DocsRegistry, androidx.compose.ui.platform.LocalInspectionMode provides true) {
                     Surface(color = MaterialTheme.colorScheme.background) { content() }
                 }
             }
@@ -244,11 +245,7 @@ class DocsTest {
     }
     @Test fun energy() = vm().let { vm -> vm.showDemoTrips(); screen { io.github.alamo3.openblue.ui.EnergyScreen(vm, onBack = {}, today = java.time.LocalDate.of(2026, 12, 23)) } }
     @Test fun energyday() = vm().let { vm -> vm.showDemoTrips(); screen { io.github.alamo3.openblue.ui.EnergyScreen(vm, onBack = {}, today = java.time.LocalDate.of(2026, 12, 22), startDay = true) } }
-    // In inspection mode the map is drawn as a placeholder: MapLibre's file storage can't start inside the screenshot renderer.
-    @Test fun chargers() = vm().let { vm ->
-        vm.saveStationKey("demo"); vm.showDemoCharging()
-        screen { CompositionLocalProvider(androidx.compose.ui.platform.LocalInspectionMode provides true) { io.github.alamo3.openblue.ui.ChargersScreen(vm, onBack = {}) } }
-    }
+    @Test fun chargers() = vm().let { vm -> vm.saveStationKey("demo"); vm.showDemoCharging(); screen { io.github.alamo3.openblue.ui.ChargersScreen(vm, onBack = {}) } }
     @Test fun chargerskey() = vm().let { vm -> screen { io.github.alamo3.openblue.ui.ChargersScreen(vm, onBack = {}) } }
     @Test fun findcar() = screen { io.github.alamo3.openblue.ui.FindCarView(metres = 42f, arrow = 35f, accuracy = 4f, miles = true, allowed = true, onClose = {}) }
     @Test fun appearance() = vm().let { vm -> screen { SettingsScreen(vm, onBack = {}, startPage = SettingsPage.APPEARANCE) } }
