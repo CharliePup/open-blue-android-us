@@ -53,6 +53,19 @@ fun ChargingScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
     val app = AppTheme.colors
     val scheme = MaterialTheme.colorScheme
 
+    // Charge limits, held here so the Save bar can float over the whole screen.
+    val savedAc = st?.chargeLimitAc ?: 80
+    val savedDc = st?.chargeLimitDc ?: 80
+    var ac by remember { mutableIntStateOf(savedAc) }
+    var dc by remember { mutableIntStateOf(savedDc) }
+    // Follow the car when its limits change (after saving, or set in the car).
+    LaunchedEffect(savedAc, savedDc) {
+        ac = savedAc
+        dc = savedDc
+    }
+    val changed = ac != savedAc || dc != savedDc
+
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Charging", onBack)
         Column(
@@ -66,20 +79,8 @@ fun ChargingScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 val range = st?.range?.let { vm.units.distanceText(it.toDouble(), st.rangeUnit) }
-                if (st?.charging == true) {
-                    LiveCharge(st, range)
-                } else {
-                    Text(st?.battery?.let { "$it%" } ?: "–", style = MaterialTheme.typography.displayMedium)
-                    if (range != null) Text(range, style = MaterialTheme.typography.titleMedium, color = scheme.onSurfaceVariant)
-                    Spacer(Modifier.height(14.dp))
-                    BatteryBar(st?.battery, false, Modifier.fillMaxWidth())
-                    if (st != null) Text(
-                        chargingLine(st),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = scheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 10.dp),
-                    )
-                }
+                ChargeGauge(st, range)
+                if (st?.charging == true) ThisCharge(vm, st)
                 // Start and stop: only the US API has these for ordinary (not paid in-app) charging.
                 if (vm.isUs) {
                     val on = st?.charging == true
@@ -93,16 +94,6 @@ fun ChargingScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
                 }
             }
 
-            // Charge limits, side by side like the climate modes.
-            val savedAc = st?.chargeLimitAc ?: 80
-            val savedDc = st?.chargeLimitDc ?: 80
-            var ac by remember { mutableIntStateOf(savedAc) }
-            var dc by remember { mutableIntStateOf(savedDc) }
-            // Follow the car when its limits change (after saving, or set in the car).
-            LaunchedEffect(savedAc, savedDc) {
-                ac = savedAc
-                dc = savedDc
-            }
             Column(Modifier.fillMaxWidth().padding(top = 14.dp).clip(MaterialTheme.shapes.extraLarge).background(scheme.surfaceContainer).padding(16.dp)) {
                 Text("Charge limits", style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -114,11 +105,6 @@ fun ChargingScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
                 )
                 LimitSlider("AC (home and public Level 2)", ac) { ac = it }
                 LimitSlider("DC fast charging", dc) { dc = it }
-                Spacer(Modifier.height(8.dp))
-                BigButton("Save limits", scheme.primary, scheme.onPrimary, enabled = (ac != savedAc || dc != savedDc) && vm.canAct) { vm.setChargeLimits(ac, dc) }
-                if (ac != savedAc || dc != savedDc) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center) {
-                    ActionPill("Undo", primary = false) { ac = savedAc; dc = savedDc }
-                }
             }
 
             LinkRow(Icons.Rounded.ReceiptLong, "Charging log", "Energy and estimated cost of each charge", Modifier.padding(top = 14.dp)) { open(Route.ChargeLog) }
@@ -174,6 +160,27 @@ fun ChargingScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
                 PublicCharging(vm, open)
             }
         }
+    }
+
+    // Save appears only once a limit has changed. It stays a button rather than saving on release,
+    // because the US service allows only a few requests a day.
+    androidx.compose.animation.AnimatedVisibility(
+        visible = changed,
+        enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
+        exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut(),
+        modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 16.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(scheme.primary).padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("AC $ac% · DC $dc%", style = MaterialTheme.typography.titleSmall, color = scheme.onPrimary, modifier = Modifier.weight(1f))
+            androidx.compose.material3.TextButton(onClick = { ac = savedAc; dc = savedDc }) { Text("Undo", color = scheme.onPrimary.copy(alpha = 0.8f)) }
+            androidx.compose.material3.TextButton(onClick = { vm.setChargeLimits(ac, dc) }, enabled = vm.canAct) {
+                Text("Save limits", color = scheme.onPrimary, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
     }
 }
 
@@ -369,29 +376,116 @@ private fun SessionFigure(label: String, value: String, modifier: Modifier) {
     }
 }
 
-/** While charging: the level as a ring, with power, finish time and limit. */
+/**
+ * The battery as a 270° arc: filled to the level, lightly filled on to the limit, with a tick at
+ * the limit. Green while charging, with the power and the time it reaches the limit in the middle.
+ */
 @Composable
-internal fun LiveCharge(st: CarStatus, range: String?) {
+internal fun ChargeGauge(st: CarStatus?, range: String?) {
     val app = AppTheme.colors
-    val limit = st.chargeLimitAc ?: st.chargeLimitDc
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
-            androidx.compose.foundation.Canvas(Modifier.matchParentSize().padding(10.dp)) {
-                val stroke = androidx.compose.ui.graphics.drawscope.Stroke(16.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                drawArc(app.hairline, -90f, 360f, false, style = stroke)
-                drawArc(app.charge, -90f, 3.6f * (st.battery ?: 0), false, style = stroke)
+    val scheme = MaterialTheme.colorScheme
+    val charging = st?.charging == true
+    // The car doesn't say AC or DC; over 25 kW can only be DC fast charging (as the charging log judges it).
+    val dcNow = charging && (st?.chargeKw ?: 0.0) > 25
+    val limit = (if (dcNow) st?.chargeLimitDc else st?.chargeLimitAc) ?: st?.chargeLimitDc
+    val level by androidx.compose.animation.core.animateFloatAsState((st?.battery ?: 0) / 100f, androidx.compose.animation.core.tween(900), label = "gauge")
+    val fill = if (charging) app.charge else if ((st?.battery ?: 100) <= 15) app.alert else scheme.primary
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(240.dp), contentAlignment = Alignment.Center) {
+            androidx.compose.foundation.Canvas(Modifier.matchParentSize().padding(14.dp)) {
+                val w = 16.dp.toPx()
+                val stroke = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                val start = 135f
+                val sweep = 270f
+                drawArc(app.hairline, start, sweep, false, style = stroke)
+                if (limit != null) drawArc(fill.copy(alpha = 0.22f), start, sweep * limit / 100f, false, style = stroke)
+                drawArc(fill, start, sweep * level, false, style = stroke)
+                if (limit != null) {
+                    val a = Math.toRadians((start + sweep * limit / 100f).toDouble())
+                    val r = size.minDimension / 2
+                    val c = center
+                    drawLine(
+                        scheme.onSurface,
+                        androidx.compose.ui.geometry.Offset(c.x + ((r - w) * kotlin.math.cos(a)).toFloat(), c.y + ((r - w) * kotlin.math.sin(a)).toFloat()),
+                        androidx.compose.ui.geometry.Offset(c.x + ((r + w / 2) * kotlin.math.cos(a)).toFloat(), c.y + ((r + w / 2) * kotlin.math.sin(a)).toFloat()),
+                        strokeWidth = 3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                    )
+                }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(st.battery?.let { "$it%" } ?: "–", style = MaterialTheme.typography.displayMedium)
-                st.chargeKw?.let { Text(powerText(it), style = MaterialTheme.typography.titleLarge, color = app.charge) }
+                Text(st?.battery?.let { "$it%" } ?: "–", style = MaterialTheme.typography.displayMedium)
+                if (charging) {
+                    st?.chargeKw?.let { Text(powerText(it), style = MaterialTheme.typography.titleLarge, color = app.charge) }
+                    val done = st?.let { finishTime(it) }
+                    if (done != null) Text(
+                        (limit?.let { "$it% by " } ?: "Done by ") + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(done),
+                        style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant,
+                    )
+                } else if (range != null) {
+                    Text(range, style = MaterialTheme.typography.titleMedium, color = scheme.onSurfaceVariant)
+                }
             }
         }
-        range?.let { Text("$it of range", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
-        finishTime(st)?.let {
+        if (charging) {
+            if (range != null) Text("$range of range", style = MaterialTheme.typography.titleMedium, color = scheme.onSurfaceVariant)
+        } else if (st != null) {
             Text(
-                "Done around ${java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(it)}" + (limit?.let { l -> " · limit $l%" } ?: ""),
-                style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp),
+                chargingLine(st) + (limit?.let { " · limit $it%" } ?: ""),
+                style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+/**
+ * This charge so far, from the charging log: energy added, how far the level has come, and the
+ * cost at your price; then the power the car reported while charging, when there are enough readings.
+ */
+@Composable
+private fun ThisCharge(vm: MainViewModel, st: CarStatus) {
+    val app = AppTheme.colors
+    val scheme = MaterialTheme.colorScheme
+    val now = System.currentTimeMillis()
+    val session = vm.chargeLog.lastOrNull()?.takeIf { now - it.end < 6 * 3600_000L && it.to > it.from }
+    if (session != null) {
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChargeFigure("Added", "%.1f kWh".format(session.kwh), Modifier.weight(1f))
+            ChargeFigure("Level", "${session.from}% → ${session.to}%", Modifier.weight(1f))
+            ChargeFigure("Cost", session.cost?.let { java.text.NumberFormat.getCurrencyInstance().format(it) } ?: "–", Modifier.weight(1f))
+        }
+    }
+    val since = session?.after ?: (now - 12 * 3600_000L)
+    val points = vm.history.filter { it.at >= since && it.charging && it.kw != null }.map { it.at to it.kw!! }
+    if (points.size >= 3) {
+        Column(Modifier.fillMaxWidth().padding(top = 12.dp).clip(MaterialTheme.shapes.medium).background(scheme.surfaceContainerHigh).padding(12.dp)) {
+            Text("Power this charge", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+            val hi = (points.maxOf { it.second }).coerceAtLeast(1.0)
+            val t0 = points.first().first
+            val t1 = points.last().first.coerceAtLeast(t0 + 1)
+            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(56.dp).padding(top = 6.dp)) {
+                fun x(t: Long) = (t - t0).toFloat() / (t1 - t0) * size.width
+                fun y(k: Double) = size.height - (k / hi).toFloat() * size.height
+                val line = androidx.compose.ui.graphics.Path().apply {
+                    points.forEachIndexed { i, (t, k) -> if (i == 0) moveTo(x(t), y(k)) else lineTo(x(t), y(k)) }
+                }
+                val area = androidx.compose.ui.graphics.Path().apply {
+                    addPath(line)
+                    lineTo(x(points.last().first), size.height)
+                    lineTo(x(points.first().first), size.height)
+                    close()
+                }
+                drawPath(area, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(app.charge.copy(alpha = 0.35f), androidx.compose.ui.graphics.Color.Transparent)))
+                drawPath(line, app.charge, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+            }
+            Text("Up to ${powerText(hi)}", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun ChargeFigure(label: String, value: String, modifier: Modifier) {
+    Column(modifier.clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.titleMedium, maxLines = 1)
     }
 }
