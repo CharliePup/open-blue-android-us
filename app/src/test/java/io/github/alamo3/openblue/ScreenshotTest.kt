@@ -95,8 +95,7 @@ class ScreenshotTest(private val night: Boolean) {
 
     private fun shot(content: @Composable () -> Unit) = paparazzi.snapshot {
         OpenBlueTheme {
-            // Inspection mode: the map and the 3D car draw placeholders, since neither MapLibre nor Filament runs in the renderer.
-            CompositionLocalProvider(LocalActivityResultRegistryOwner provides NoopRegistryOwner, androidx.compose.ui.platform.LocalInspectionMode provides true) {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides NoopRegistryOwner) {
                 Surface(color = MaterialTheme.colorScheme.background) { content() }
             }
         }

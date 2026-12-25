@@ -90,8 +90,7 @@ class DocsTest {
         paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = height, nightMode = NightMode.NIGHT))
         paparazzi.snapshot {
             OpenBlueTheme {
-                // Inspection mode: the map and the 3D car draw placeholders, since neither MapLibre nor Filament runs in the renderer.
-                CompositionLocalProvider(LocalActivityResultRegistryOwner provides DocsRegistry, androidx.compose.ui.platform.LocalInspectionMode provides true) {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides DocsRegistry) {
                     Surface(color = MaterialTheme.colorScheme.background) { content() }
                 }
             }
