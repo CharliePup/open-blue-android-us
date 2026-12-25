@@ -67,6 +67,20 @@ const val LEVEL_1_MAX_KW = 2.4
 object ChargeLog {
     private const val KEEP = 600
 
+    /**
+     * [here] plus the charges only [old] has. A charge in both (the same stretch of time) stays as
+     * it is here.
+     */
+    fun merge(here: ChargeLogState, old: ChargeLogState): ChargeLogState {
+        val added = old.sessions.filter { o ->
+            here.sessions.none { it.after == o.after || (it.after < o.end && o.after < it.end) }
+        }
+        return ChargeLogState(
+            last = listOfNotNull(here.last, old.last).maxByOrNull { it.at },
+            sessions = (here.sessions + added).sortedBy { it.after }.takeLast(KEEP),
+        )
+    }
+
     /** Adds [now] to the log. Reports that are no newer than the last one change nothing. */
     fun add(state: ChargeLogState, now: ChargeReading, prices: ChargePrices): ChargeLogState {
         val last = state.last ?: return state.copy(last = now)
