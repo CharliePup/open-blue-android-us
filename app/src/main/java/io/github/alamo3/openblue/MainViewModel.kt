@@ -308,6 +308,9 @@ class MainViewModel(
             io.github.alamo3.openblue.work.Notifier.createChannels(getApplication())
             StatusWatchWorker.sync(getApplication(), store)
             io.github.alamo3.openblue.work.ServiceReminderWorker.sync(getApplication())
+            // Don't wait for the daily check if a month has just ended.
+            val app = getApplication<Application>()
+            viewModelScope.launch(Dispatchers.IO) { runCatching { io.github.alamo3.openblue.work.ReportArchive.makeDue(app) } }
             io.github.alamo3.openblue.work.LeaveBy.schedule(getApplication(), store)
         }
     }

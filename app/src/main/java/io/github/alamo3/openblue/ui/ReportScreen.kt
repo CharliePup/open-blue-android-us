@@ -57,6 +57,17 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.core.content.FileProvider
+import io.github.alamo3.openblue.api.VehicleInfo
+import io.github.alamo3.openblue.work.ReportArchive
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.OutputStream
 
 @Composable
 fun ReportScreen(vm: MainViewModel, onBack: () -> Unit) {
@@ -80,7 +91,9 @@ fun ReportScreen(vm: MainViewModel, onBack: () -> Unit) {
     val shownDays = if (month == YearMonth.now()) LocalDate.now().dayOfMonth else month.lengthOfMonth()
     val dayNames = (1..shownDays).map { month.atDay(it).format(DateTimeFormatter.ofPattern("MMM d")) }
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
-        if (uri != null) saved = uri.takeIf { writePdf(context, it, d, reportInfo(context, vm, month)) }
+        if (uri != null) saved = uri.takeIf {
+            runCatching { context.contentResolver.openOutputStream(uri, "wt")!!.use { writePdf(it, d, reportInfo(context, vm, month)) } }.isSuccess
+        }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -102,6 +115,8 @@ fun ReportScreen(vm: MainViewModel, onBack: () -> Unit) {
                 Text("driven", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                 Delta(s.miles, d.before?.miles)
             }
+
+            PastReports(vm) { month = it; saved = null }
 
             Pair2(
                 { Figure("Energy added", "%.0f kWh".format(s.kwh), app.charge, it) { Delta(s.kwh, d.before?.kwh) } },
@@ -222,14 +237,16 @@ private fun SplitBar(parts: List<Pair<String, Double>>) {
 }
 
 /** The app's logo, the car, this month's service and, for the current month, the latest readings. */
-internal fun reportInfo(context: Context, vm: MainViewModel, month: YearMonth): ReportInfo {
-    val v = vm.vehicle
+internal fun reportInfo(context: Context, vm: MainViewModel, month: YearMonth): ReportInfo =
+    reportInfo(context, vm.vehicle, vm.status?.let { CarStatus.from(it, vm.tempTable) }, vm.units.miles, vm.carPaint, month)
+
+internal fun reportInfo(context: Context, v: VehicleInfo?, st: CarStatus?, miles: Boolean, paint: CarPaint, month: YearMonth): ReportInfo {
     val logo = runCatching {
         val icon = if (AppIcon.emblem(context)) R.mipmap.ic_logo_emblem else R.drawable.ic_logo_art
         val drawable = context.getDrawable(icon)!!
         Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888).also { drawable.setBounds(0, 0, 256, 256); drawable.draw(AndroidCanvas(it)) }
     }.getOrNull()
-    val photo = runCatching { BitmapFactory.decodeResource(context.resources, vm.carPaint.side) }.getOrNull()
+    val photo = runCatching { BitmapFactory.decodeResource(context.resources, paint.side) }.getOrNull()
     val service = runCatching {
         ServiceStore(context).load().records
             .filter { YearMonth.from(LocalDate.ofEpochDay(it.day)) == month }
@@ -240,7 +257,6 @@ internal fun reportInfo(context: Context, vm: MainViewModel, month: YearMonth): 
                     (r.cost?.let { " · " + NumberFormat.getCurrencyInstance().format(it) } ?: "")
             }
     }.getOrDefault(emptyList())
-    val st = vm.status?.let { CarStatus.from(it, vm.tempTable) }
     val checks = if (st == null || month != YearMonth.now()) emptyList() else buildList {
         add(Triple("Tire pressure warning", if (st.tireWarning) "Check tires" else "No warning", st.tireWarning))
         fun lamp(label: String, fault: Boolean?) { if (fault != null) add(Triple(label, if (fault) "Check" else "Working", fault)) }
@@ -251,17 +267,53 @@ internal fun reportInfo(context: Context, vm: MainViewModel, month: YearMonth): 
     }
     return ReportInfo(
         name = v?.nickname ?: "Your car", car = listOfNotNull(v?.year, v?.model).joinToString(" "), vin = v?.vin.orEmpty(),
-        miles = vm.units.miles, logo = logo, photo = photo, service = service, checks = checks, created = LocalDate.now(),
+        miles = miles, logo = logo, photo = photo, service = service, checks = checks, created = LocalDate.now(),
     )
 }
 
-private fun writePdf(context: Context, uri: Uri, d: MonthDetail, info: ReportInfo): Boolean = runCatching {
+internal fun writePdf(out: OutputStream, d: MonthDetail, info: ReportInfo) {
     val doc = PdfDocument()
     repeat(ReportPdf.PAGES) { i ->
         val page = doc.startPage(PdfDocument.PageInfo.Builder(ReportPdf.WIDTH, ReportPdf.HEIGHT, i + 1).create())
         ReportPdf.draw(page.canvas, i, d, info)
         doc.finishPage(page)
     }
-    context.contentResolver.openOutputStream(uri, "wt")!!.use { doc.writeTo(it) }
+    doc.writeTo(out)
     doc.close()
-}.isSuccess
+}
+
+/** Finished months: each PDF can be opened or shared. */
+@Composable
+private fun PastReports(vm: MainViewModel, onPick: (YearMonth) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val months = ReportArchive.months(vm.history, vm.chargeLog, YearMonth.now(), ZoneId.systemDefault()).take(12)
+    fun use(month: YearMonth, action: String) {
+        scope.launch {
+            val file = withContext(Dispatchers.IO) { ReportArchive.ensure(context, month) }
+            val ok = file != null && runCatching {
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+                val intent = if (action == Intent.ACTION_VIEW) Intent(action).setDataAndType(uri, "application/pdf")
+                else Intent(action).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri)
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                context.startActivity(if (action == Intent.ACTION_VIEW) intent else Intent.createChooser(intent, "Share report"))
+            }.isSuccess
+            if (!ok) Toast.makeText(context, "Couldn't open the report", Toast.LENGTH_SHORT).show()
+        }
+    }
+    Panel("Past reports", "Saved after each month") {
+        if (months.isEmpty()) Note("Your first one is saved when this month ends.")
+        months.forEach { m ->
+            HorizontalDivider(color = AppTheme.colors.hairline, modifier = Modifier.padding(top = 10.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    m.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f).clickable { onPick(m) },
+                )
+                ActionPill("Open", primary = false) { use(m, Intent.ACTION_VIEW) }
+                Spacer(Modifier.width(8.dp))
+                ActionPill("Share", primary = false) { use(m, Intent.ACTION_SEND) }
+            }
+        }
+    }
+}

@@ -66,6 +66,7 @@ import io.github.alamo3.openblue.ui.confirmIdentity
 class MainActivity : FragmentActivity() {
     /** Bumped when the widget asks to start climate (the app then checks the seats first). */
     private val climateRequests = androidx.compose.runtime.mutableIntStateOf(0)
+    private val reportRequests = androidx.compose.runtime.mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -75,7 +76,7 @@ class MainActivity : FragmentActivity() {
         io.github.alamo3.openblue.ui.AppIcon.apply(this, io.github.alamo3.openblue.ui.CarPaint.current(this))
         setContent {
             OpenBlueTheme {
-                App(climateRequest = climateRequests.intValue)
+                App(climateRequest = climateRequests.intValue, reportRequest = reportRequests.intValue)
             }
         }
     }
@@ -86,6 +87,10 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun takeClimateRequest(intent: android.content.Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_OPEN_REPORT, false) == true) {
+            intent.removeExtra(EXTRA_OPEN_REPORT)
+            reportRequests.intValue++
+        }
         if (intent?.getBooleanExtra(EXTRA_START_CLIMATE, false) == true) {
             intent.removeExtra(EXTRA_START_CLIMATE)
             climateRequests.intValue++
@@ -94,11 +99,12 @@ class MainActivity : FragmentActivity() {
 
     companion object {
         const val EXTRA_START_CLIMATE = "io.github.alamo3.openblue.START_CLIMATE"
+        const val EXTRA_OPEN_REPORT = "io.github.alamo3.openblue.OPEN_REPORT"
     }
 }
 
 @Composable
-private fun App(vm: MainViewModel = viewModel(), climateRequest: Int = 0) {
+private fun App(vm: MainViewModel = viewModel(), climateRequest: Int = 0, reportRequest: Int = 0) {
     // From the widget: start climate with the last settings; seats that don't suit the weather
     // bring up the question below.
     LaunchedEffect(climateRequest) {
@@ -120,6 +126,11 @@ private fun App(vm: MainViewModel = viewModel(), climateRequest: Int = 0) {
         stack.clear()
         stack.add(Route.Home)
         if (t.route != Route.Home) stack.add(t.route)
+    }
+
+    // From the "report is ready" notification.
+    LaunchedEffect(reportRequest) {
+        if (reportRequest > 0 && stack.lastOrNull() != Route.Report) open(Route.Report)
     }
 
     fun back() {
