@@ -17,6 +17,15 @@ class DaylightTest {
         assertEquals(false, Daylight.isDay(40.71, -74.0, at("2026-12-23T21:45:00Z")))
     }
 
+    // Same day: low and rising soon after sunrise, about 26° at noon, low and sinking before sunset.
+    @Test fun skyThroughAWinterDay() {
+        assertEquals(Daylight.Sky.NIGHT, Daylight.sky(40.71, -74.0, at("2026-12-23T11:30:00Z")))
+        assertEquals(Daylight.Sky.MORNING, Daylight.sky(40.71, -74.0, at("2026-12-23T13:00:00Z")))
+        assertEquals(Daylight.Sky.MIDDAY, Daylight.sky(40.71, -74.0, at("2026-12-23T17:00:00Z")))
+        assertEquals(Daylight.Sky.EVENING, Daylight.sky(40.71, -74.0, at("2026-12-23T21:00:00Z")))
+        assertEquals(Daylight.Sky.NIGHT, Daylight.sky(40.71, -74.0, at("2026-12-23T22:00:00Z")))
+    }
+
     @Test fun nextChangeIsSunset() {
         val sunset = Daylight.nextChange(40.71, -74.0, at("2026-12-23T15:00:00Z"))
         assertTrue(sunset in at("2026-12-23T21:25:00Z")..at("2026-12-23T21:42:00Z"))

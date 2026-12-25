@@ -16,7 +16,7 @@ import android.graphics.Shader
  * With [lights], its lamps are lit and the headlight throws a beam across that room.
  * Lamp positions are pixels in the 960 x 356 side renders.
  */
-internal fun carScene(context: Context, still: Int, width: Float, height: Float, textRoom: Float, night: Boolean, lights: Boolean): Bitmap {
+internal fun carScene(context: Context, still: Int, width: Float, height: Float, textRoom: Float, sky: Daylight.Sky, lights: Boolean): Bitmap {
     val scale = 2f
     val w = width.coerceIn(150f, 900f) * scale
     val h = height.coerceIn(60f, 400f) * scale
@@ -29,7 +29,7 @@ internal fun carScene(context: Context, still: Int, width: Float, height: Float,
     val top = h - car.height * fit
     // Sun and moon sit just left of the text, so they don't get behind it.
     val orbX = w - (textRoom + 12) * scale
-    if (night) nightSky(canvas, w, h, orbX, scale) else daySky(canvas, w, h, orbX, scale)
+    if (sky == Daylight.Sky.NIGHT) nightSky(canvas, w, h, orbX, scale) else daySky(canvas, w, h, orbX, scale, sky)
     canvas.drawBitmap(car, null, RectF(0f, top, car.width * fit, top + car.height * fit), paint)
     if (!lights) return bmp
 
@@ -57,14 +57,20 @@ internal fun carScene(context: Context, still: Int, width: Float, height: Float,
     return bmp
 }
 
-/** A faint sun and two soft clouds, behind everything else. */
-private fun daySky(canvas: Canvas, w: Float, h: Float, sx: Float, dp: Float) {
+/** A sun and two soft clouds, behind everything else; the sun sits lower and warmer in the morning and evening. */
+private fun daySky(canvas: Canvas, w: Float, h: Float, sx: Float, dp: Float, sky: Daylight.Sky) {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    val sy = 28 * dp
-    paint.shader = RadialGradient(sx, sy, 28 * dp, 0xB3FFE27A.toInt(), 0x00FFE27A, Shader.TileMode.CLAMP)
+    val low = sky != Daylight.Sky.MIDDAY
+    val sy = (if (low) 40 else 28) * dp
+    val (glow, disc) = when (sky) {
+        Daylight.Sky.MORNING -> 0xB3FFCF9A to 0xE6FFB46B
+        Daylight.Sky.EVENING -> 0xB3FFB380 to 0xE6FF9A5A
+        else -> 0xB3FFF1A8 to 0xE6FFD54A
+    }
+    paint.shader = RadialGradient(sx, sy, 28 * dp, glow.toInt(), (glow and 0x00FFFFFFL).toInt(), Shader.TileMode.CLAMP)
     canvas.drawCircle(sx, sy, 28 * dp, paint)
     paint.shader = null
-    paint.color = 0xA6FFD54A.toInt()
+    paint.color = disc.toInt()
     canvas.drawCircle(sx, sy, 13 * dp, paint)
     paint.strokeWidth = 2 * dp
     paint.strokeCap = Paint.Cap.ROUND
@@ -86,8 +92,32 @@ private fun daySky(canvas: Canvas, w: Float, h: Float, sx: Float, dp: Float) {
         canvas.drawRoundRect(RectF(x, y - 22 * u, x + 100 * u, y), 11 * u, 11 * u, paint)
         canvas.restoreToCount(layer)
     }
-    cloud(4 * dp, 36 * dp, 86f, 150)
-    cloud(w * 0.40f, 28 * dp, 62f, 115)
+    cloud(4 * dp, 36 * dp, 86f, if (low) 190 else 215)
+    cloud(w * 0.40f, 28 * dp, 62f, if (low) 150 else 180)
+}
+
+/**
+ * The whole widget's background as a picture [width] x [height] dp: a sky from deeper colour at the
+ * top to a pale horizon low down, so the car stands out against light. Night runs from near black
+ * to deep navy.
+ */
+internal fun skyBackdrop(width: Float, height: Float, sky: Daylight.Sky): Bitmap {
+    val scale = 1f
+    val w = width.coerceIn(100f, 900f) * scale
+    val h = height.coerceIn(60f, 900f) * scale
+    val bmp = Bitmap.createBitmap(w.toInt(), h.toInt(), Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bmp)
+    val colors = when (sky) {
+        Daylight.Sky.MORNING -> intArrayOf(0xFF86B2E6.toInt(), 0xFFC9DCEF.toInt(), 0xFFFFE2C8.toInt())
+        Daylight.Sky.MIDDAY -> intArrayOf(0xFF3F86D6.toInt(), 0xFF8DBBE8.toInt(), 0xFFE4F0F9.toInt())
+        Daylight.Sky.EVENING -> intArrayOf(0xFF5C78C4.toInt(), 0xFFB49AC8.toInt(), 0xFFFFC193.toInt())
+        Daylight.Sky.NIGHT -> intArrayOf(0xFF020306.toInt(), 0xFF0A0F1A.toInt(), 0xFF152238.toInt())
+    }
+    val paint = Paint()
+    // The horizon sits about where the car's wheels are, then the colour holds for the rows below.
+    paint.shader = LinearGradient(0f, 0f, 0f, h * 0.55f, colors, floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+    canvas.drawRect(0f, 0f, w, h, paint)
+    return bmp
 }
 
 /** A faint crescent moon and a scatter of stars. */
