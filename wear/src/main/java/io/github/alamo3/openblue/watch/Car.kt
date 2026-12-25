@@ -25,6 +25,22 @@ object Car {
 
     private fun prefs(context: Context) = context.getSharedPreferences("car", Context.MODE_PRIVATE)
 
+    /**
+     * The battery ring's colour as ARGB: green while charging, red when low, otherwise the car's
+     * paint, or blue when the paint is too dark to see on a black watch face.
+     */
+    fun ring(car: CarSnapshot): Int {
+        if (car.charging) return 0xFF34C77B.toInt()
+        if ((car.battery ?: 100) <= 15) return 0xFFFF5A52.toInt()
+        val paint = car.paint?.toInt() ?: return BLUE
+        val r = (paint shr 16 and 0xFF) / 255.0
+        val g = (paint shr 8 and 0xFF) / 255.0
+        val b = (paint and 0xFF) / 255.0
+        return if (0.2126 * r + 0.7152 * g + 0.0722 * b < 0.22) BLUE else paint or 0xFF000000.toInt()
+    }
+
+    const val BLUE = 0xFF5B9BEA.toInt()
+
     fun load(context: Context): CarSnapshot? =
         prefs(context).getString(KEY, null)?.let { runCatching { json.decodeFromString<CarSnapshot>(it) }.getOrNull() }
 

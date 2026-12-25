@@ -115,7 +115,7 @@ fun CarScreen(
 @Composable
 private fun Summary(car: CarSnapshot, here: Location?, onFind: () -> Unit) {
     val screen = androidx.compose.ui.platform.LocalConfiguration.current
-    val fill = when { car.charging -> Green; (car.battery ?: 100) <= 15 -> Red; else -> Blue }
+    val fill = Color(Car.ring(car))
     Box(Modifier.size(screen.screenWidthDp.dp, screen.screenHeightDp.dp), contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize().padding(4.dp)) {
             val w = 7.dp.toPx()

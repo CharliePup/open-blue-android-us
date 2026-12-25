@@ -38,4 +38,14 @@ class WatchTest {
         assertEquals("480 m", distanceText(480f, false))
         assertEquals("2.5 km", distanceText(2500f, false))
     }
+
+    @Test fun paintedRing() = shot { CarScreen(car.copy(paint = 0xFFB33A3AL), true, null, {}, {}, {}) }
+
+    @Test fun ringColors() {
+        assertEquals(0xFFB33A3A.toInt(), Car.ring(car.copy(paint = 0xFFB33A3AL)))
+        assertEquals(Car.BLUE, Car.ring(car.copy(paint = 0xFF1A1C1EL))) // black paint would vanish on a black face
+        assertEquals(Car.BLUE, Car.ring(car))
+        assertEquals(0xFF34C77B.toInt(), Car.ring(car.copy(paint = 0xFFB33A3AL, charging = true)))
+        assertEquals(0xFFFF5A52.toInt(), Car.ring(car.copy(battery = 12)))
+    }
 }
