@@ -340,6 +340,7 @@ internal fun SeatTemperatures(
             Spacer(Modifier.height(12.dp))
             val seat = selected
             CabinView(
+                body = vm.carBody,
                 seats = settings.seats.map { SeatLevel.of(it) },
                 wheelHeated = wheelOn(vm, settings),
                 defrost = settings.defrost,

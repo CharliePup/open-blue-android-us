@@ -27,11 +27,32 @@ enum class CarBody(
     IONIQ5("IONIQ 5", "models/car.glb", null, R.drawable.car_still, R.drawable.car_top),
     SEDAN("Sedan", "models/car_sedan.glb", "models/car_sedan-anchors.json", R.drawable.car_still_sedan, R.drawable.car_top_sedan),
     CROSSOVER("Crossover", "models/car_crossover.glb", "models/car_crossover-anchors.json", R.drawable.car_still_crossover, R.drawable.car_top_crossover),
-    SUV("SUV", "models/car_suv.glb", "models/car_suv-anchors.json", R.drawable.car_still_suv, R.drawable.car_top_suv);
+    SUV("SUV", "models/car_suv.glb", "models/car_suv-anchors.json", R.drawable.car_still_suv, R.drawable.car_top_suv),
+    /** "Kia EV6 GT" by Nieve5677, CC BY 4.0 (tools/model/ev6.py). */
+    EV6("Kia EV6", "models/car_ev6.glb", "models/car_ev6-anchors.json", R.drawable.car_still_ev6_white, R.drawable.car_top_ev6_white);
 
-    /** The pictures in the chosen paint. Only the IONIQ 5 has them; stand-ins stay white. */
-    @DrawableRes fun topIn(paint: CarPaint): Int = if (this == IONIQ5) paint.top else top
-    @DrawableRes fun stillIn(paint: CarPaint): Int = if (this == IONIQ5) paint.still else still
+    /** The pictures in the chosen paint. The IONIQ 5 and EV6 have them; stand-ins stay white. */
+    @DrawableRes fun topIn(paint: CarPaint): Int = when (this) { IONIQ5 -> paint.top; EV6 -> ev6(paint).top; else -> top }
+    @DrawableRes fun stillIn(paint: CarPaint): Int = when (this) { IONIQ5 -> paint.still; EV6 -> ev6(paint).still; else -> still }
+    /** From the side, for the widget and report. */
+    @DrawableRes fun sideIn(paint: CarPaint): Int = when (this) { IONIQ5 -> paint.side; EV6 -> ev6(paint).side; else -> still }
+    /** The cabin from above. Stand-ins borrow the IONIQ 5's. */
+    @DrawableRes fun cabinIn(paint: CarPaint): Int = if (this == EV6) ev6(paint).cabin else paint.cabin
+
+    private class Pictures(val side: Int, val top: Int, val cabin: Int, val still: Int)
+
+    private fun ev6(paint: CarPaint): Pictures = when (paint) {
+        CarPaint.WHITE -> Pictures(R.drawable.car_side_ev6_white, R.drawable.car_top_ev6_white, R.drawable.cabin_top_ev6_white, R.drawable.car_still_ev6_white)
+        CarPaint.SILVER -> Pictures(R.drawable.car_side_ev6_silver, R.drawable.car_top_ev6_silver, R.drawable.cabin_top_ev6_silver, R.drawable.car_still_ev6_silver)
+        CarPaint.GREY -> Pictures(R.drawable.car_side_ev6_grey, R.drawable.car_top_ev6_grey, R.drawable.cabin_top_ev6_grey, R.drawable.car_still_ev6_grey)
+        CarPaint.BLACK -> Pictures(R.drawable.car_side_ev6_black, R.drawable.car_top_ev6_black, R.drawable.cabin_top_ev6_black, R.drawable.car_still_ev6_black)
+        CarPaint.BLUE -> Pictures(R.drawable.car_side_ev6_blue, R.drawable.car_top_ev6_blue, R.drawable.cabin_top_ev6_blue, R.drawable.car_still_ev6_blue)
+        CarPaint.RED -> Pictures(R.drawable.car_side_ev6_red, R.drawable.car_top_ev6_red, R.drawable.cabin_top_ev6_red, R.drawable.car_still_ev6_red)
+        CarPaint.GREEN -> Pictures(R.drawable.car_side_ev6_green, R.drawable.car_top_ev6_green, R.drawable.cabin_top_ev6_green, R.drawable.car_still_ev6_green)
+        CarPaint.SAND -> Pictures(R.drawable.car_side_ev6_sand, R.drawable.car_top_ev6_sand, R.drawable.cabin_top_ev6_sand, R.drawable.car_still_ev6_sand)
+        // Yacht Blue, and the Hyundai blues should one be left over from an IONIQ 5.
+        else -> Pictures(R.drawable.car_side_ev6_yacht_blue, R.drawable.car_top_ev6_yacht_blue, R.drawable.cabin_top_ev6_yacht_blue, R.drawable.car_still_ev6_yacht_blue)
+    }
 
     companion object {
         /** The body type for a Bluelink model name ("IONIQ 5", "Kona Electric", "Santa Fe"…). */
@@ -39,8 +60,9 @@ enum class CarBody(
             val m = model.orEmpty().uppercase().replace("-", " ")
             return when {
                 Regex("IONIQ\\s*5").containsMatchIn(m) -> IONIQ5
-                listOf("PALISADE", "SANTA FE", "SANTAFE", "IONIQ 9", "IONIQ9", "SANTA CRUZ", "XCIENT").any { it in m } -> SUV
-                listOf("ELANTRA", "SONATA", "IONIQ 6", "IONIQ6", "ACCENT", "AZERA", "GENESIS").any { it in m } -> SEDAN
+                Regex("\\bEV6\\b").containsMatchIn(m) -> EV6
+                listOf("PALISADE", "SANTA FE", "SANTAFE", "IONIQ 9", "IONIQ9", "SANTA CRUZ", "XCIENT", "TELLURIDE", "SORENTO", "EV9").any { it in m } -> SUV
+                listOf("ELANTRA", "SONATA", "IONIQ 6", "IONIQ6", "ACCENT", "AZERA", "GENESIS", "FORTE", "STINGER", "K4", "K5").any { it in m } -> SEDAN
                 else -> CROSSOVER // Kona, Venue, Tucson, Nexo, IONIQ (hatch) and anything new
             }
         }
@@ -103,12 +125,26 @@ enum class CarPaint(val label: String, val rgb: FloatArray, val swatch: Long, /*
     GREEN("Green", floatArrayOf(0.05f, 0.11f, 0.07f), 0xFF3D5B47, R.drawable.car_side_green, R.drawable.icon_car_green,
         R.drawable.car_top_green, R.drawable.cabin_top_green, R.drawable.car_still_green),
     SAND("Sand", floatArrayOf(0.42f, 0.36f, 0.26f), 0xFFB8A88A, R.drawable.car_side_sand, R.drawable.icon_car_sand,
-        R.drawable.car_top_sand, R.drawable.cabin_top_sand, R.drawable.car_still_sand);
+        R.drawable.car_top_sand, R.drawable.cabin_top_sand, R.drawable.car_still_sand),
+    // Kia's deep blue, matched by eye from a photo. EV6 only; the IONIQ 5 fields are never shown.
+    YACHT_BLUE("Yacht Blue", floatArrayOf(0.016f, 0.040f, 0.21f), 0xFF27418A, R.drawable.car_side_cosmic_blue, R.drawable.icon_car_cosmic_blue,
+        R.drawable.car_top_cosmic_blue, R.drawable.cabin_top_cosmic_blue, R.drawable.car_still_cosmic_blue);
 
     companion object {
         private const val PREFS = "car_look"
-        fun current(context: Context): CarPaint =
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("paint", null)?.let { n -> entries.firstOrNull { it.name == n } } ?: WHITE
+
+        /** The colours offered for a car: each maker's own blues only on its own cars. */
+        fun choices(body: CarBody): List<CarPaint> =
+            if (body == CarBody.EV6) entries - setOf(LUCID_BLUE, COSMIC_BLUE, DIGITAL_TEAL) else entries - YACHT_BLUE
+
+        /** The chosen paint if this car comes in it, otherwise the car's usual one. */
+        fun effective(chosen: CarPaint?, body: CarBody): CarPaint =
+            chosen?.takeIf { it in choices(body) } ?: if (body == CarBody.EV6) YACHT_BLUE else WHITE
+
+        fun chosen(context: Context): CarPaint? =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("paint", null)?.let { n -> entries.firstOrNull { it.name == n } }
+
+        fun current(context: Context): CarPaint = effective(chosen(context), CarBody.current(context))
         fun set(context: Context, paint: CarPaint) =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("paint", paint.name).apply()
     }

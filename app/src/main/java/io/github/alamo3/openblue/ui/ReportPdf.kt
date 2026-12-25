@@ -29,6 +29,7 @@ class ReportInfo(
     val created: LocalDate,
     /** The car's paint as ARGB, for the cover band; null keeps it a neutral blue-grey. */
     val paint: Long? = null,
+    val appName: String = "My IONIQ 5",
 )
 
 /** The monthly report as two US Letter pages, drawn with plain canvas calls so it stays sharp. */
@@ -86,7 +87,7 @@ object ReportPdf {
         pen.box(0f, 0f, WIDTH.toFloat(), HEIGHT.toFloat(), 0xFFFFFFFF.toInt())
         if (page == 0) first(pen, d, info) else second(pen, d, info)
         pen.box(LEFT, 754f, RIGHT, 754.8f, LINE)
-        pen.text("My IONIQ 5  ·  Estimates from the battery level, odometer and drives the car reports", LEFT, 770f, 8f, GREY)
+        pen.text("${info.appName}  ·  Estimates from the battery level, odometer and drives the car reports", LEFT, 770f, 8f, GREY)
         pen.text("Page ${page + 1} of $PAGES", RIGHT, 770f, 8f, GREY, align = Paint.Align.RIGHT)
     }
 

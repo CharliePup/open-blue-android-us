@@ -194,7 +194,7 @@ data class WidgetData(
                 tempOutside = weather?.tempC?.let(units::temp),
                 pending = pending,
                 details = details,
-                still = if (body == CarBody.IONIQ5) CarPaint.current(context).side else body.still,
+                still = body.sideIn(CarPaint.current(context)),
                 limit = if (dcFast) st?.chargeLimitDc else st?.chargeLimitAc,
                 odometer = store.caps?.let { c -> c.odometer?.let { units.distanceText(it, if (c.odometerUnit == 3) "mi" else "km") } },
                 place = listOfNotNull(
@@ -297,7 +297,7 @@ internal fun Content(context: Context, d: WidgetData) {
     ) {
         if (!d.signedIn) {
             Column(GlanceModifier.fillMaxSize().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("My IONIQ 5", style = TextStyle(color = c.onSurface, fontWeight = FontWeight.Bold, fontSize = 16.sp))
+                Text(io.github.alamo3.openblue.ui.AppIcon.name(androidx.glance.LocalContext.current), style = TextStyle(color = c.onSurface, fontWeight = FontWeight.Bold, fontSize = 16.sp))
                 Text("Sign in to see your car here", style = TextStyle(color = c.onSurfaceVariant, fontSize = 13.sp))
             }
             return@Box

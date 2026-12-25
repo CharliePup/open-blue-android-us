@@ -48,7 +48,8 @@ object WatchSync {
                 odometer = d.odometer, place = d.place, updatedAt = d.updatedAt, canCharge = d.canCharge, canUnlock = store.watchUnlock,
                 lat = loc?.lat, lon = loc?.lon, locatedAt = loc?.fetchedAt, miles = Units.of(store).miles,
                 power = d.power, parked = loc != null && loc.fetchedAt == store.parkedAt,
-                paint = if (CarBody.current(context) == CarBody.IONIQ5) CarPaint.current(context).swatch else null,
+                paint = if (CarBody.current(context) in listOf(CarBody.IONIQ5, CarBody.EV6)) CarPaint.current(context).swatch else null,
+                ev6 = CarBody.current(context) == CarBody.EV6,
             )
             val req = PutDataMapRequest.create(WatchLink.STATE).apply { dataMap.putString(WatchLink.KEY_JSON, Json.encodeToString(snap)) }
             Wearable.getDataClient(context).putDataItem(req.asPutDataRequest().setUrgent())

@@ -270,6 +270,7 @@ class DocsTest {
     }
 
     @Test fun widgetlarge() = widget(380, 305)
+    @Test fun widgetev6() = widget(380, 305, widgetData.copy(name = "My EV6", still = CarBody.EV6.sideIn(CarPaint.YACHT_BLUE), lamps = false))
     @Test fun widgetday() = widget(380, 305, widgetData.copy(night = false, charging = false, power = null, battery = 73))
 }
 

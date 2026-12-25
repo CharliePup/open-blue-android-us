@@ -191,6 +191,32 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <activity-alias
+            android:name=".Icon_EV6"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="My EV6"
+            android:icon="@mipmap/ic_logo_ev6"
+            android:roundIcon="@mipmap/ic_logo_ev6">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon_EV6_EMBLEM"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="My EV6"
+            android:icon="@mipmap/ic_logo_ev6_emblem"
+            android:roundIcon="@mipmap/ic_logo_ev6_emblem">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <activity
             android:name=".widget.ClimatePickerActivity"
             android:exported="false"

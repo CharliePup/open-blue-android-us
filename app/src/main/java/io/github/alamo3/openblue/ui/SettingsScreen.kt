@@ -79,24 +79,9 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
             ParkingSettings(vm)
             HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))
             SectionTitle("Your car in 3D")
-            val auto = CarBody.forModel(vm.vehicle?.model)
-            Picker(
-                label = "Model",
-                options = listOf<CarBody?>(null) + CarBody.entries,
-                selected = vm.carBodyOverride,
-                optionLabel = { b ->
-                    when {
-                        b == null && auto == CarBody.IONIQ5 -> "Automatic (IONIQ 5)"
-                        b == null -> "Automatic (${auto.label.lowercase()} stand-in)"
-                        b == CarBody.IONIQ5 -> "IONIQ 5"
-                        else -> "${b.label} stand-in"
-                    }
-                },
-                onSelect = { vm.changeCarBody(it) },
-                modifier = Modifier.fillMaxWidth(),
-            )
+            CarModelPicker(vm)
             Text(
-                "The IONIQ 5 has its own model. Other cars get a stand-in of their body type, with doors, frunk, tailgate and the charging cable all working.",
+                "The IONIQ 5 and Kia EV6 have their own models. Other cars get a stand-in of their body type, with doors, frunk, tailgate and the charging cable all working.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -107,7 +92,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
             ) {
-                CarPaint.entries.forEach { p ->
+                CarPaint.choices(vm.carBody).forEach { p ->
                     val sel = vm.carPaint == p
                     androidx.compose.foundation.layout.Box(
                         Modifier.size(34.dp)
@@ -135,7 +120,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
             ) { vm.changeConfirmUnlock(it) }
             SettingSwitch(
                 "Unlock from the watch",
-                "Lets the My IONIQ 5 watch app unlock the car. The watch asks you to confirm, but not for a fingerprint.",
+                "Lets the watch app unlock the car. The watch asks you to confirm, but not for a fingerprint.",
                 vm.watchUnlock,
             ) { vm.changeWatchUnlock(it) }
             if (!vm.isKia) ClickRow("Bluelink PIN", "Used for remote commands. Change it here if you change it on Bluelink.") { editingPin = true }
@@ -202,6 +187,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
             }
             vm.vehicle?.let { DetailRow("Vehicle", it.nickname) }
             ClickRow("Change vehicle", "Pick another car on this account", enabled = vm.busy == null) { vm.changeVehicle() }
+            CarModelPicker(vm)
             HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))
             SectionTitle("App updates")
             SettingSwitch(
@@ -230,7 +216,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
             }
             if (!allowed) {
                 ClickRow(
-                    "Allow My IONIQ 5 to install updates",
+                    "Allow the app to install updates",
                     "Android needs this once (\"Install unknown apps\"). Turn it on, then come back.",
                 ) { requestInstallPermission(thenInstall = false) }
             }
@@ -251,10 +237,12 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
             if (vm.isKia) KiaReportButton()
             Spacer(Modifier.height(8.dp))
             Text(
-                "My IONIQ 5 ${BuildConfig.VERSION_NAME}, based on Open Blue. An unofficial app, not affiliated with Hyundai or Kia. " +
+                "${io.github.alamo3.openblue.ui.AppIcon.name(androidx.compose.ui.platform.LocalContext.current)} ${BuildConfig.VERSION_NAME}, based on Open Blue. An unofficial app, not affiliated with Hyundai or Kia. " +
                     "Set in Barlow, licensed under the SIL Open Font License. " +
                     "3D car based on \"2024 Hyundai Ioniq 5 N\" by Ddiaz Design (sketchfab.com/ddiaz-design), " +
-                    "licensed under CC BY-NC 4.0 and modified (doors, frunk and tailgate separated, repainted, simplified, shadow and charging cable added).",
+                    "licensed under CC BY-NC 4.0 and modified (doors, frunk and tailgate separated, repainted, simplified, shadow and charging cable added). " +
+                    "EV6: \"Kia EV6 GT\" by Nieve5677 (sketchfab.com/niev), licensed under CC BY 4.0 and modified " +
+                    "(doors, hood and tailgate separated, simplified, shadow and charging cable added).",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -402,7 +390,7 @@ private fun NotificationSettings(vm: MainViewModel) {
         if (it) ensureAllowed()
     }
     if (!allowed && (vm.notifyCommands || vm.watchEnabled)) {
-        ClickRow("Allow notifications", "Android is blocking them for My IONIQ 5, so nothing below will show") { ensureAllowed() }
+        ClickRow("Allow notifications", "Android is blocking them for this app, so nothing below will show") { ensureAllowed() }
     }
     SettingSwitch(
         "Command results",
@@ -453,6 +441,26 @@ enum class SettingsPage(val title: String, val detail: String) {
 
 /** Theme and accent, and which tiles and buttons the home screen and widget show, in what order. */
 @Composable
+private fun CarModelPicker(vm: MainViewModel) {
+    val auto = CarBody.forModel(vm.vehicle?.model)
+    Picker(
+        label = "Model",
+        options = listOf<CarBody?>(null) + CarBody.entries,
+        selected = vm.carBodyOverride,
+        optionLabel = { b ->
+            when {
+                b == null && (auto == CarBody.IONIQ5 || auto == CarBody.EV6) -> "Automatic (${auto.label})"
+                b == null -> "Automatic (${auto.label.lowercase()} stand-in)"
+                b == CarBody.IONIQ5 || b == CarBody.EV6 -> b.label
+                else -> "${b.label} stand-in"
+            }
+        },
+        onSelect = { vm.changeCarBody(it) },
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
 private fun AppearanceSettings(vm: MainViewModel) {
     SectionTitle("Theme")
     Picker(
@@ -460,7 +468,7 @@ private fun AppearanceSettings(vm: MainViewModel) {
         optionLabel = { it.label }, onSelect = { vm.changeThemeMode(it) }, modifier = Modifier.fillMaxWidth(),
     )
     SettingSwitch("Accent matches the paint", "Buttons and highlights take your car's color", vm.accentFromPaint) { vm.changeAccentFromPaint(it) }
-    if (!vm.isKia) SettingSwitch("Hyundai emblem on the app icon", "Your home screen may move the icon when this changes", vm.iconEmblem) { vm.changeIconEmblem(it) }
+    if (!vm.isKia || vm.carBody == CarBody.EV6) SettingSwitch(if (vm.carBody == CarBody.EV6) "Kia badge on the app icon" else "Hyundai emblem on the app icon", "Your home screen may move the icon when this changes", vm.iconEmblem) { vm.changeIconEmblem(it) }
     OrderedChoice("Home buttons", HomeButton.entries, vm.homeButtons, { it.label }) { vm.changeHomeButtons(it) }
     OrderedChoice("Home tiles", HomeTile.entries, vm.homeTiles, { it.label }) { vm.changeHomeTiles(it) }
     OrderedChoice("Widget buttons", WidgetButton.entries, vm.widgetButtons, { it.label }) { vm.changeWidgetButtons(it) }

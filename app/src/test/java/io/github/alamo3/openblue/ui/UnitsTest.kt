@@ -29,6 +29,15 @@ class UnitsTest {
         assertFalse(CarBody.isPlainIoniq5("KONA ELECTRIC", "My car"))
     }
 
+    @Test fun ev6GetsItsOwnModelAndColours() {
+        assertEquals(CarBody.EV6, CarBody.forModel("EV6"))
+        assertEquals(CarBody.EV6, CarBody.forModel("Kia EV6 GT"))
+        assertEquals(CarBody.IONIQ5, CarBody.forModel("IONIQ 5"))
+        assertEquals(CarPaint.YACHT_BLUE, CarPaint.effective(null, CarBody.EV6))
+        assertEquals(CarPaint.WHITE, CarPaint.effective(CarPaint.YACHT_BLUE, CarBody.IONIQ5))
+        assertEquals(CarPaint.RED, CarPaint.effective(CarPaint.RED, CarBody.EV6))
+    }
+
     @Test fun homeDistance() {
         assertEquals(111.2, CarLocation(40.0, -75.0).metresTo(CarLocation(40.001, -75.0)), 0.5)
     }

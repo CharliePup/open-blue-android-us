@@ -59,15 +59,26 @@ private const val CABIN_ASPECT = 700f / 1500f
  * Seats in the cabin image, as fractions of its width and height: driver, passenger,
  * rear left, rear right. The nose is at the top and the driver's side on the left.
  */
-private val SEAT_RECTS = listOf(
-    Rect(0.211f, 0.398f, 0.45f, 0.56f),
-    Rect(0.55f, 0.398f, 0.789f, 0.56f),
-    Rect(0.211f, 0.602f, 0.425f, 0.743f),
-    Rect(0.575f, 0.602f, 0.789f, 0.743f),
+private class CabinPlaces(val seats: List<Rect>, val wheel: Offset, val wheelRadius: Float /* of the width */, val windshield: Rect)
+
+private val IONIQ5_PLACES = CabinPlaces(
+    listOf(
+        Rect(0.211f, 0.398f, 0.45f, 0.56f),
+        Rect(0.55f, 0.398f, 0.789f, 0.56f),
+        Rect(0.211f, 0.602f, 0.425f, 0.743f),
+        Rect(0.575f, 0.602f, 0.789f, 0.743f),
+    ),
+    Offset(0.330f, 0.388f), 0.071f, Rect(0.16f, 0.21f, 0.84f, 0.28f),
 )
-private val WHEEL_CENTER = Offset(0.330f, 0.388f)
-private const val WHEEL_RADIUS = 0.071f // of the width
-private val WINDSHIELD = Rect(0.16f, 0.21f, 0.84f, 0.28f)
+private val EV6_PLACES = CabinPlaces(
+    listOf(
+        Rect(0.19f, 0.383f, 0.44f, 0.563f),
+        Rect(0.56f, 0.383f, 0.81f, 0.563f),
+        Rect(0.19f, 0.581f, 0.436f, 0.72f),
+        Rect(0.564f, 0.581f, 0.81f, 0.72f),
+    ),
+    Offset(0.314f, 0.393f), 0.079f, Rect(0.17f, 0.255f, 0.83f, 0.325f),
+)
 
 /**
  * The real cabin seen from above with the roof cut away (rendered from the same 3D model as the
@@ -83,6 +94,7 @@ fun CabinView(
     onSeat: (Int) -> Unit,
     paint: CarPaint,
     modifier: Modifier = Modifier,
+    body: CarBody = CarBody.IONIQ5,
     /** Air from the dashboard vents while climate runs: warm or cool, or none. */
     air: ClimateFx? = null,
     /** The seat being set, outlined, with a Heat | Cool switch under it. */
@@ -92,6 +104,7 @@ fun CabinView(
     onMode: (cool: Boolean) -> Unit = {},
 ) {
     val colors = AppTheme.colors
+    val places = if (body == CarBody.EV6) EV6_PLACES else IONIQ5_PLACES
     // Each seat's warmth eases in and out: + for heat, - for cooling, magnitude 0..3.
     val levels = seats.mapIndexed { i, s ->
         animateFloatAsState(
@@ -120,35 +133,35 @@ fun CabinView(
         val w = maxWidth
         val h = maxHeight
         Image(
-            painterResource(paint.cabin),
+            painterResource(body.cabinIn(paint)),
             contentDescription = "Cabin seen from above: driver, passenger, rear left and rear right seats",
             contentScale = ContentScale.FillBounds,
             modifier = Modifier.fillMaxSize(),
         )
         Canvas(Modifier.fillMaxSize()) {
             if (selected != null) {
-                val r = SEAT_RECTS[selected].scaled(size)
+                val r = places.seats[selected].scaled(size)
                 val corner = r.width * 0.22f
                 drawRoundRect(Color.White.copy(alpha = 0.85f), r.topLeft, r.size, CornerRadius(corner, corner), style = Stroke(width = 2.dp.toPx()))
             }
             val t = time
             if (flow > 0f) drawVentAir(t, if (air == ClimateFx.COOL) colors.cool else colors.heat, flow)
-            if (glass > 0f) drawDefrost(WINDSHIELD.scaled(size), t, colors.heat, glass)
+            if (glass > 0f) drawDefrost(places.windshield.scaled(size), t, colors.heat, glass)
             levels.forEachIndexed { i, level ->
-                val r = SEAT_RECTS[i].scaled(size)
+                val r = places.seats[i].scaled(size)
                 when {
                     level > 0f -> drawSeatHeat(r, t, colors.heat, level, i)
                     level < 0f -> drawSeatCool(r, t, colors.cool, -level, i)
                 }
             }
             if (wheel > 0f) {
-                val c = Offset(WHEEL_CENTER.x * size.width, WHEEL_CENTER.y * size.height)
-                drawWheelHeat(c, WHEEL_RADIUS * size.width, t, colors.heat, wheel)
+                val c = Offset(places.wheel.x * size.width, places.wheel.y * size.height)
+                drawWheelHeat(c, places.wheelRadius * size.width, t, colors.heat, wheel)
             }
         }
         // Tap targets, each with a small readout of its level.
         seats.forEachIndexed { i, level ->
-            val r = SEAT_RECTS[i]
+            val r = places.seats[i]
             Box(
                 Modifier
                     .offset(w * r.left, h * r.top)
@@ -160,7 +173,7 @@ fun CabinView(
             }
         }
         if (selected != null && (canHeat || canCool)) {
-            val r = SEAT_RECTS[selected]
+            val r = places.seats[selected]
             val level = seats[selected]
             val pill = 132.dp
             Row(

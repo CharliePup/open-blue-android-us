@@ -74,7 +74,7 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         takeClimateRequest(intent)
         io.github.alamo3.openblue.ui.Look.load(this)
-        io.github.alamo3.openblue.ui.AppIcon.apply(this, io.github.alamo3.openblue.ui.CarPaint.current(this))
+        io.github.alamo3.openblue.ui.AppIcon.apply(this)
         setContent {
             OpenBlueTheme {
                 App(climateRequest = climateRequests.intValue, reportRequest = reportRequests.intValue, costRequest = costRequest.longValue)

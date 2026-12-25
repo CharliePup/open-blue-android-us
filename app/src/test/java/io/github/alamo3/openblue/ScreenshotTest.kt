@@ -108,6 +108,18 @@ class ScreenshotTest(private val night: Boolean) {
         vm.showDemoLook(io.github.alamo3.openblue.ui.CarBody.CROSSOVER, io.github.alamo3.openblue.ui.CarPaint.WHITE)
         shot { HomeScreen(vm, open = {}, onUnlock = {}) }
     }
+    /** A Kia EV6 in Yacht Blue. */
+    private fun ev6(): MainViewModel = demoVm().also {
+        it.showDemoLook(io.github.alamo3.openblue.ui.CarBody.EV6, io.github.alamo3.openblue.ui.CarPaint.YACHT_BLUE)
+    }
+    @Test fun ev6Home() = ev6().let { vm -> vm.showDemoWeather(8.0); shot { HomeScreen(vm, open = {}, onUnlock = {}) } }
+    @Test fun ev6Climate() = ev6().let { vm -> vm.showDemoWeather(8.0); shot { ClimateScreen(vm, onBack = {}) } }
+    @Test fun ev6Vehicle() = ev6().let { vm -> shot { VehicleScreen(vm, onBack = {}) } }
+    @Test fun ev6Settings() {
+        tall()
+        val vm = ev6()
+        shot { SettingsScreen(vm, onBack = {}, startPage = io.github.alamo3.openblue.ui.SettingsPage.CAR) }
+    }
     @Test fun climate() = demoVm().let { vm -> vm.showDemoWeather(8.0); shot { ClimateScreen(vm, onBack = {}) } }
     /** The pictures from above follow the paint picked in Settings. */
     @Test fun climatePainted() = demoVm().let { vm -> vm.showDemoWeather(8.0); painted(vm); shot { ClimateScreen(vm, onBack = {}) } }

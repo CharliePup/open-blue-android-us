@@ -16,7 +16,11 @@ R = 'app/src/main/res/drawable-nodpi/'
 C = dict(white=(.78,.78,.75), silver=(.42,.43,.44), grey=(.12,.125,.13), black=(.012,.012,.014), blue=(.02,.07,.22),
          lucid_blue=(.085,.175,.265), cosmic_blue=(.012,.045,.13), digital_teal=(.03,.075,.075), red=(.35,.012,.012),
          green=(.05,.11,.07), sand=(.42,.36,.26))
-g = G('app/src/main/assets/models/car.glb')
+EV6 = '--ev6' in sys.argv  # the Kia EV6's pictures, from car_*_ev6.webp
+if EV6:
+    C = {n: c for n, c in C.items() if n not in ('lucid_blue', 'cosmic_blue', 'digital_teal')}
+    C['yacht_blue'] = (.016, .040, .21)
+g = G('app/src/main/assets/models/car_ev6.glb' if EV6 else 'app/src/main/assets/models/car.glb')
 P, N, U, M = g.tris(('charge_cable', 'ground_shadow'))
 tri = P.reshape(-1, 3, 3)
 paint_ids = [i for i, m in enumerate(g.g['materials']) if m['name'] == 'paint']
@@ -99,9 +103,16 @@ if __name__ == '__main__':
                     car_still=(load('car_still'), still))
     # The N's marks: the wheel's logo and coloured buttons, the grille badge, the wheel cap.
     spots = dict(cabin_top=[(231, 609, 9), (200, 595, 9), (265, 595, 9)], car_still=[(124, 426, 9), (450, 524, 8)])
+    if EV6:
+        pictures = dict(car_top_ev6=(load('car_top_ev6'), lambda i: above(i, 9)), cabin_top_ev6=(load('cabin_top_ev6'), lambda i: above(i, 1.08)),
+                        car_still_ev6=(load('car_still_ev6'), still))
+        spots = {}
+    os.makedirs('/tmp/tint', exist_ok=True)
     for name, (img, find) in pictures.items():
         img = erase(img, spots.get(name, []))
         m = find(img)
+        if EV6:  # the thinned mesh falls a hair short of the outline
+            m = cv2.dilate(m, np.ones((7, 7), np.uint8))
         Image.fromarray((m * 255).astype(np.uint8)).save(f'/tmp/tint/{name}-mask.png')
         for paint_name, colour in C.items():
             tint(img, m, colour).save(R + f'{name}_{paint_name}.webp', quality=88, method=6)

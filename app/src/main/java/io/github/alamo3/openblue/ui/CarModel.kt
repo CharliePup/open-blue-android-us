@@ -149,6 +149,9 @@ private class CarRenderer(
     private val current = FloatArray(Part.entries.size) // 0 = closed, 1 = open
     private var cable: Triple<Int, Int, FloatArray>? = null // transform instance, renderable instance, rest pose
     private var cableShown = false
+    private val partEntities = mutableMapOf<Int, Part>()
+    /** Parts the user has tapped, shown the other way round from what the car reports. Only the picture moves. */
+    private val tapped = mutableSetOf<Part>()
     private var shadowEntity = 0
 
     // Camera motion: the user's drag and fling, and automatic swings toward what changed.
@@ -162,6 +165,8 @@ private class CarRenderer(
         set(next) {
             val prev = field
             field = next
+            // News from the car about a part wins over what was tapped.
+            Part.entries.filter { it.isOpen(prev) != it.isOpen(next) }.forEach { tapped.remove(it) }
             if (!hasPose) {
                 hasPose = true
                 if (next.pluggedIn) jump(CarCamera.PORT_AZIMUTH)
@@ -227,6 +232,7 @@ private class CarRenderer(
             if (entity == 0) continue
             val inst = tm.getInstance(entity)
             transforms[part] = inst to FloatArray(16).also { tm.getTransform(inst, it) }
+            partEntities[entity] = part
         }
         asset.getFirstEntityByName("charge_cable").takeIf { it != 0 }?.let { e ->
             val inst = tm.getInstance(e)
@@ -292,6 +298,11 @@ private class CarRenderer(
                 return true
             }
 
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                tapAt(e.x.toInt(), e.y.toInt())
+                return true
+            }
+
             override fun onDoubleTap(e: MotionEvent): Boolean {
                 camera.zoom = 1.0
                 focusAzimuth = CarCamera.HOME_AZIMUTH
@@ -318,6 +329,15 @@ private class CarRenderer(
             pinch.onTouchEvent(e)
             gestures.onTouchEvent(e)
             true
+        }
+    }
+
+    /** Opens or closes the door, hood or tailgate under the finger. */
+    private fun tapAt(x: Int, y: Int) {
+        view.pick(x, textureView.height - y, android.os.Handler(android.os.Looper.getMainLooper())) { hit ->
+            if (destroyed) return@pick
+            val part = partEntities[hit.renderable] ?: return@pick
+            if (!tapped.remove(part)) tapped.add(part)
         }
     }
 
@@ -400,7 +420,7 @@ private class CarRenderer(
         val tm = engine.transformManager
         for (part in Part.entries) {
             val (inst, rest) = transforms[part] ?: continue
-            val target = if (part.isOpen(pose)) 1f else 0f
+            val target = if (part.isOpen(pose) != (part in tapped)) 1f else 0f
             val i = part.ordinal
             val prev = current[i]
             // Ease toward the target (~0.4 s), like a door swinging.
@@ -517,7 +537,8 @@ private class CarRenderer(
 /**
  * The car in 3D: doors, frunk and tailgate follow [pose], air streams into the intake and
  * through the cabin while climate runs, and the charging cable is plugged in while it charges.
- * Drag to look around, pinch to zoom, double-tap to reset.
+ * Drag to look around, pinch to zoom, double-tap to reset,
+ * tap a door, the hood or the tailgate to open or close it on screen.
  *
  * Where 3D can't run (previews, screenshot tests, or if Filament fails) it shows a still render
  * of the same model from the default angle, with the same effects over it.

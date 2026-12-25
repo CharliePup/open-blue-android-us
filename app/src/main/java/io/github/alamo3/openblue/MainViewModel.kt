@@ -360,6 +360,7 @@ class MainViewModel(
         }
         store.vehicle = v
         vehicle = v
+        refreshLook()
         startBackgroundWork()
         svm = emptyList()
         svmLoaded = false
@@ -1804,7 +1805,7 @@ class MainViewModel(
         iconEmblem = on
         if (!online) return
         io.github.alamo3.openblue.ui.AppIcon.setEmblem(getApplication(), on)
-        io.github.alamo3.openblue.ui.AppIcon.apply(getApplication(), carPaint)
+        io.github.alamo3.openblue.ui.AppIcon.apply(getApplication())
     }
 
     fun changeAccentFromPaint(on: Boolean) {
@@ -1995,27 +1996,37 @@ class MainViewModel(
         private set
     val carBody: io.github.alamo3.openblue.ui.CarBody
         get() = carBodyOverride ?: io.github.alamo3.openblue.ui.CarBody.forModel(vehicle?.model)
-    var carPaint by mutableStateOf(if (online) io.github.alamo3.openblue.ui.CarPaint.current(app) else io.github.alamo3.openblue.ui.CarPaint.WHITE)
-        private set
+    private var paintChoice by mutableStateOf(if (online) io.github.alamo3.openblue.ui.CarPaint.chosen(app) else null)
+    val carPaint: io.github.alamo3.openblue.ui.CarPaint
+        get() = io.github.alamo3.openblue.ui.CarPaint.effective(paintChoice, carBody)
 
     fun changeCarBody(body: io.github.alamo3.openblue.ui.CarBody?) {
         carBodyOverride = body
         if (online) io.github.alamo3.openblue.ui.CarBody.setOverride(getApplication(), body)
+        refreshLook()
         updateWidgets()
     }
 
     fun changeCarPaint(paint: io.github.alamo3.openblue.ui.CarPaint) {
-        carPaint = paint
+        paintChoice = paint
         if (online) io.github.alamo3.openblue.ui.CarPaint.set(getApplication(), paint)
-        if (accentFromPaint) io.github.alamo3.openblue.ui.Look.accent = paint.swatch
-        if (online) io.github.alamo3.openblue.ui.AppIcon.apply(getApplication(), paint)
+        refreshLook()
         updateWidgets()
+    }
+
+    /** The accent colour and launcher icon follow the car's model and paint. */
+    private fun refreshLook() {
+        if (accentFromPaint) io.github.alamo3.openblue.ui.Look.accent = carPaint.swatch
+        if (online) {
+            io.github.alamo3.openblue.ui.AppIcon.apply(getApplication())
+            iconEmblem = io.github.alamo3.openblue.ui.AppIcon.emblem(getApplication())
+        }
     }
 
     /** Screenshots: show another body and colour. */
     fun showDemoLook(body: io.github.alamo3.openblue.ui.CarBody?, paint: io.github.alamo3.openblue.ui.CarPaint) {
         carBodyOverride = body
-        carPaint = paint
+        paintChoice = paint
     }
 
     // ------------------------------------------------------------- drives and energy
