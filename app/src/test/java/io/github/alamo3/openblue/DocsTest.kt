@@ -141,6 +141,14 @@ class DocsTest {
     } }
     @Test fun climate() = vm().let { vm -> screen { ClimateScreen(vm, onBack = {}) } }
     @Test fun charging() = vm().let { vm -> screen { ChargingScreen(vm, onBack = {}) } }
+    @Test fun climateSeats() = vm().let { vm ->
+        screen {
+            io.github.alamo3.openblue.ui.SeatTemperatures(
+                vm, vm.editor.copy(driverSeat = 8, passengerSeat = 4, rearLeftSeat = 7), {}, onDone = {}, initial = 0,
+            )
+        }
+    }
+    @Test fun climatePreset() = vm().let { vm -> screen { io.github.alamo3.openblue.ui.PresetEditor(vm, warm = true, onDone = {}) } }
     @Test fun vehicle() = vm().let { vm -> screen { VehicleScreen(vm, onBack = {}) } }
     @Test fun data() = vm().let { vm -> screen { DataScreen(vm, onBack = {}, open = {}) } }
     @Test fun batteries() = vm().let { vm -> vm.showDemoHistory(); screen { BatteryScreen(vm, onBack = {}) } }
