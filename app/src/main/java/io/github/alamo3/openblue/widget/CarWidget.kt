@@ -454,17 +454,20 @@ private const val TEXT_ROOM = 108f
 private const val CAR_GAP = 2f
 
 /**
- * The large layout's colours over its sky: light text at night; by day dark text and frosted white
- * panels, so they read on any of the three day skies.
+ * The large layout's colours. The name, place and range sit on the sky: dark text by day, light at
+ * night. Everything from the battery bar down sits on navy day and night, so it uses light text and
+ * see-through panels, and reads calmly against a dark wallpaper.
  */
 private class Look(sky: Daylight.Sky) {
     private val night = sky == Daylight.Sky.NIGHT
-    val panel = ColorProvider(Color(if (night) 0x1FFFFFFF else 0x8CFFFFFF))
-    val text = ColorProvider(Color(if (night) 0xFFF4F6F8 else 0xFF0F2233))
-    val muted = ColorProvider(Color(if (night) 0xFFA3ABB3 else 0xFF2F4B66))
-    val good = ColorProvider(Color(if (night) 0xFF34C77B else 0xFF0F6E40))
-    val warm = ColorProvider(Color(if (night) 0xFFFF8A4C else 0xFF9A3A0A))
-    val bad = ColorProvider(Color(if (night) 0xFFFF5A52 else 0xFFA0170F))
+    val skyText = ColorProvider(Color(if (night) 0xFFF4F6F8 else 0xFF0F2233))
+    val skyMuted = ColorProvider(Color(if (night) 0xFFA3ABB3 else 0xFF2F4B66))
+    val panel = ColorProvider(Color(if (night) 0x1FFFFFFF else 0x24FFFFFF))
+    val text = ColorProvider(Color(0xFFF4F6F8))
+    val muted = ColorProvider(Color(if (night) 0xFFA3ABB3 else 0xFFB4C3D6))
+    val good = ColorProvider(Color(0xFF34C77B))
+    val warm = ColorProvider(Color(0xFFFF8A4C))
+    val bad = ColorProvider(Color(0xFFFF5A52))
 }
 
 /**
@@ -480,7 +483,7 @@ private fun Hero(context: Context, d: WidgetData, width: Float, height: Float) {
     val top = height - 2 * HERO_PAD - CAR_GAP - BAR_HEIGHT - 8 - 34 - gap - 48
     Column(
         GlanceModifier.fillMaxSize()
-            .background(ImageProvider(skyBackdrop(width, height, d.sky)), ContentScale.FillBounds)
+            .background(ImageProvider(skyBackdrop(width, height, d.sky, HERO_PAD + top)), ContentScale.FillBounds)
             .padding(HERO_PAD.dp),
     ) {
         Box(GlanceModifier.fillMaxWidth().defaultWeight(), contentAlignment = Alignment.CenterEnd) {
@@ -489,12 +492,12 @@ private fun Hero(context: Context, d: WidgetData, width: Float, height: Float) {
                 d.name, GlanceModifier.fillMaxSize(), contentScale = ContentScale.Fit,
             )
             Column(horizontalAlignment = Alignment.End) {
-                Text(d.name, style = TextStyle(color = look.muted, fontWeight = FontWeight.Medium, fontSize = 14.sp), maxLines = 1)
-                Text(d.place, style = TextStyle(color = look.text, fontSize = 13.sp), maxLines = 1)
+                Text(d.name, style = TextStyle(color = look.skyMuted, fontWeight = FontWeight.Medium, fontSize = 14.sp), maxLines = 1)
+                Text(d.place, style = TextStyle(color = look.skyText, fontSize = 13.sp), maxLines = 1)
                 val (number, unit) = (d.range ?: "– ").split(' ', limit = 2)
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(number, style = TextStyle(color = look.text, fontSize = 44.sp), maxLines = 1)
-                    Text(unit, style = TextStyle(color = look.muted, fontSize = 16.sp), modifier = GlanceModifier.padding(start = 3.dp, bottom = 8.dp), maxLines = 1)
+                    Text(number, style = TextStyle(color = look.skyText, fontSize = 44.sp), maxLines = 1)
+                    Text(unit, style = TextStyle(color = look.skyMuted, fontSize = 16.sp), modifier = GlanceModifier.padding(start = 3.dp, bottom = 8.dp), maxLines = 1)
                 }
             }
         }
@@ -561,13 +564,13 @@ private fun batteryBar(width: Float, battery: Int?, limit: Int?, charging: Boole
     val canvas = Canvas(bmp)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     canvas.clipPath(Path().apply { addRoundRect(RectF(0f, 0f, w, h), h / 2, h / 2, Path.Direction.CW) })
-    paint.color = (if (night) 0x26FFFFFF else 0x73FFFFFF).toInt()
+    paint.color = (if (night) 0x26FFFFFF else 0x2EFFFFFF).toInt()
     canvas.drawRect(0f, 0f, w, h, paint)
     val (from, to) = when {
-        charging -> if (night) 0xFF14693F to 0xFF23965C else 0xFF5FC28E to 0xFF2FA266
-        battery != null && battery <= 10 -> if (night) 0xFF8E2B26 to 0xFFC4423B else 0xFFD9A09E to 0xFFD07D78
-        battery != null && battery <= 20 -> if (night) 0xFF8A4A1D to 0xFFBF6A2C else 0xFFDDB592 to 0xFFD39A63
-        else -> if (night) 0xFF1F4A82 to 0xFF2F6DB8 else 0xFF6FA3DE to 0xFF3F7FCC
+        charging -> if (night) 0xFF14693F to 0xFF23965C else 0xFF1C7D4B to 0xFF2FB36C
+        battery != null && battery <= 10 -> if (night) 0xFF8E2B26 to 0xFFC4423B else 0xFF9E302A to 0xFFD84B43
+        battery != null && battery <= 20 -> if (night) 0xFF8A4A1D to 0xFFBF6A2C else 0xFF9A5420 to 0xFFD97A33
+        else -> if (night) 0xFF1F4A82 to 0xFF2F6DB8 else 0xFF2C64AD to 0xFF4A90E2
     }
     if (battery != null) {
         val end = w * battery.coerceIn(0, 100) / 100f
@@ -576,15 +579,15 @@ private fun batteryBar(width: Float, battery: Int?, limit: Int?, charging: Boole
         paint.shader = null
     }
     if (limit != null && limit in 1..99) {
-        paint.color = (if (night) 0xB3FFFFFF else 0xB317202A).toInt()
+        paint.color = 0xB3FFFFFF.toInt()
         val x = w * limit / 100f
         canvas.drawRoundRect(RectF(x - 2f, h * 0.24f, x + 2f, h * 0.76f), 2f, 2f, paint)
     }
     // The circle and its battery.
     val c = h / 2
-    paint.color = (if (night) 0xFF0A0F1A else 0xD9FFFFFF).toInt()
+    paint.color = (if (night) 0xFF0A0F1A else 0xFF0B1A30).toInt()
     canvas.drawCircle(c, c, h * 0.40f, paint)
-    val ink = (if (night) 0xFFF4F6F8 else 0xFF0F2233).toInt()
+    val ink = 0xFFF4F6F8.toInt()
     val body = RectF(c - h * 0.12f, c - h * 0.19f, c + h * 0.12f, c + h * 0.22f)
     paint.color = ink
     canvas.drawRoundRect(RectF(c - h * 0.055f, body.top - h * 0.055f, c + h * 0.055f, body.top), 3f, 3f, paint)

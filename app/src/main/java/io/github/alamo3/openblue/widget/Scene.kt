@@ -97,25 +97,32 @@ private fun daySky(canvas: Canvas, w: Float, h: Float, sx: Float, dp: Float, sky
 }
 
 /**
- * The whole widget's background as a picture [width] x [height] dp: a sky from deeper colour at the
- * top to a pale horizon low down, so the car stands out against light. Night runs from near black
- * to deep navy.
+ * The whole widget's background as a picture [width] x [height] dp. By day the sky is bright at the
+ * top, behind the sun and clouds, pales toward the car, then deepens through blue into navy from
+ * [horizon] dp down (the car's wheels), so the battery bar, details and buttons sit on a calm dark
+ * colour. Night runs from near black to deep navy.
  */
-internal fun skyBackdrop(width: Float, height: Float, sky: Daylight.Sky): Bitmap {
-    val scale = 1f
-    val w = width.coerceIn(100f, 900f) * scale
-    val h = height.coerceIn(60f, 900f) * scale
+internal fun skyBackdrop(width: Float, height: Float, sky: Daylight.Sky, horizon: Float): Bitmap {
+    val w = width.coerceIn(100f, 900f)
+    val h = height.coerceIn(60f, 900f)
     val bmp = Bitmap.createBitmap(w.toInt(), h.toInt(), Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
-    val colors = when (sky) {
-        Daylight.Sky.MORNING -> intArrayOf(0xFF86B2E6.toInt(), 0xFFC9DCEF.toInt(), 0xFFFFE2C8.toInt())
-        Daylight.Sky.MIDDAY -> intArrayOf(0xFF3F86D6.toInt(), 0xFF8DBBE8.toInt(), 0xFFE4F0F9.toInt())
-        Daylight.Sky.EVENING -> intArrayOf(0xFF5C78C4.toInt(), 0xFFB49AC8.toInt(), 0xFFFFC193.toInt())
-        Daylight.Sky.NIGHT -> intArrayOf(0xFF020306.toInt(), 0xFF0A0F1A.toInt(), 0xFF152238.toInt())
-    }
     val paint = Paint()
-    // The horizon sits about where the car's wheels are, then the colour holds for the rows below.
-    paint.shader = LinearGradient(0f, 0f, 0f, h * 0.55f, colors, floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+    if (sky == Daylight.Sky.NIGHT) {
+        val colors = intArrayOf(0xFF020306.toInt(), 0xFF0A0F1A.toInt(), 0xFF152238.toInt())
+        paint.shader = LinearGradient(0f, 0f, 0f, h * 0.55f, colors, floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, w, h, paint)
+        return bmp
+    }
+    // Top, middle of the sky, pale band behind the car's body, blue at the wheels, navy, and deepest navy at the bottom.
+    val colors = when (sky) {
+        Daylight.Sky.MORNING -> longArrayOf(0xFF86B2E6, 0xFFB9D2EE, 0xFFF3DCCB, 0xFF5F7FB8, 0xFF1B2B52, 0xFF111C38)
+        Daylight.Sky.EVENING -> longArrayOf(0xFF5C78C4, 0xFFA693C6, 0xFFF0B996, 0xFF6A5F9E, 0xFF2A2350, 0xFF19162F)
+        else -> longArrayOf(0xFF3F86D6, 0xFF7FB2E6, 0xFFCFE3F5, 0xFF4F86C6, 0xFF123058, 0xFF0B2140)
+    }.map { it.toInt() }.toIntArray()
+    val ground = horizon.coerceIn(h * 0.2f, h * 0.9f)
+    val stops = floatArrayOf(0f, ground * 0.45f, ground * 0.78f, ground, minOf(ground + 26f, h - 1f), h).map { it / h }.toFloatArray()
+    paint.shader = LinearGradient(0f, 0f, 0f, h, colors, stops, Shader.TileMode.CLAMP)
     canvas.drawRect(0f, 0f, w, h, paint)
     return bmp
 }
