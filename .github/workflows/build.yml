@@ -28,7 +28,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
+          gradle-version: "8.14.3"
 
       # Optional: a stable signing key so new builds install over old ones.
       # Add repo secrets OPENBLUE_KEYSTORE_B64 (base64 of a .jks) and
@@ -95,7 +95,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
+          gradle-version: "8.14.3"
 
       - name: Record screenshots
         run: .github/scripts/gradle.sh :app:recordPaparazziDebug
