@@ -59,6 +59,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import io.github.alamo3.openblue.MainViewModel
 
@@ -77,68 +80,15 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
                 .padding(bottom = 120.dp),
         ) {
-            // Name and freshness
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.Top) {
-                Column(Modifier.weight(1f)) {
-                    Text(v?.nickname ?: "Your car", style = MaterialTheme.typography.headlineMedium)
-                    Freshness(st?.updatedAt)
-                    PlaceAndWeather(vm, onClick = { open(Route.Location) })
-                }
-                Box(
-                    Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).pressable(onClick = { open(Route.Settings) }),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Rounded.Settings, contentDescription = "Settings") }
-            }
+            // The car on its stage, full width, with the battery number over it.
+            HomeStage(vm, st, open)
+            Column(Modifier.padding(horizontal = 20.dp)) {
+            StatusChips(vm, st, open)
 
             val isEv = v?.fuelKindCode.equals("E", ignoreCase = true)
-            // Battery, range and the car in one card, with the controls under it.
-            Spacer(Modifier.height(16.dp))
-            Column(
-                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp),
-            ) {
-                if (st?.charging == true) {
-                    LiveCharge(st, st.range?.let { vm.units.distanceText(it.toDouble(), st.rangeUnit) })
-                } else {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(st?.battery?.let { "$it%" } ?: "–", style = MaterialTheme.typography.displaySmall)
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            st?.range?.let { vm.units.distanceText(it.toDouble(), st.rangeUnit) } ?: "",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 6.dp),
-                        )
-                        Spacer(Modifier.weight(1f))
-                        if (st?.charging == true) {
-                            Icon(Icons.Rounded.Bolt, contentDescription = "Charging", tint = app.charge, modifier = Modifier.padding(bottom = 8.dp))
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    BatteryBar(st?.battery, st?.charging == true, Modifier.fillMaxWidth())
-                }
-                vm.yourRange()?.let {
-                    Text(
-                        "Your driving suggests ≈ ${vm.units.distanceText(it.toDouble(), "mi")}",
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp).clickable { open(Route.Energy) },
-                    )
-                }
-                if (st != null && !st.charging && st.pluggedIn) {
-                    Text(
-                        chargingLine(st),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (st.charging) app.charge else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
-
-                // The car, in 3D: doors, frunk and tailgate follow the status; airflow shows climate,
-                // and the charging cable shows when it's plugged in.
-                Car3D(st.toPose(vm.editor.tempC), Modifier.fillMaxWidth().height(210.dp), body = vm.carBody, paint = vm.carPaint)
-
+            Column(Modifier.fillMaxWidth()) {
             // One-tap controls, three to a row.
             val buttons = buildMap<HomeButton, @Composable (Modifier) -> Unit> {
                 put(HomeButton.LOCK) { m ->
@@ -216,6 +166,7 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
             if (vm.brand.hasStore) {
                 HomeLink(Icons.Rounded.Storefront, "Bluelink Store", "Features on demand from Hyundai", onClick = { open(Route.Store) })
             }
+            }
         }
     }
 
@@ -260,32 +211,6 @@ fun vehicleLine(st: CarStatus): String {
     }
     return if (issues.isEmpty()) "Everything closed" + (st.battery12v?.let { ", 12V at ${twelveVolt(it)}" } ?: "")
     else issues.joinToString(", ").replaceFirstChar { it.uppercase() }
-}
-
-/** Where the car is and the weather there: "100 Queen St W, Toronto · 8° Cloudy". */
-@Composable
-private fun PlaceAndWeather(vm: MainViewModel, onClick: () -> Unit) {
-    val w = vm.weather
-    val place = if (vm.carAtHome == true) "Home" else vm.place ?: if (vm.location != null) "Car located" else null
-    if (w == null && place == null) return
-    val weather = w?.let { listOf(vm.units.temp(it.tempC), it.summary).filter { s -> s.isNotBlank() }.joinToString(" ") }
-    Row(
-        Modifier.padding(top = 4.dp).clip(MaterialTheme.shapes.small).clickable(onClick = onClick).padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            if (place != null) Icons.Rounded.Place else Icons.Rounded.Thermostat, contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp),
-        )
-        Spacer(Modifier.width(4.dp))
-        Text(
-            listOfNotNull(place, weather?.let { if (vm.weatherNearPhone && place == null) "$it near you" else it }).joinToString(" · "),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-        )
-    }
 }
 
 /** At-a-glance tiles, two to a row; Settings chooses which. */
@@ -390,5 +315,135 @@ private fun HomeLink(
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
         }
         Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+    }
+}
+
+/** Six hours: checks run every three, so a report older than two of them is worth pointing out. */
+private const val STALE_MS = 6 * 3600_000L
+
+/**
+ * Home's stage: the 3D car full width on a dark floor, lit from below by a soft glow in the paint's
+ * colour (green while charging, warm or cool while climate runs), with the name, settings and the
+ * battery number laid over the top. The number isn't clickable, so drags still turn the car.
+ */
+@Composable
+private fun HomeStage(vm: MainViewModel, st: CarStatus?, open: (Route) -> Unit) {
+    val app = AppTheme.colors
+    val scheme = MaterialTheme.colorScheme
+    val dark = scheme.background.luminance() < 0.5f
+    val glow = when {
+        st?.charging == true -> app.charge
+        st?.climateOn == true -> if ((st?.setTempC ?: vm.editor.tempC) >= 20) app.heat else app.cool
+        else -> androidx.compose.ui.graphics.Color(vm.carPaint.swatch)
+    }
+    val glowColor by androidx.compose.animation.animateColorAsState(glow, androidx.compose.animation.core.tween(700), label = "stageGlow")
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(380.dp)
+            .background(app.stage)
+            .drawBehind {
+                drawRect(
+                    androidx.compose.ui.graphics.Brush.radialGradient(
+                        listOf(glowColor.copy(alpha = if (dark) 0.34f else 0.24f), androidx.compose.ui.graphics.Color.Transparent),
+                        center = androidx.compose.ui.geometry.Offset(size.width / 2, size.height * 0.74f),
+                        radius = size.width * 0.75f,
+                    ),
+                )
+                // Fade into the page under the stage, so it has no hard bottom edge.
+                drawRect(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(androidx.compose.ui.graphics.Color.Transparent, scheme.background),
+                        startY = size.height * 0.82f, endY = size.height,
+                    ),
+                )
+            },
+    ) {
+        // The car, in 3D: doors, frunk and tailgate follow the status; airflow shows climate,
+        // and the charging cable shows when it's plugged in.
+        Car3D(
+            st.toPose(vm.editor.tempC),
+            Modifier.fillMaxWidth().height(300.dp).align(Alignment.BottomCenter).padding(bottom = 12.dp),
+            body = vm.carBody, paint = vm.carPaint,
+        )
+
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(vm.vehicle?.nickname ?: "Your car", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).background(scheme.surfaceContainerHigh.copy(alpha = 0.7f)).pressable(onClick = { open(Route.Settings) }),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Rounded.Settings, contentDescription = "Settings") }
+        }
+
+        Column(Modifier.padding(start = 20.dp, top = 60.dp)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(st?.battery?.toString() ?: "–", style = HeroNumber)
+                if (st?.battery != null) Text(
+                    "%", style = MaterialTheme.typography.displaySmall, color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 2.dp, bottom = 10.dp),
+                )
+            }
+            val range = st?.range?.let { vm.units.distanceText(it.toDouble(), st.rangeUnit) }
+            if (st?.charging == true) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Bolt, contentDescription = null, tint = app.charge, modifier = Modifier.size(18.dp))
+                    Text(chargingLine(st).removePrefix("Charging "), style = MaterialTheme.typography.titleSmall, color = app.charge)
+                }
+                if (range != null) Text(range, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+            } else {
+                if (range != null) Text("$range of range", style = MaterialTheme.typography.titleMedium, color = scheme.onSurfaceVariant)
+                if (st != null && st.pluggedIn) Text(chargingLine(st), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+            }
+            vm.yourRange()?.let {
+                Text(
+                    "Your driving suggests ≈ ${vm.units.distanceText(it.toDouble(), "mi")}",
+                    style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp).clip(MaterialTheme.shapes.small).clickable { open(Route.Energy) },
+                )
+            }
+        }
+    }
+}
+
+/** One row of what you'd check first: locked, where and the weather, how fresh the report is, and anything open. */
+@Composable
+private fun StatusChips(vm: MainViewModel, st: CarStatus?, open: (Route) -> Unit) {
+    val app = AppTheme.colors
+    val w = vm.weather
+    val place = if (vm.carAtHome == true) "Home" else vm.place ?: if (vm.location != null) "Car located" else null
+    val weather = w?.let { listOf(vm.units.temp(it.tempC), it.summary).filter { s -> s.isNotBlank() }.joinToString(" ") }
+    val stale = st?.updatedAt?.let { System.currentTimeMillis() - it.time > STALE_MS } ?: true
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (st != null && st.locked != null) {
+            val locked = st.locked == true
+            StatusChip(if (locked) "Locked" else "Unlocked", if (locked) app.charge else app.warn, dot = true) { open(Route.Vehicle) }
+        }
+        if (st != null && needsAttention(st) && st.locked != false) {
+            StatusChip(vehicleLine(st), app.warn, icon = Icons.Rounded.DirectionsCar) { open(Route.Vehicle) }
+        }
+        val where = listOfNotNull(place, weather?.let { if (vm.weatherNearPhone && place == null) "$it near you" else it }).joinToString(" · ")
+        if (where.isNotEmpty()) StatusChip(where, null, icon = if (place != null) Icons.Rounded.Place else Icons.Rounded.Thermostat) { open(Route.Location) }
+        StatusChip(relativeTime(st?.updatedAt).replaceFirstChar { it.uppercase() }, if (stale) app.warn else null) { vm.refresh() }
+    }
+}
+
+@Composable
+private fun StatusChip(
+    text: String, tint: androidx.compose.ui.graphics.Color?, dot: Boolean = false,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier.clip(CircleShape).background(tint?.copy(alpha = 0.14f) ?: scheme.surfaceContainer)
+            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (dot) Box(Modifier.size(8.dp).clip(CircleShape).background(tint ?: scheme.onSurfaceVariant))
+        if (icon != null) Icon(icon, contentDescription = null, tint = tint ?: scheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+        if (dot || icon != null) Spacer(Modifier.width(6.dp))
+        Text(text, style = MaterialTheme.typography.labelMedium, color = tint ?: scheme.onSurface, maxLines = 1)
     }
 }
