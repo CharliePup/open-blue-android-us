@@ -1,7 +1,11 @@
 package io.github.alamo3.openblue
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentHeight
 import android.app.Application
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -30,6 +34,7 @@ import io.github.alamo3.openblue.ui.*
 import io.github.alamo3.openblue.widget.Content
 import io.github.alamo3.openblue.widget.Detail
 import io.github.alamo3.openblue.widget.WidgetData
+import io.github.alamo3.openblue.work.detail
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -50,7 +55,7 @@ class DocsTest {
         appCompatEnabled = false, // widgets are RemoteViews, which refuse AppCompat's stand-in views
     )
 
-    private fun vm(): MainViewModel {
+    private fun vm(charging: Boolean = true): MainViewModel {
         val stamp = SimpleDateFormat("yyyyMMddHHmmss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
             .format(Date(System.currentTimeMillis() - 4 * 60_000))
         val store = SecureStore(DocsPrefs())
@@ -75,6 +80,7 @@ class DocsTest {
              "battery":{"batSoc":89},"odometer":8112,"tirePressure":{"tirePressureFrontLeft":37,"tirePressureFrontRight":37,"tirePressureRearLeft":36,"tirePressureRearRight":37},"tirePressureLamp":{"tirePressureLampAll":0},
              "seatHeaterVentInfo":{"drvSeatHeatState":8,"astSeatHeatState":3,"rlSeatHeatState":2,"rrSeatHeatState":2}}
         """
+        if (!charging) store.cachedStatus = store.cachedStatus!!.replace("\"batteryCharge\":true", "\"batteryCharge\":false")
         store.lastClimate = ClimateSettings(tempC = 22.0, driverSeat = 8, passengerSeat = 3, heating = 1, durationMin = 10)
         return MainViewModel(Application(), store, online = false).also { it.showDemoLook(CarBody.IONIQ5, CarPaint.LUCID_BLUE) }
     }
@@ -90,7 +96,19 @@ class DocsTest {
         }
     }
 
-    @Test fun service() = screen {
+    @Test fun service() = screen { ServiceDemo() }
+    @Test fun serviceLower() = screen {
+        // The same page further down.
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier.wrapContentHeight(androidx.compose.ui.Alignment.Top, unbounded = true)
+                    .height(1600.dp).offset(y = (-749).dp),
+            ) { ServiceDemo() }
+        }
+    }
+
+    @Composable
+    private fun ServiceDemo() {
         val today = java.time.LocalDate.now()
         val data = io.github.alamo3.openblue.work.ServiceData(
             delivered = today.minusMonths(11).toEpochDay(),
@@ -139,6 +157,19 @@ class DocsTest {
         // The still picture of the car: 3D can't run here.
         CompositionLocalProvider(androidx.compose.ui.platform.LocalInspectionMode provides true) { HomeScreen(vm, open = {}, onUnlock = {}) }
     } }
+    @Test fun homeIdle() = vm(charging = false).let { vm -> vm.showDemoHistory(); screen {
+        CompositionLocalProvider(androidx.compose.ui.platform.LocalInspectionMode provides true) { HomeScreen(vm, open = {}, onUnlock = {}) }
+    } }
+    @Test fun homeIdleLower() = vm(charging = false).let { vm -> vm.showDemoHistory(); screen {
+        // The same page scrolled to the bottom.
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier.wrapContentHeight(androidx.compose.ui.Alignment.Top, unbounded = true)
+                    .height(1200.dp).offset(y = (-349).dp),
+            ) { CompositionLocalProvider(androidx.compose.ui.platform.LocalInspectionMode provides true) { HomeScreen(vm, open = {}, onUnlock = {}) } }
+        }
+    } }
+    @Test fun chargingIdle() = vm(charging = false).let { vm -> screen { ChargingScreen(vm, onBack = {}) } }
     @Test fun climate() = vm().let { vm -> screen { ClimateScreen(vm, onBack = {}) } }
     @Test fun charging() = vm().let { vm -> screen { ChargingScreen(vm, onBack = {}) } }
     @Test fun climateSeats() = vm().let { vm ->
@@ -154,7 +185,43 @@ class DocsTest {
     @Test fun batteries() = vm().let { vm -> vm.showDemoHistory(); screen { BatteryScreen(vm, onBack = {}) } }
     @Test fun tires() = vm().let { vm -> vm.showDemoHistory(); screen { TiresScreen(vm, onBack = {}) } }
     @Test fun chargelog() = vm().let { vm -> vm.showDemoHistory(); screen { ChargeLogScreen(vm, onBack = {}) } }
-    @Test fun report() = vm().let { vm -> vm.showDemoHistory(); vm.changeGas(3.10, 28.0); screen { ReportScreen(vm, onBack = {}) } }
+    @Test fun report() = demoMonth().let { vm -> screen { ReportScreen(vm, onBack = {}) } }
+    private fun demoMonth() = vm().also { it.showDemoHistory(); it.showDemoMonthTrips(); it.changeGas(3.10, 28.0) }
+
+    @Test fun reportLower() = demoMonth().let { vm -> screen {
+        // The same page further down.
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier.wrapContentHeight(androidx.compose.ui.Alignment.Top, unbounded = true)
+                    .height(1600.dp).offset(y = (-749).dp),
+            ) { ReportScreen(vm, onBack = {}) }
+        }
+    } }
+
+    private fun pdf(page: Int) {
+        val vm = demoMonth()
+        val month = java.time.YearMonth.now()
+        val d = io.github.alamo3.openblue.work.Reports.detail(
+            month, vm.history, vm.chargeLog, vm.trips, vm.chargePrices.packKwh, vm.gasPrice, vm.gasMpg, java.time.ZoneId.systemDefault(),
+        )
+        paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_5.copy(screenWidth = 1080, screenHeight = 1398))
+        paparazzi.snapshot {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val info = io.github.alamo3.openblue.ui.reportInfo(context, vm, month)
+            androidx.compose.foundation.Canvas(androidx.compose.ui.Modifier.fillMaxSize()) {
+                drawContext.canvas.nativeCanvas.apply {
+                    save()
+                    scale(size.width / 612f, size.width / 612f)
+                    io.github.alamo3.openblue.ui.ReportPdf.draw(this, page, d, info)
+                    restore()
+                }
+            }
+        }
+    }
+
+    @Test fun pdfFirst() = pdf(0)
+    @Test fun pdfSecond() = pdf(1)
+
     @Test fun leaveby() = vm().let { vm ->
         vm.saveDeparture(io.github.alamo3.openblue.work.Departure(id = 1, belowC = 0.0, aboveC = (85 - 32) * 5.0 / 9.0, ask = true))
         screen { LeaveByScreen(vm, onBack = {}) }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.EvStation
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Route
@@ -59,45 +60,70 @@ fun ChargingScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
         ) {
             Freshness(st?.updatedAt, Modifier.padding(bottom = 8.dp))
             vm.session?.let { SessionCard(vm, it) }
-            if (st?.charging == true) LiveCharge(st, st.range?.let { vm.units.distanceText(it.toDouble(), st.rangeUnit) })
-
-            // The ring above already shows the level while charging.
-            if (st?.charging != true) {
-                // Battery
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(st?.battery?.let { "$it%" } ?: "–", style = MaterialTheme.typography.displaySmall)
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        st?.range?.let { vm.units.distanceText(it.toDouble(), st.rangeUnit) } ?: "",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = scheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 6.dp),
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                BatteryBar(st?.battery, st?.charging == true, Modifier.fillMaxWidth())
-                if (st != null) {
-                    Text(
+            // Level, state and the start button in one card.
+            Column(
+                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).background(scheme.surfaceContainer).padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                val range = st?.range?.let { vm.units.distanceText(it.toDouble(), st.rangeUnit) }
+                if (st?.charging == true) {
+                    LiveCharge(st, range)
+                } else {
+                    Text(st?.battery?.let { "$it%" } ?: "–", style = MaterialTheme.typography.displayMedium)
+                    if (range != null) Text(range, style = MaterialTheme.typography.titleMedium, color = scheme.onSurfaceVariant)
+                    Spacer(Modifier.height(14.dp))
+                    BatteryBar(st?.battery, false, Modifier.fillMaxWidth())
+                    if (st != null) Text(
                         chargingLine(st),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (st.charging) app.charge else scheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp),
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 10.dp),
                     )
+                }
+                // Start and stop: only the US API has these for ordinary (not paid in-app) charging.
+                if (vm.isUs) {
+                    val on = st?.charging == true
+                    Spacer(Modifier.height(16.dp))
+                    BigButton(
+                        if (on) "Stop Charging" else "Start Charging",
+                        if (on) app.alert else scheme.primary,
+                        if (on) Color.Black else scheme.onPrimary,
+                        enabled = vm.canAct,
+                    ) { vm.carCharging(!on) }
                 }
             }
 
-            // Start and stop: only the US API has these for ordinary (not paid in-app) charging.
-            if (vm.isUs) {
-                val on = st?.charging == true
-                Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (st?.pluggedIn == true || on) "Plugged in" else "Not plugged in, as last reported",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    ActionPill(if (on) "Stop charging" else "Start charging", enabled = vm.canAct, primary = !on) { vm.carCharging(!on) }
+            // Charge limits, side by side like the climate modes.
+            val savedAc = st?.chargeLimitAc ?: 80
+            val savedDc = st?.chargeLimitDc ?: 80
+            var ac by remember { mutableIntStateOf(savedAc) }
+            var dc by remember { mutableIntStateOf(savedDc) }
+            // Follow the car when its limits change (after saving, or set in the car).
+            LaunchedEffect(savedAc, savedDc) {
+                ac = savedAc
+                dc = savedDc
+            }
+            Column(Modifier.fillMaxWidth().padding(top = 14.dp).clip(MaterialTheme.shapes.extraLarge).background(scheme.surfaceContainer).padding(16.dp)) {
+                Text("Charge limits", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Charging stops at these levels. A lower everyday AC limit is easier on the battery; " +
+                        "set it to 100% before a long trip.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                LimitSlider("AC (home and public Level 2)", ac) { ac = it }
+                LimitSlider("DC fast charging", dc) { dc = it }
+                Spacer(Modifier.height(8.dp))
+                BigButton("Save limits", scheme.primary, scheme.onPrimary, enabled = (ac != savedAc || dc != savedDc) && vm.canAct) { vm.setChargeLimits(ac, dc) }
+                if (ac != savedAc || dc != savedDc) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center) {
+                    ActionPill("Undo", primary = false) { ac = savedAc; dc = savedDc }
                 }
             }
+
+            LinkRow(Icons.Rounded.ReceiptLong, "Charging log", "Energy and estimated cost of each charge", Modifier.padding(top = 14.dp)) { open(Route.ChargeLog) }
+            // US accounts have no in-app charging from Hyundai; chargers come from the government's list.
+            if (vm.isUs) LinkRow(Icons.Rounded.Map, "Find a charger", "Nearby stations on a map, with directions", Modifier.padding(top = 10.dp)) { open(Route.Chargers) }
 
             // Charge port — hidden for Hyundai USA (no such control on the US API yet).
             if (!vm.isUs) {
@@ -127,41 +153,6 @@ fun ChargingScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
             }
             }
 
-            HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 16.dp))
-            NavRow(
-                Icons.Rounded.ReceiptLong, "Charging log", "Energy and estimated cost of each charge",
-                onClick = { open(Route.ChargeLog) },
-            )
-
-            // Charge limits
-            HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 16.dp))
-            SectionTitle("Charge limits")
-            Text(
-                "Charging stops at these levels. A lower everyday AC limit is easier on the battery; " +
-                    "set it to 100% before a long trip.",
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant,
-            )
-            val savedAc = st?.chargeLimitAc ?: 80
-            val savedDc = st?.chargeLimitDc ?: 80
-            var ac by remember { mutableIntStateOf(savedAc) }
-            var dc by remember { mutableIntStateOf(savedDc) }
-            // Follow the car when its limits change (after saving, or set in the car).
-            LaunchedEffect(savedAc, savedDc) {
-                ac = savedAc
-                dc = savedDc
-            }
-            LimitSlider("AC (home and public Level 2)", ac) { ac = it }
-            LimitSlider("DC fast charging", dc) { dc = it }
-            val changed = ac != savedAc || dc != savedDc
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
-                if (changed) {
-                    ActionPill("Undo", enabled = true, primary = false) { ac = savedAc; dc = savedDc }
-                    Spacer(Modifier.width(8.dp))
-                }
-                ActionPill("Save limits", enabled = changed && vm.canAct) { vm.setChargeLimits(ac, dc) }
-            }
-
             // Preconditioning — hidden for Hyundai USA (not on the US API yet).
             if (!vm.isUs) {
             HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 20.dp))
@@ -174,13 +165,6 @@ fun ChargingScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
                     if (pre == null) " The car doesn't report whether it's on." else "",
                 pre == true,
             ) { on -> if (vm.canAct) vm.batteryPreconditioning(on) }
-            }
-
-            // US accounts have no in-app charging from Hyundai; chargers come from the government's list.
-            if (vm.isUs) {
-                HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))
-                SectionTitle("Public charging")
-                NavRow(Icons.Rounded.Map, "Find a charger", "Nearby stations on a map, with directions", onClick = { open(Route.Chargers) })
             }
 
             // Hyundai's charging service (read-only for now); Kia has no in-app charging.

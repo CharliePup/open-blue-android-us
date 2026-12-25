@@ -28,6 +28,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.alamo3.openblue.MainViewModel
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.alamo3.openblue.work.History
 import io.github.alamo3.openblue.work.Reading
 import java.time.LocalDate
@@ -52,12 +63,45 @@ fun DataScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit) {
     val st = vm.status?.let { CarStatus.from(it, vm.tempTable) }
     Page("Data", onBack) {
         Freshness(st?.updatedAt)
-        NavRow(Icons.Rounded.EvStation, "Charging log", "Energy and cost by month", onClick = { open(Route.ChargeLog) })
-        NavRow(Icons.Rounded.Bolt, "Energy", "Each drive's use, and your real range", onClick = { open(Route.Energy) })
-        NavRow(Icons.Rounded.BatteryFull, "Batteries", "Charge, range, 12V and what's lost while parked", onClick = { open(Route.Battery) })
-        NavRow(Icons.Rounded.TireRepair, "Tires", "Pressure over time", onClick = { open(Route.Tires) })
-        NavRow(Icons.Rounded.Summarize, "Monthly report", "A PDF summary with charts", onClick = { open(Route.Report) })
-        NavRow(Icons.Rounded.DirectionsCar, "Vehicle", "Doors, tires and everything the car reports", onClick = { open(Route.Vehicle) })
+        val app = AppTheme.colors
+        val month = YearMonth.now(zone())
+        val charged = vm.chargeLog.filter { YearMonth.from(java.time.Instant.ofEpochMilli(it.end).atZone(zone())) == month }.sumOf { it.kwh }
+        val psi = st?.tirePsi?.filterNotNull().orEmpty()
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            DataCard(Icons.Rounded.EvStation, "Charging log", "%.0f kWh".format(charged), "charged this month", app.charge, Modifier.weight(1f)) { open(Route.ChargeLog) }
+            DataCard(Icons.Rounded.Bolt, "Energy", vm.yourRange()?.let { vm.units.distanceText(it.toDouble(), "mi") } ?: "–", "your real range", app.cool, Modifier.weight(1f)) { open(Route.Energy) }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            DataCard(Icons.Rounded.BatteryFull, "Batteries", st?.battery?.let { "$it%" } ?: "–", st?.battery12v?.let { "12V at $it%" } ?: "charge and 12V", app.charge, Modifier.weight(1f)) { open(Route.Battery) }
+            DataCard(
+                Icons.Rounded.TireRepair, "Tires",
+                if (psi.isEmpty()) "–" else if (psi.min() == psi.max()) "${psi.min()}" else "${psi.min()}–${psi.max()}",
+                "psi", if (st?.tireWarning == true) app.heat else app.charge, Modifier.weight(1f),
+            ) { open(Route.Tires) }
+        }
+        LinkRow(Icons.Rounded.Summarize, "Monthly report", "A PDF summary with charts", Modifier.padding(top = 14.dp)) { open(Route.Report) }
+        LinkRow(Icons.Rounded.DirectionsCar, "Vehicle", "Doors, tires and everything the car reports", Modifier.padding(top = 10.dp)) { open(Route.Vehicle) }
+    }
+}
+
+@Composable
+private fun DataCard(
+    icon: ImageVector, title: String, value: String, note: String, tint: Color, modifier: Modifier, onClick: () -> Unit,
+) {
+    Column(
+        modifier.clip(MaterialTheme.shapes.extraLarge).background(tint.copy(alpha = 0.16f)).clickable(onClick = onClick).padding(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.weight(1f))
+            Icon(Icons.Rounded.ChevronRight, contentDescription = null, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+        Text(value, style = MaterialTheme.typography.headlineMedium, color = tint, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
+        Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     }
 }
 

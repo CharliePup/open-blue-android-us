@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit
 /** Once a day, says which services have come within 500 miles or 30 days. Uses the last status; no calls. */
 class ServiceReminderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        runCatching { ReportArchive.makeDue(applicationContext) }
         val records = ServiceStore(applicationContext)
         val data = records.load()
         val secure = SecureStore(applicationContext)

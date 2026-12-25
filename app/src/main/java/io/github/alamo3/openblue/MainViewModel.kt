@@ -308,6 +308,9 @@ class MainViewModel(
             io.github.alamo3.openblue.work.Notifier.createChannels(getApplication())
             StatusWatchWorker.sync(getApplication(), store)
             io.github.alamo3.openblue.work.ServiceReminderWorker.sync(getApplication())
+            // Don't wait for the daily check if a month has just ended.
+            val app = getApplication<Application>()
+            viewModelScope.launch(Dispatchers.IO) { runCatching { io.github.alamo3.openblue.work.ReportArchive.makeDue(app) } }
             io.github.alamo3.openblue.work.LeaveBy.schedule(getApplication(), store)
         }
     }
@@ -1795,6 +1798,17 @@ class MainViewModel(
         store.gasMpg = mpg
         gasPrice = price
         gasMpg = mpg
+    }
+
+    /** Screenshots: made-up drives across this month. */
+    fun showDemoMonthTrips() {
+        val month = java.time.YearMonth.now()
+        trips = (1..month.lengthOfMonth() step 2).map {
+            io.github.alamo3.openblue.api.EvTrip(
+                start = "%s-%02d 08:10:00".format(month, it), miles = 14.0 + it % 9, totalWh = 5200.0, driveWh = 3900.0 + it % 7 * 200,
+                climateWh = 900.0 + it % 5 * 100, accessoriesWh = 250.0, batteryCareWh = 180.0, regenWh = 800.0 + it % 4 * 90,
+            )
+        }
     }
 
     /** Screenshots: two months of made-up reports. */
