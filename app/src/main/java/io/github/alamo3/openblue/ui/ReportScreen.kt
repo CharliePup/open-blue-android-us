@@ -284,6 +284,7 @@ internal fun reportInfo(context: Context, v: VehicleInfo?, st: CarStatus?, miles
     return ReportInfo(
         name = v?.nickname ?: "Your car", car = listOfNotNull(v?.year, v?.model).joinToString(" "), vin = v?.vin.orEmpty(),
         miles = miles, logo = logo, photo = photo, service = service, checks = checks, created = LocalDate.now(),
+        paint = paint.swatch,
     )
 }
 

@@ -27,6 +27,8 @@ class ReportInfo(
     /** Label, value and whether it needs attention; only for the current month. */
     val checks: List<Triple<String, String, Boolean>>,
     val created: LocalDate,
+    /** The car's paint as ARGB, for the cover band; null keeps it a neutral blue-grey. */
+    val paint: Long? = null,
 )
 
 /** The monthly report as two US Letter pages, drawn with plain canvas calls so it stays sharp. */
@@ -35,7 +37,6 @@ object ReportPdf {
     const val HEIGHT = 792
     const val PAGES = 2
 
-    private const val NAVY = 0xFF0E1B2C.toInt()
     private const val INK = 0xFF1A1D21.toInt()
     private const val GREY = 0xFF6A7178.toInt()
     private const val LINE = 0xFFE3E7EB.toInt()
@@ -92,37 +93,74 @@ object ReportPdf {
     private fun first(pen: Pen, d: MonthDetail, info: ReportInfo) {
         val s = d.summary
         val title = s.month.format(DateTimeFormatter.ofPattern("MMMM yyyy"))
-        pen.box(0f, 0f, WIDTH.toFloat(), 148f, NAVY)
-        info.logo?.let { pen.picture(it, RectF(LEFT, 28f, LEFT + 52f, 80f), 12f) }
-        pen.text(info.name, LEFT + 66f, 50f, 20f, 0xFFFFFFFF.toInt(), true)
-        pen.text("Monthly Vehicle Report", LEFT + 66f, 70f, 11f, 0xFF9DB4CF.toInt())
-        pen.text(title, LEFT, 118f, 26f, 0xFFFFFFFF.toInt(), true)
-        pen.text(listOf(info.car, "VIN ending ${info.vin.takeLast(6)}").joinToString("  ·  "), LEFT, 136f, 9f, 0xFF9DB4CF.toInt())
-        info.photo?.let {
-            val w = 220f
-            val h = w * it.height / it.width
-            pen.picture(it, RectF(RIGHT - w, 140f - h, RIGHT, 140f))
-        }
-
         val f = if (info.miles) 1.0 else 1.609344
         val unit = if (info.miles) "mi" else "km"
         val money = NumberFormat.getCurrencyInstance()
         val b = d.before
-        fun tile(i: Int, label: String, value: String, note: String) {
-            val w = (RIGHT - LEFT - 20f) / 3
-            val x = LEFT + (i % 3) * (w + 10f)
-            val y = 166f + (i / 3) * 70f
-            pen.box(x, y, x + w, y + 62f, PANEL, 8f)
-            pen.text(label.uppercase(), x + 10f, y + 17f, 7.5f, GREY, true)
-            pen.text(value, x + 10f, y + 40f, 18f, bold = true)
-            pen.text(note, x + 10f, y + 54f, 8f, GREY)
+
+        // Cover: a band in a pale wash of the car's paint, with the month told in one line.
+        val tint = info.paint?.toInt() ?: 0xFF9DB4C4.toInt()
+        pen.p.shader = android.graphics.LinearGradient(
+            0f, 0f, WIDTH.toFloat(), 160f, mix(tint, 0xFFFFFFFF.toInt(), 0.82f), mix(tint, 0xFFFFFFFF.toInt(), 0.35f), android.graphics.Shader.TileMode.CLAMP,
+        )
+        pen.c.drawRect(0f, 0f, WIDTH.toFloat(), 160f, pen.p)
+        pen.p.shader = null
+        info.photo?.let {
+            val w = 240f
+            val h = w * it.height / it.width
+            pen.picture(it, RectF(RIGHT - w + 10f, 156f - h, RIGHT + 10f, 156f))
         }
-        tile(0, "Distance", "%,.0f %s".format(s.miles * f, unit), change(s.miles, b?.miles))
-        tile(1, "Energy added", "%.0f kWh".format(s.kwh), change(s.kwh, b?.kwh))
-        tile(2, "Charging cost", s.cost?.let(money::format) ?: "–", if (s.unpaid > 0) "${s.unpaid} public without a total" else change(s.cost, b?.cost))
-        tile(3, "Efficiency", s.milesPerKwh?.let { "%.1f %s/kWh".format(it * f, unit) } ?: "–", change(s.milesPerKwh, b?.milesPerKwh))
-        tile(4, "Charges", "${s.charges}", if (d.drives > 0) "${d.drives} drives recorded" else " ")
-        tile(5, "Saved over gas", s.saved?.let(money::format) ?: "–", if (s.saved == null) "Add a gas price in the app" else "against your gas car")
+        info.logo?.let { pen.picture(it, RectF(LEFT, 26f, LEFT + 28f, 54f), 7f) }
+        pen.text("${info.name}  ·  $title", LEFT + (if (info.logo != null) 38f else 0f), 45f, 11f, INK, true)
+        val miles = s.miles * f
+        val headline = if (s.cost != null && miles > 0) "%,.0f %s for %s".format(miles, unit, money.format(s.cost)) else "%,.0f %s driven".format(miles, unit)
+        pen.text(headline, LEFT, 92f, 30f, INK, true)
+        val story = listOfNotNull(
+            s.saved?.takeIf { it > 0 }?.let { "${money.format(it)} less than a gas car." },
+            d.places.maxByOrNull { it.kwh }?.takeIf { it.kwh > 0 }?.let {
+                "Most charging was " + when (it.place) {
+                    io.github.alamo3.openblue.work.ChargePlace.HOME -> "at home."
+                    io.github.alamo3.openblue.work.ChargePlace.WORK -> "at work."
+                    io.github.alamo3.openblue.work.ChargePlace.PUBLIC -> "at public chargers."
+                }
+            },
+        )
+        // One sentence a line, so the story stays clear of the car photo on the right.
+        story.forEachIndexed { i, line -> pen.text(line, LEFT, 113f + i * 14f, 11f, 0xFF3B4B58.toInt()) }
+        pen.text(listOf(info.car, "VIN ending ${info.vin.takeLast(6)}").joinToString("  ·  "), LEFT, 148f, 8.5f, 0xFF4F5E6A.toInt())
+
+        // Three figures large, each against last month, then three smaller ones.
+        fun big(i: Int, label: String, value: String, note: String, noteColor: Int) {
+            val w = (RIGHT - LEFT - 20f) / 3
+            val x = LEFT + i * (w + 10f)
+            val y = 176f
+            pen.box(x, y, x + w, y + 70f, PANEL, 10f)
+            pen.text(label, x + 12f, y + 18f, 9f, GREY)
+            pen.text(value, x + 12f, y + 45f, 22f, bold = true)
+            pen.text(note, x + 12f, y + 60f, 8f, noteColor)
+        }
+        fun small(i: Int, label: String, value: String, note: String) {
+            val w = (RIGHT - LEFT - 20f) / 3
+            val x = LEFT + i * (w + 10f)
+            val y = 254f
+            pen.box(x, y, x + w, y + 46f, PANEL, 10f)
+            pen.text(label, x + 12f, y + 16f, 8.5f, GREY)
+            pen.text(value, x + 12f, y + 33f, 13f, bold = true)
+            pen.text(note, x + w - 10f, y + 33f, 7.5f, GREY, align = Paint.Align.RIGHT)
+        }
+        // Green where the change is good for you, orange where it isn't; distance is neither.
+        fun tone(now: Double?, before: Double?, upIsGood: Boolean): Int {
+            if (now == null || before == null || before == 0.0 || kotlin.math.abs(now - before) / before < 0.005) return GREY
+            return if ((now > before) == upIsGood) GREEN else ORANGE
+        }
+        big(0, "Distance", "%,.0f %s".format(miles, unit), change(s.miles, b?.miles), GREY)
+        big(1, "Charging cost", s.cost?.let(money::format) ?: "–",
+            if (s.unpaid > 0) "${s.unpaid} public without a total" else change(s.cost, b?.cost),
+            if (s.unpaid > 0) GREY else tone(s.cost, b?.cost, upIsGood = false))
+        big(2, "Efficiency", s.milesPerKwh?.let { "%.1f %s/kWh".format(it * f, unit) } ?: "–", change(s.milesPerKwh, b?.milesPerKwh), tone(s.milesPerKwh, b?.milesPerKwh, upIsGood = true))
+        small(0, "Energy added", "%.0f kWh".format(s.kwh), change(s.kwh, b?.kwh).take(22))
+        small(1, "Charges", "${s.charges}", if (d.drives > 0) "${d.drives} drives" else "")
+        small(2, "Saved over gas", s.saved?.let(money::format) ?: "–", if (s.saved == null) "Add a gas price" else "vs your gas car")
 
         pen.heading("Daily distance ($unit)", LEFT, 328f)
         bars(pen, d.dailyMiles.map { it * f }, LEFT, 338f, RIGHT, 448f, BLUE, s.month.lengthOfMonth())
@@ -146,10 +184,11 @@ object ReportPdf {
         val month = d.summary.month
         val f = if (info.miles) 1.0 else 1.609344
         val unit = if (info.miles) "mi" else "km"
-        pen.box(0f, 0f, WIDTH.toFloat(), 46f, NAVY)
+        val tint = info.paint?.toInt() ?: 0xFF9DB4C4.toInt()
+        pen.box(0f, 0f, WIDTH.toFloat(), 46f, mix(tint, 0xFFFFFFFF.toInt(), 0.72f))
         info.logo?.let { pen.picture(it, RectF(LEFT, 11f, LEFT + 24f, 35f), 6f) }
-        pen.text("${info.name}  ·  ${month.format(DateTimeFormatter.ofPattern("MMMM yyyy"))}", LEFT + 34f, 28f, 11f, 0xFFFFFFFF.toInt(), true)
-        pen.text("Vehicle health and trends", RIGHT, 28f, 9f, 0xFF9DB4CF.toInt(), align = Paint.Align.RIGHT)
+        pen.text("${info.name}  ·  ${month.format(DateTimeFormatter.ofPattern("MMMM yyyy"))}", LEFT + 34f, 28f, 11f, INK, true)
+        pen.text("Vehicle health and trends", RIGHT, 28f, 9f, 0xFF3B4B58.toInt(), align = Paint.Align.RIGHT)
 
         val days = month.lengthOfMonth()
         pen.heading("Battery level (%)", LEFT, 76f)
@@ -169,9 +208,11 @@ object ReportPdf {
         var y = 344f
         pen.heading("Summary", LEFT, y)
         y += 8f
-        fun row(label: String, value: String, color: Int = INK) {
+        fun row(label: String, value: String, color: Int = INK, dot: Int? = null) {
             y += 18f
-            pen.text(label, LEFT, y, 10f, GREY)
+            // A health check gets a green or orange dot, so the page reads as a checklist.
+            if (dot != null) pen.box(LEFT, y - 6.5f, LEFT + 7f, y + 0.5f, dot, 3.5f)
+            pen.text(label, LEFT + (if (dot != null) 13f else 0f), y, 10f, GREY)
             pen.text(value, RIGHT, y, 10f, color, align = Paint.Align.RIGHT)
             pen.box(LEFT, y + 5f, RIGHT, y + 5.6f, LINE)
         }
@@ -186,7 +227,7 @@ object ReportPdf {
             y += 34f
             pen.heading("Latest health check", LEFT, y)
             y += 8f
-            info.checks.forEach { (label, value, attention) -> row(label, value, if (attention) ORANGE else GREEN) }
+            info.checks.forEach { (label, value, attention) -> (if (attention) ORANGE else GREEN).let { row(label, value, it, dot = it) } }
         }
         y += 34f
         pen.heading("Service this month", LEFT, y)
@@ -196,6 +237,12 @@ object ReportPdf {
             pen.text("No service recorded.", LEFT, y, 10f, GREY)
         } else info.service.take(5).forEach { y += 18f; pen.text(it, LEFT, y, 10f) }
         pen.text("Created ${info.created.format(DateTimeFormatter.ofPattern("MMM d, yyyy"))}", RIGHT, 740f, 8f, GREY, align = Paint.Align.RIGHT)
+    }
+
+    /** [a] moved toward [b] by [t] (0 keeps a, 1 gives b), channel by channel. */
+    private fun mix(a: Int, b: Int, t: Float): Int {
+        fun ch(shift: Int) = (((a shr shift) and 0xFF) * (1 - t) + ((b shr shift) and 0xFF) * t).toInt().coerceIn(0, 255)
+        return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
     }
 
     private fun change(now: Double?, before: Double?): String {
@@ -223,8 +270,25 @@ object ReportPdf {
         axis(pen, t + 6f, b - 12f, l, r, 0.0, top)
         val left = l + 26f
         val slot = (r - left) / days
+        val peak = values.indices.maxByOrNull { values[it] }?.takeIf { values[it] > 0 }
+        fun yOf(v: Double) = (b - 12f - (v / top) * (b - t - 18f)).toFloat()
         values.forEachIndexed { i, v ->
-            if (v > 0) pen.box(left + i * slot + 1.5f, (b - 12f - (v / top) * (b - t - 18f)).toFloat(), left + (i + 1) * slot - 1.5f, b - 12f, color, 2f)
+            // The busiest day is drawn darker and labelled with its value.
+            if (v > 0) pen.box(left + i * slot + 1.5f, yOf(v), left + (i + 1) * slot - 1.5f, b - 12f, if (i == peak) mix(color, INK, 0.35f) else color, 3f)
+        }
+        peak?.let { i -> pen.text("%.0f".format(values[i]), left + (i + 0.5f) * slot, yOf(values[i]) - 3f, 7.5f, INK, true, Paint.Align.CENTER) }
+        // A dashed line at the average of the days with any value.
+        val active = values.filter { it > 0 }
+        if (active.size >= 2) {
+            val y = yOf(active.average())
+            pen.p.style = Paint.Style.STROKE
+            pen.p.strokeWidth = 0.8f
+            pen.p.color = INK
+            pen.p.pathEffect = android.graphics.DashPathEffect(floatArrayOf(3f, 2.5f), 0f)
+            pen.c.drawLine(left, y, r, y, pen.p)
+            pen.p.pathEffect = null
+            pen.p.style = Paint.Style.FILL
+            pen.text("avg %.0f".format(active.average()), r, y - 3f, 7f, GREY, align = Paint.Align.RIGHT)
         }
         dayLabels(pen, left, r, b, days)
     }
