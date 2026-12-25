@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.EvStation
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.ReceiptLong
