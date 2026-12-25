@@ -52,3 +52,6 @@ top-down orthographic render (`res/drawable-nodpi/car_still_<kind>.webp`, `car_t
 
 7. `glassroof.py car.glb` cuts the fixed glass roof out of the painted roof (no Blender needed).
    The flat renders were darkened over the same outline to match.
+
+8. `strays.py car.glb` (after `rig.py`, no Blender needed) returns loose trim, seat pieces and the
+   sill wedge from the doors and tailgate to the body, and puts the nose emblem on the hood.

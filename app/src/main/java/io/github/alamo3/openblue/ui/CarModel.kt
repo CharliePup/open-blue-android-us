@@ -152,6 +152,14 @@ private class CarRenderer(
     private val partEntities = mutableMapOf<Int, Part>()
     /** Parts the user has tapped, shown the other way round from what the car reports. Only the picture moves. */
     private val tapped = mutableSetOf<Part>()
+
+    /** The parts the picture shows open, for effects drawn over it. */
+    var shownOpen by mutableStateOf(emptySet<Part>())
+        private set
+
+    private fun refreshShownOpen() {
+        shownOpen = Part.entries.filter { it.isOpen(pose) != (it in tapped) }.toSet()
+    }
     private var shadowEntity = 0
 
     // Camera motion: the user's drag and fling, and automatic swings toward what changed.
@@ -167,6 +175,7 @@ private class CarRenderer(
             field = next
             // News from the car about a part wins over what was tapped.
             Part.entries.filter { it.isOpen(prev) != it.isOpen(next) }.forEach { tapped.remove(it) }
+            refreshShownOpen()
             if (!hasPose) {
                 hasPose = true
                 if (next.pluggedIn) jump(CarCamera.PORT_AZIMUTH)
@@ -338,6 +347,7 @@ private class CarRenderer(
             if (destroyed) return@pick
             val part = partEntities[hit.renderable] ?: return@pick
             if (!tapped.remove(part)) tapped.add(part)
+            refreshShownOpen()
         }
     }
 
@@ -559,7 +569,7 @@ fun Car3D(pose: CarPose, modifier: Modifier = Modifier, body: CarBody = CarBody.
                     modifier = Modifier.fillMaxSize(),
                 )
                 val still = remember(shape) { CarCamera(shape) }
-                CarEffects(still, pose.climate, pose.defrost, pose.charging, { 1f }, Modifier.fillMaxSize(), ownsCamera = true, shape = shape, tailgateOpen = Part.TAILGATE.isOpen(pose))
+                CarEffects(still, pose.climate, pose.defrost, pose.charging, { 1f }, Modifier.fillMaxSize(), ownsCamera = true, shape = shape, tailgateOpen = Part.TAILGATE.isOpen(pose), hoodOpen = Part.HOOD.isOpen(pose))
             }
         }
         return
@@ -590,7 +600,7 @@ fun Car3D(pose: CarPose, modifier: Modifier = Modifier, body: CarBody = CarBody.
             modifier = Modifier.fillMaxSize(),
         )
         renderer?.let { r ->
-            CarEffects(r.camera, pose.climate, pose.defrost, pose.charging, { r.cablePlugged }, Modifier.fillMaxSize(), shape = shape, tailgateOpen = Part.TAILGATE.isOpen(pose))
+            CarEffects(r.camera, pose.climate, pose.defrost, pose.charging, { r.cablePlugged }, Modifier.fillMaxSize(), shape = shape, tailgateOpen = Part.TAILGATE in r.shownOpen, hoodOpen = Part.HOOD in r.shownOpen)
         }
     } }
 }
