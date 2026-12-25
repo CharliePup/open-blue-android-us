@@ -1,6 +1,7 @@
 package io.github.alamo3.openblue
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -183,7 +184,43 @@ class DocsTest {
     @Test fun batteries() = vm().let { vm -> vm.showDemoHistory(); screen { BatteryScreen(vm, onBack = {}) } }
     @Test fun tires() = vm().let { vm -> vm.showDemoHistory(); screen { TiresScreen(vm, onBack = {}) } }
     @Test fun chargelog() = vm().let { vm -> vm.showDemoHistory(); screen { ChargeLogScreen(vm, onBack = {}) } }
-    @Test fun report() = vm().let { vm -> vm.showDemoHistory(); vm.changeGas(3.10, 28.0); screen { ReportScreen(vm, onBack = {}) } }
+    @Test fun report() = demoMonth().let { vm -> screen { ReportScreen(vm, onBack = {}) } }
+    private fun demoMonth() = vm().also { it.showDemoHistory(); it.showDemoMonthTrips(); it.changeGas(3.10, 28.0) }
+
+    @Test fun reportLower() = demoMonth().let { vm -> screen {
+        // The same page further down.
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier.wrapContentHeight(androidx.compose.ui.Alignment.Top, unbounded = true)
+                    .height(1600.dp).offset(y = (-749).dp),
+            ) { ReportScreen(vm, onBack = {}) }
+        }
+    } }
+
+    private fun pdf(page: Int) {
+        val vm = demoMonth()
+        val month = java.time.YearMonth.now()
+        val d = io.github.alamo3.openblue.work.Reports.detail(
+            month, vm.history, vm.chargeLog, vm.trips, vm.chargePrices.packKwh, vm.gasPrice, vm.gasMpg, java.time.ZoneId.systemDefault(),
+        )
+        paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_5.copy(screenWidth = 1080, screenHeight = 1398))
+        paparazzi.snapshot {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val info = io.github.alamo3.openblue.ui.reportInfo(context, vm, month)
+            androidx.compose.foundation.Canvas(androidx.compose.ui.Modifier.fillMaxSize()) {
+                drawContext.canvas.nativeCanvas.apply {
+                    save()
+                    scale(size.width / 612f, size.width / 612f)
+                    io.github.alamo3.openblue.ui.ReportPdf.draw(this, page, d, info)
+                    restore()
+                }
+            }
+        }
+    }
+
+    @Test fun pdfFirst() = pdf(0)
+    @Test fun pdfSecond() = pdf(1)
+
     @Test fun leaveby() = vm().let { vm ->
         vm.saveDeparture(io.github.alamo3.openblue.work.Departure(id = 1, belowC = 0.0, aboveC = (85 - 32) * 5.0 / 9.0, ask = true))
         screen { LeaveByScreen(vm, onBack = {}) }

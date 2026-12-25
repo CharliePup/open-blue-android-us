@@ -1797,6 +1797,17 @@ class MainViewModel(
         gasMpg = mpg
     }
 
+    /** Screenshots: made-up drives across this month. */
+    fun showDemoMonthTrips() {
+        val month = java.time.YearMonth.now()
+        trips = (1..month.lengthOfMonth() step 2).map {
+            io.github.alamo3.openblue.api.EvTrip(
+                start = "%s-%02d 08:10:00".format(month, it), miles = 14.0 + it % 9, totalWh = 5200.0, driveWh = 3900.0 + it % 7 * 200,
+                climateWh = 900.0 + it % 5 * 100, accessoriesWh = 250.0, batteryCareWh = 180.0, regenWh = 800.0 + it % 4 * 90,
+            )
+        }
+    }
+
     /** Screenshots: two months of made-up reports. */
     fun showDemoHistory() {
         val now = System.currentTimeMillis()

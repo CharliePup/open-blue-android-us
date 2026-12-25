@@ -406,11 +406,14 @@ internal fun RoundStep(icon: ImageVector, description: String, onClick: () -> Un
 
 /** A value with − on its left and + on its right. */
 @Composable
-internal fun Stepper(less: String, more: String, onLess: () -> Unit, onMore: () -> Unit, value: @Composable () -> Unit) {
+internal fun Stepper(
+    less: String, more: String, onLess: () -> Unit, onMore: () -> Unit,
+    lessIcon: ImageVector = Icons.Rounded.Remove, moreIcon: ImageVector = Icons.Rounded.Add, value: @Composable () -> Unit,
+) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        RoundStep(Icons.Rounded.Remove, less, onLess)
+        RoundStep(lessIcon, less, onLess)
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) { value() }
-        RoundStep(Icons.Rounded.Add, more, onMore)
+        RoundStep(moreIcon, more, onMore)
     }
 }
 
