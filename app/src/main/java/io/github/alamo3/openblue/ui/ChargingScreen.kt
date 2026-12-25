@@ -388,7 +388,7 @@ internal fun ChargeGauge(st: CarStatus?, range: String?) {
     // The car doesn't say AC or DC; over 25 kW can only be DC fast charging (as the charging log judges it).
     val dcNow = charging && (st?.chargeKw ?: 0.0) > 25
     val limit = (if (dcNow) st?.chargeLimitDc else st?.chargeLimitAc) ?: st?.chargeLimitDc
-    val level by androidx.compose.animation.core.animateFloatAsState((st?.battery ?: 0) / 100f, androidx.compose.animation.core.tween(900), label = "gauge")
+    val level by androidx.compose.animation.core.animateFloatAsState((st?.battery ?: 0) / 100f, FILL, label = "gauge")
     val fill = if (charging) app.charge else if ((st?.battery ?: 100) <= 15) app.alert else scheme.primary
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(240.dp), contentAlignment = Alignment.Center) {

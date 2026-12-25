@@ -499,9 +499,11 @@ private fun RoundTile(
             label = "busyAngle",
         ).value
     } else 0f
+    // On (locked, climate running), the circle springs into a rounded square; it stays round while busy so the ring fits.
+    val corner by androidx.compose.animation.core.animateDpAsState(if (on && !busy) 20.dp else 32.dp, MORPH, label = "tileCorner")
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.size(64.dp).clip(CircleShape).background(bg).pressable(enabled, onLongClick, onClick)
+            Modifier.size(64.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(corner)).background(bg).pressable(enabled, onLongClick, onClick)
                 .drawBehind {
                     val stroke = 3.dp.toPx()
                     if (busy) drawArc(
@@ -509,11 +511,26 @@ private fun RoundTile(
                         topLeft = androidx.compose.ui.geometry.Offset(stroke / 2, stroke / 2),
                         size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
                         style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
-                    ) else if (on) drawCircle(accent.copy(alpha = 0.45f), radius = size.minDimension / 2 - 1.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+                    ) else if (on) {
+                        val inset = 0.75.dp.toPx()
+                        drawRoundRect(
+                            accent.copy(alpha = 0.45f), topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+                            size = androidx.compose.ui.geometry.Size(size.width - 2 * inset, size.height - 2 * inset),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner.toPx() - inset),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()),
+                        )
+                    }
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = if (enabled) fg else scheme.onSurfaceVariant, modifier = Modifier.size(26.dp))
+            androidx.compose.animation.AnimatedContent(
+                icon,
+                transitionSpec = {
+                    (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) + androidx.compose.animation.scaleIn(ICON_POP, 0.6f)) togetherWith
+                        androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
+                },
+                label = "tileIcon",
+            ) { i -> Icon(i, contentDescription = null, tint = if (enabled) fg else scheme.onSurfaceVariant, modifier = Modifier.size(26.dp)) }
         }
         Text(
             label, style = MaterialTheme.typography.labelMedium, maxLines = 1,
