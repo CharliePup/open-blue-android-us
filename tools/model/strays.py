@@ -126,8 +126,8 @@ for node in g["nodes"]:
         if node["name"] == "tailgate":
             # The trim on the trunk's side walls, which only looks like part of the hatch.
             if np.abs(pts[:, 0]).min() > 0.6 and pts[:, 1].max() < 1.12 and pts[:, 2].min() > -1.95: stray.append(name)
-        # Sticking out past the panel, or deep inside the cabin: seat and dashboard pieces.
-        elif (~hit).mean() > 0.35 or np.abs(pts[:, 0]).max() < 0.69: stray.append(name)
+        # Sticking out past the panel, or deep inside the cabin: seat and dashboard pieces, and the arch-shaped seal.
+        elif (~hit).mean() > 0.35 or np.abs(pts[:, 0]).max() < 0.72: stray.append(name)
     gone = np.isin(label, stray)
     if node["name"] in ("door_rl", "door_rr"):
         # The wedge of sill cladding ahead of the rear wheel stays on the car.
