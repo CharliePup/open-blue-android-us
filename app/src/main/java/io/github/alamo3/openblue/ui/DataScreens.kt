@@ -41,6 +41,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.alamo3.openblue.work.History
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import io.github.alamo3.openblue.work.Reading
 import java.time.LocalDate
 import java.time.YearMonth
@@ -205,19 +210,73 @@ fun BatteryScreen(vm: MainViewModel, onBack: () -> Unit) {
         val drains = History.drains(list)
         val byDay = drains.groupBy { History.day(it.at, zone()) }.toSortedMap()
         val lost = byDay.values.map { d -> d.sumOf { (if (which == Which.HV) it.battery else it.v12) }.toDouble() }
-        BarChart(byDay.keys.map { it.format(DateTimeFormatter.ofPattern("MMM d")) }, lost, { "${it.toInt()}%" })
-        val hours = drains.sumOf { it.hours }
-        if (hours >= 24) Text(
-            "About %.1f%% a day over this time.".format(lost.sum() / (hours / 24)),
-            style = MaterialTheme.typography.bodyMedium,
-        )
+        ParkedLoss(byDay.keys.toList(), lost, drains.sumOf { it.hours })
         Text(
-            "Counted between reports where the car didn't move or charge. The car rounds to whole percent, so short stretches are rough.",
+            "Counted between reports where the car didn't move or charge. The car rounds to whole percent, so a single day is rough; the average is the number to watch.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
         )
     }
 }
 
+/**
+ * The days in [lost] that stand out from the [perDay] average: at least one and a half points
+ * above it and at least double it, so whole-percent rounding alone never flags a day.
+ */
+internal fun standoutDays(lost: List<Double>, perDay: Double): List<Int> =
+    lost.indices.filter { lost[it] >= perDay + 1.5 && lost[it] >= perDay * 2 }
+
+/**
+ * Battery lost while parked as one figure, the average a day, over a strip with a dot for each day.
+ * Ordinary days are small grey dots near the dashed average; days that stand out are larger orange
+ * dots with their value, and are named underneath.
+ */
+@Composable
+private fun ParkedLoss(days: List<LocalDate>, lost: List<Double>, hours: Double) {
+    if (days.isEmpty() || hours < 24) {
+        Text(
+            "Not enough parked time yet. This fills in after the car has sat for a day or more.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    val perDay = lost.sum() / (hours / 24)
+    val standout = standoutDays(lost, perDay)
+    val app = AppTheme.colors
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val ink = MaterialTheme.colorScheme.onSurface
+    Row(verticalAlignment = Alignment.Bottom) {
+        Text("%.1f%%".format(perDay), style = MaterialTheme.typography.displaySmall, color = ink)
+        Text(" a day on average", style = MaterialTheme.typography.bodyLarge, color = muted, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
+    }
+    val measurer = rememberTextMeasurer()
+    val label = MaterialTheme.typography.labelSmall
+    Canvas(Modifier.fillMaxWidth().height(84.dp).padding(vertical = 8.dp)) {
+        val top = 16.dp.toPx()
+        val bottom = size.height - 4.dp.toPx()
+        val most = maxOf(lost.max(), perDay * 2, 2.0)
+        fun y(v: Double) = (bottom - (v / most) * (bottom - top)).toFloat()
+        fun x(i: Int) = if (days.size == 1) size.width / 2 else 6.dp.toPx() + i * (size.width - 12.dp.toPx()) / (days.size - 1)
+        drawLine(muted.copy(alpha = 0.6f), Offset(0f, y(perDay)), Offset(size.width, y(perDay)), 1.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))
+        lost.forEachIndexed { i, v ->
+            if (i in standout) return@forEachIndexed
+            drawCircle(muted.copy(alpha = 0.55f), 3.dp.toPx(), Offset(x(i), y(v)))
+        }
+        standout.forEach { i ->
+            val c = Offset(x(i), y(lost[i]))
+            drawCircle(app.warn, 5.dp.toPx(), c)
+            val t = measurer.measure("${lost[i].toInt()}%", label.copy(color = app.warn))
+            val tx = (c.x - t.size.width / 2).coerceIn(0f, size.width - t.size.width)
+            drawText(t, topLeft = Offset(tx, (c.y - 7.dp.toPx() - t.size.height).coerceAtLeast(0f)))
+        }
+    }
+    val fmt = DateTimeFormatter.ofPattern("MMM d")
+    Text(
+        if (standout.isEmpty()) "No day stood out from the average."
+        else "Higher on " + standout.joinToString { "${days[it].format(fmt)} (${lost[it].toInt()}%)" } + ". A long climate run, a software update or the car topping up its 12V battery can cause a day like that.",
+        style = MaterialTheme.typography.bodyMedium,
+    )
+}
 
 private val WHEELS = listOf("Front left", "Front right", "Rear left", "Rear right")
 
