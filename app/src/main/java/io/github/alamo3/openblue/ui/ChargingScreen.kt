@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Box
 import io.github.alamo3.openblue.MainViewModel
+import kotlin.math.roundToInt
 
 /**
  * Charging: battery and charge state, the charge port door, AC and DC charge limits, and battery

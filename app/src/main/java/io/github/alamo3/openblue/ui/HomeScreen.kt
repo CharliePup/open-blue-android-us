@@ -93,6 +93,7 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
                 ) { Icon(Icons.Rounded.Settings, contentDescription = "Settings") }
             }
 
+            val isEv = v?.fuelKindCode.equals("E", ignoreCase = true)
             // Battery, range and the car in one card, with the controls under it.
             Spacer(Modifier.height(16.dp))
             Column(
@@ -139,7 +140,6 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
                 Car3D(st.toPose(vm.editor.tempC), Modifier.fillMaxWidth().height(210.dp), body = vm.carBody, paint = vm.carPaint)
 
             // One-tap controls, three to a row.
-            val isEv = v?.fuelKindCode.equals("E", ignoreCase = true)
             val buttons = buildMap<HomeButton, @Composable (Modifier) -> Unit> {
                 put(HomeButton.LOCK) { m ->
                     Tile(Icons.Rounded.Lock, "Lock", st?.locked == true, m, accent = app.charge, enabled = vm.canAct, onClick = { vm.lock() })
