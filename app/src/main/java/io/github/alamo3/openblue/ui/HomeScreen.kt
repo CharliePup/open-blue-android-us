@@ -22,6 +22,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.NearMe
+import androidx.compose.material.icons.rounded.MoreHoriz
+import io.github.alamo3.openblue.CommandProgress
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.Air
@@ -73,6 +75,7 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
     val v = vm.vehicle
     val caps = vm.caps
     var hornDialog by remember { mutableStateOf(false) }
+    var showMore by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(Unit) { vm.refreshWeather() }
 
     PullToRefreshBox(isRefreshing = vm.refreshing, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize()) {
@@ -88,48 +91,73 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
             StatusChips(vm, st, open)
 
             val isEv = v?.fuelKindCode.equals("E", ignoreCase = true)
-            Column(Modifier.fillMaxWidth()) {
-            // One-tap controls, three to a row.
-            val buttons = buildMap<HomeButton, @Composable (Modifier) -> Unit> {
-                put(HomeButton.LOCK) { m ->
-                    Tile(Icons.Rounded.Lock, "Lock", st?.locked == true, m, accent = app.charge, enabled = vm.canAct, onClick = { vm.lock() })
-                }
-                put(HomeButton.CLIMATE) { m ->
-                    // Tap opens the climate screen; press and hold starts or stops with the last settings.
-                    val climateOn = st?.climateOn == true
-                    Tile(Icons.Rounded.Air, if (climateOn) (st?.setTempC?.let { c -> "${vm.units.setPoint(c)}° on" } ?: "On") else "Climate", climateOn, m, accent = if ((st?.setTempC ?: vm.editor.tempC) >= 20) app.heat else app.cool, onLongClick = { if (vm.canAct) { if (climateOn) vm.stopClimate() else vm.startClimate() } }, onClick = { open(Route.Climate) })
-                }
-                if (isEv && !vm.isUs) put(HomeButton.PORT) { m ->
-                    val portOpen = st?.chargePortOpen == true
-                    Tile(Icons.Rounded.EvStation, if (portOpen) "Port open" else "Charge port", portOpen, m, accent = app.charge, enabled = vm.canAct, onClick = { vm.chargePort(open = !portOpen) })
-                }
-                put(HomeButton.HORN) { m ->
-                    Tile(Icons.Rounded.Campaign, "Horn & lights", false, m, enabled = vm.canAct, onClick = { hornDialog = true })
-                }
-                if (caps.hasSvm || vm.isUs) put(HomeButton.CAMERA) { m ->
-                    Tile(Icons.Rounded.PhotoCamera, "Camera", false, m, onClick = { open(Route.Camera) })
-                }
-                put(HomeButton.FIND) { m ->
-                    Tile(Icons.Rounded.NearMe, "Find my car", false, m, onClick = { open(Route.FindCar) })
-                }
-                put(HomeButton.WAKE) { m ->
-                    Tile(Icons.Rounded.Sync, "Wake car", false, m, enabled = vm.canAct, onClick = { vm.wakeCar() })
+            // Four round controls: the first three you chose, then More for the rest.
+            val busy = vm.progress?.takeIf { it.stage == CommandProgress.Stage.SENDING || it.stage == CommandProgress.Stage.WAITING }?.action
+            val available = buildList {
+                add(HomeButton.LOCK)
+                add(HomeButton.CLIMATE)
+                if (isEv && !vm.isUs) add(HomeButton.PORT)
+                add(HomeButton.HORN)
+                if (caps.hasSvm || vm.isUs) add(HomeButton.CAMERA)
+                add(HomeButton.FIND)
+                add(HomeButton.WAKE)
+            }
+            val chosen = vm.homeButtons.filter { it in available }
+            val control: @Composable (HomeButton, Modifier) -> Unit = { b, m ->
+                when (b) {
+                    HomeButton.LOCK -> {
+                        // One button: it shows the car's state and does the opposite. Unlock still asks who you are.
+                        val locked = st?.locked == true
+                        val known = st?.locked != null
+                        RoundTile(
+                            if (locked || !known) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                            when { !known -> "Lock"; locked -> "Locked"; else -> "Unlocked" },
+                            known, m, accent = if (locked) app.charge else app.warn, enabled = vm.canAct,
+                            busy = busy == CommandProgress.Action.LOCK || busy == CommandProgress.Action.UNLOCK,
+                            onClick = { if (locked) onUnlock() else vm.lock() },
+                        )
+                    }
+                    HomeButton.CLIMATE -> {
+                        // Tap opens the climate screen; press and hold starts or stops with the last settings.
+                        val climateOn = st?.climateOn == true
+                        RoundTile(
+                            Icons.Rounded.Air, if (climateOn) (st?.setTempC?.let { c -> "${vm.units.setPoint(c)}° on" } ?: "On") else "Climate", climateOn, m,
+                            accent = if ((st?.setTempC ?: vm.editor.tempC) >= 20) app.heat else app.cool,
+                            busy = busy == CommandProgress.Action.CLIMATE_START || busy == CommandProgress.Action.CLIMATE_STOP,
+                            onLongClick = { if (vm.canAct) { if (climateOn) vm.stopClimate() else vm.startClimate() } }, onClick = { open(Route.Climate) },
+                        )
+                    }
+                    HomeButton.PORT -> {
+                        val portOpen = st?.chargePortOpen == true
+                        RoundTile(
+                            Icons.Rounded.EvStation, if (portOpen) "Port open" else "Charge port", portOpen, m, accent = app.charge, enabled = vm.canAct,
+                            busy = busy == CommandProgress.Action.PORT_OPEN || busy == CommandProgress.Action.PORT_CLOSE,
+                            onClick = { vm.chargePort(open = !portOpen) },
+                        )
+                    }
+                    HomeButton.HORN -> RoundTile(
+                        Icons.Rounded.Campaign, "Horn & lights", false, m, enabled = vm.canAct,
+                        busy = busy == CommandProgress.Action.HORN || busy == CommandProgress.Action.LIGHTS, onClick = { hornDialog = true },
+                    )
+                    HomeButton.CAMERA -> RoundTile(Icons.Rounded.PhotoCamera, "Camera", false, m, busy = busy == CommandProgress.Action.CAMERA, onClick = { open(Route.Camera) })
+                    HomeButton.FIND -> RoundTile(Icons.Rounded.NearMe, "Find my car", false, m, onClick = { open(Route.FindCar) })
+                    HomeButton.WAKE -> RoundTile(Icons.Rounded.Sync, "Wake car", false, m, enabled = vm.canAct, busy = busy == CommandProgress.Action.WAKE, onClick = { vm.wakeCar() })
                 }
             }
-            val unlock: @Composable (Modifier) -> Unit = { m ->
-                Tile(Icons.Rounded.LockOpen, "Unlock", st?.locked == false, m, accent = app.alert, enabled = vm.canAct, onClick = onUnlock)
-            }
-            // Lock in Settings stands for the pair.
-            val controls = vm.homeButtons.flatMap { b -> listOfNotNull(buttons[b], unlock.takeIf { b == HomeButton.LOCK }) }
-            // Seven or eight go four to a row; a short last row stretches to fill it.
-            val perRow = if (controls.size > 6) 4 else 3
-            Spacer(Modifier.height(10.dp))
-            controls.chunked(perRow).forEach { row ->
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { c -> c(Modifier.weight(1f)) }
+            val onHome = if (chosen.size <= 4 && available.size <= 4) chosen else chosen.take(3)
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                onHome.forEach { b -> control(b, Modifier.weight(1f)) }
+                if (onHome.size < available.size) {
+                    RoundTile(Icons.Rounded.MoreHoriz, "More", false, Modifier.weight(1f), onClick = { showMore = true })
                 }
+                repeat((4 - onHome.size - (if (onHome.size < available.size) 1 else 0)).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
             }
-            }
+            if (showMore) ControlsSheet(
+                available = available, chosen = chosen, control = control,
+                // Keeps any choice this account can't show (like the charge port on US accounts) in the saved list.
+                onArrange = { first -> vm.changeHomeButtons(listOf(first) + vm.homeButtons.filter { it != first }) },
+                onDismiss = { showMore = false },
+            )
             Spacer(Modifier.height(14.dp))
 
             HomeTiles(vm, st, open)
@@ -445,5 +473,99 @@ private fun StatusChip(
         if (icon != null) Icon(icon, contentDescription = null, tint = tint ?: scheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
         if (dot || icon != null) Spacer(Modifier.width(6.dp))
         Text(text, style = MaterialTheme.typography.labelMedium, color = tint ?: scheme.onSurface, maxLines = 1)
+    }
+}
+
+/**
+ * A round control with its label under it. While its command is on the way to the car, a ring
+ * runs round it; [on] fills it with [accent] (locked, climate running, port open).
+ */
+@Composable
+private fun RoundTile(
+    icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, modifier: Modifier,
+    accent: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.primary, enabled: Boolean = true, busy: Boolean = false,
+    onLongClick: (() -> Unit)? = null, onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val bg by androidx.compose.animation.animateColorAsState(if (on) accent.copy(alpha = 0.18f) else scheme.surfaceContainerHigh, androidx.compose.animation.core.tween(240), label = "tileBg")
+    val fg by androidx.compose.animation.animateColorAsState(if (on) accent else scheme.onSurface, androidx.compose.animation.core.tween(240), label = "tileFg")
+    // The ring only animates while a command is on its way, so idle buttons cost nothing.
+    val angle = if (busy) {
+        val spin = androidx.compose.animation.core.rememberInfiniteTransition(label = "busy")
+        spin.animateFloat(
+            0f, 360f,
+            androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1100, easing = androidx.compose.animation.core.LinearEasing)),
+            label = "busyAngle",
+        ).value
+    } else 0f
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(64.dp).clip(CircleShape).background(bg).pressable(enabled, onLongClick, onClick)
+                .drawBehind {
+                    val stroke = 3.dp.toPx()
+                    if (busy) drawArc(
+                        accent, angle - 90f, 100f, false,
+                        topLeft = androidx.compose.ui.geometry.Offset(stroke / 2, stroke / 2),
+                        size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                    ) else if (on) drawCircle(accent.copy(alpha = 0.45f), radius = size.minDimension / 2 - 1.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = if (enabled) fg else scheme.onSurfaceVariant, modifier = Modifier.size(26.dp))
+        }
+        Text(
+            label, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+            color = if (on) scheme.onSurface else scheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+    }
+}
+
+/**
+ * Every control in one sheet. Arrange mode: tap one to put it first; the first three show on Home.
+ * Settings > Appearance > Home buttons still lists the same choices.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ControlsSheet(
+    available: List<HomeButton>, chosen: List<HomeButton>, control: @Composable (HomeButton, Modifier) -> Unit,
+    onArrange: (HomeButton) -> Unit, onDismiss: () -> Unit,
+) {
+    var arranging by remember { mutableStateOf(false) }
+    val ordered = chosen + available.filter { it !in chosen }
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = AppTheme.colors.sheet) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Controls", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                TextButton(onClick = { arranging = !arranging }) { Text(if (arranging) "Done" else "Arrange") }
+            }
+            if (arranging) Text(
+                "Tap a control to put it first. The first three show on Home.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+            ordered.chunked(4).forEach { row ->
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { b ->
+                        if (arranging) {
+                            val place = ordered.indexOf(b)
+                            Box(Modifier.weight(1f)) {
+                                Column(
+                                    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+                                        .clickable { onArrange(b) }
+                                        .padding(vertical = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Text(if (place < 3) "On Home" else " ", style = MaterialTheme.typography.labelSmall, color = AppTheme.colors.charge)
+                                    Text(b.label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                                }
+                            }
+                        } else control(b, Modifier.weight(1f))
+                    }
+                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
     }
 }
