@@ -73,6 +73,7 @@ fun EnergyScreen(vm: MainViewModel, onBack: () -> Unit, today: LocalDate = Local
             Text(
                 when {
                     vm.tripsLoading -> "Asking Hyundai for your drives…"
+                    vm.isKia -> "Kia doesn't send trip energy to this app yet."
                     !vm.isUs -> "Trip energy is only available for US accounts."
                     else -> vm.tripsError ?: "Hyundai hasn't sent any drives for this car yet."
                 },
@@ -155,7 +156,7 @@ fun EnergyScreen(vm: MainViewModel, onBack: () -> Unit, today: LocalDate = Local
                 }
             }
         }
-        OutlinedButton(onClick = { vm.loadTrips() }, enabled = vm.isUs && !vm.tripsLoading, modifier = Modifier.padding(top = 12.dp)) {
+        OutlinedButton(onClick = { vm.loadTrips() }, enabled = vm.isUs && !vm.isKia && !vm.tripsLoading, modifier = Modifier.padding(top = 12.dp)) {
             Text(if (vm.tripsLoading) "Loading…" else "Check for new drives")
         }
     }

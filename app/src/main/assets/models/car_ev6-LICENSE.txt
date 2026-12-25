@@ -1,0 +1,6 @@
+car_ev6.glb and the car_*_ev6_* pictures are made from "Kia EV6 GT" by Nieve5677
+(https://sketchfab.com/niev), licensed under Creative Commons Attribution 4.0
+(https://creativecommons.org/licenses/by/4.0/).
+Source: https://sketchfab.com/3d-models/kia-ev6-gt-8beca15138814680a85c25c5fc02a031
+Changes: doors, hood and tailgate separated, mesh thinned, materials adjusted, ground shadow and
+charging cable added (tools/model/ev6.py and ev6finish.py).

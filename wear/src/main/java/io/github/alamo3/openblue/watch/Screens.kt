@@ -59,7 +59,7 @@ fun CarScreen(
 ) {
     val scroll = rememberScrollState()
     if (car == null || !car.signedIn) {
-        Message(if (car == null) "Open the My IONIQ 5 app on your phone once to connect." else "Sign in to My IONIQ 5 on your phone.")
+        Message(if (car == null) "Open the app on your phone once to connect." else "Sign in on your phone.")
         return
     }
     Scaffold(positionIndicator = { PositionIndicator(scroll) }) {

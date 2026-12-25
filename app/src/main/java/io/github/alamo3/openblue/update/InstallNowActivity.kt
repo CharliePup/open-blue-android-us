@@ -22,7 +22,7 @@ class InstallNowActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState != null) return finish()
         if (!Updater.allowedToInstall(this)) {
-            toast("Allow installs from My IONIQ 5, then tap Install again")
+            toast("Allow installs from ${io.github.alamo3.openblue.ui.AppIcon.name(this)}, then tap Install again")
             runCatching { startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) }
             return finish()
         }

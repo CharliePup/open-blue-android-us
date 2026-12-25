@@ -74,7 +74,8 @@ fun DataScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit) {
         val charged = vm.chargeLog.filter { YearMonth.from(java.time.Instant.ofEpochMilli(it.end).atZone(zone())) == month }.sumOf { it.kwh }
         val psi = st?.tirePsi?.filterNotNull().orEmpty()
         Spacer(Modifier.height(12.dp))
-        ServiceCard(vm) { open(Route.Service) }
+        // The schedule, parts and manual are Hyundai's, for the IONIQ 5.
+            if (!vm.isKia) ServiceCard(vm) { open(Route.Service) }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             DataCard(Icons.Rounded.EvStation, "Charging log", "%.0f kWh".format(charged),

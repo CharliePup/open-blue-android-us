@@ -392,7 +392,7 @@ private fun openExternally(ctx: Context, uri: Uri) {
 /** Hands an https download (an invoice PDF, say) to the system downloader, with the page's cookies. */
 private fun download(ctx: Context, url: String, userAgent: String?, disposition: String?, mime: String?) {
     if (!url.startsWith("https://")) {
-        Toast.makeText(ctx, "My IONIQ 5 can't save this kind of download yet.", Toast.LENGTH_LONG).show()
+        Toast.makeText(ctx, "The app can't save this kind of download yet.", Toast.LENGTH_LONG).show()
         return
     }
     try {

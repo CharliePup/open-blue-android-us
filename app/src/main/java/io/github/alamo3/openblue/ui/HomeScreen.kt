@@ -99,8 +99,8 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
                 add(HomeButton.LOCK)
                 add(HomeButton.CLIMATE)
                 if (isEv && !vm.isUs) add(HomeButton.PORT)
-                add(HomeButton.HORN)
-                if (caps.hasSvm || vm.isUs) add(HomeButton.CAMERA)
+                if (!vm.isKia) add(HomeButton.HORN)
+                if (caps.hasSvm || (vm.isUs && !vm.isKia)) add(HomeButton.CAMERA)
                 add(HomeButton.FIND)
                 add(HomeButton.WAKE)
             }

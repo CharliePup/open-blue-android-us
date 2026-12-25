@@ -258,11 +258,10 @@ internal fun reportInfo(context: Context, vm: MainViewModel, month: YearMonth): 
 
 internal fun reportInfo(context: Context, v: VehicleInfo?, st: CarStatus?, miles: Boolean, paint: CarPaint, month: YearMonth): ReportInfo {
     val logo = runCatching {
-        val icon = if (AppIcon.emblem(context)) R.mipmap.ic_logo_emblem else R.drawable.ic_logo_art
-        val drawable = context.getDrawable(icon)!!
+        val drawable = context.getDrawable(AppIcon.logo(context))!!
         Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888).also { drawable.setBounds(0, 0, 256, 256); drawable.draw(AndroidCanvas(it)) }
     }.getOrNull()
-    val photo = runCatching { BitmapFactory.decodeResource(context.resources, paint.side) }.getOrNull()
+    val photo = runCatching { BitmapFactory.decodeResource(context.resources, CarBody.current(context).sideIn(paint)) }.getOrNull()
     val service = runCatching {
         ServiceStore(context).load().records
             .filter { YearMonth.from(LocalDate.ofEpochDay(it.day)) == month }
@@ -282,6 +281,7 @@ internal fun reportInfo(context: Context, v: VehicleInfo?, st: CarStatus?, miles
         st.battery12v?.let { add(Triple("12V battery", "$it%", it < 60)) }
     }
     return ReportInfo(
+        appName = AppIcon.name(context),
         name = v?.nickname ?: "Your car", car = listOfNotNull(v?.year, v?.model).joinToString(" "), vin = v?.vin.orEmpty(),
         miles = miles, logo = logo, photo = photo, service = service, checks = checks, created = LocalDate.now(),
         paint = paint.swatch,

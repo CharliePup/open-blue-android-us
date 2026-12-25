@@ -56,7 +56,7 @@ class UpdateModel(
             runCatching { withContext(Dispatchers.IO) { io.github.alamo3.openblue.update.Updater.check() } }
                 .onSuccess { r ->
                     update = UpdateUi(release = r.takeIf { it.isNewer }, upToDate = !r.isNewer)
-                    if (quiet && r.isNewer) updateNotice = "My IONIQ 5 ${r.versionName} is available."
+                    if (quiet && r.isNewer) updateNotice = "${io.github.alamo3.openblue.ui.AppIcon.name(app)} ${r.versionName} is available."
                 }
                 .onFailure { update = UpdateUi(error = if (quiet) null else "Couldn't check: ${it.message}") }
         }

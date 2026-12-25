@@ -35,6 +35,8 @@ data class CarSnapshot(
     val lon: Double? = null,
     val locatedAt: Long? = null,
     val miles: Boolean = true,
+    /** The car is a Kia EV6, which has its own icon. */
+    val ev6: Boolean = false,
     /** "7.5 kW" while charging. */
     val power: String? = null,
     /** The location is a parking spot the phone saved. */

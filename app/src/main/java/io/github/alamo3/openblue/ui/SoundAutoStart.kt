@@ -72,7 +72,7 @@ fun SoundAutoStart(vm: MainViewModel) {
     val askBluetooth = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
     val askBluetoothThenPick = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         tick++
-        if (ok) picking = true else vm.sound.soundMessage("My IONIQ 5 needs the Nearby devices permission to see your paired car.")
+        if (ok) picking = true else vm.sound.soundMessage("The app needs the Nearby devices permission to see your paired car.")
     }
     val askBackground = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         tick++

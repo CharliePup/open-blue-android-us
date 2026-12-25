@@ -1,5 +1,6 @@
 package io.github.alamo3.openblue.watch
 
+import android.content.pm.PackageManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
@@ -88,6 +89,20 @@ class CarListener : WearableListenerService() {
     override fun onDataChanged(events: DataEventBuffer) {
         events.filter { it.type == DataEvent.TYPE_CHANGED && it.dataItem.uri.path == WatchLink.STATE }
             .mapNotNull { DataMapItem.fromDataItem(it.dataItem).dataMap.getString(WatchLink.KEY_JSON) }
-            .lastOrNull()?.let { Car.save(this, it) }
+            .lastOrNull()?.let {
+                Car.save(this, it)
+                runCatching { showIcon(Json { ignoreUnknownKeys = true }.decodeFromString<CarSnapshot>(it).ev6) }
+            }
+    }
+
+    private fun showIcon(ev6: Boolean) {
+        fun set(name: String, on: Boolean) {
+            val want = if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            val c = ComponentName(packageName, "io.github.alamo3.openblue.watch.$name")
+            if (packageManager.getComponentEnabledSetting(c) != want) packageManager.setComponentEnabledSetting(c, want, PackageManager.DONT_KILL_APP)
+        }
+        // The new one first, so there's never no icon.
+        set(if (ev6) "Icon_EV6" else "Icon_IONIQ", true)
+        set(if (ev6) "Icon_IONIQ" else "Icon_EV6", false)
     }
 }

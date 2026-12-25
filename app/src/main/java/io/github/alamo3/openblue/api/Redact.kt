@@ -22,7 +22,7 @@ object Redact {
         "address", "street", "streetaddress", "postalcode", "zip", "zipcode", "city", "province", "state",
         "lat", "lon", "lng", "latitude", "longitude", "alt", "altitude", "coord", "geocoord",
         "accesstoken", "refreshtoken", "token", "pauth", "pin", "transactionid", "deviceid",
-        "photourl", "licenseplate", "plate", "dealercode", "preferreddealer", "imei", "iccid", "msisdn",
+        "vinkey", "vehiclekey", "vehicleidentifier", "sid", "rmtoken", "xid", "otpkey", "photourl", "licenseplate", "plate", "dealercode", "preferreddealer", "imei", "iccid", "msisdn",
     )
 
     fun json(e: JsonElement): JsonElement {

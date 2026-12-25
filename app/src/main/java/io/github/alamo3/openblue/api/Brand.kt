@@ -37,8 +37,16 @@ enum class Brand(
         "Hyundai USA", "Hyundai", "Bluelink", "api.telematics.hyundaiusa.com", "H",
         "m66129Bb-em93-SPAHYN-bZ91-am4540zp19920", "v558o935-6nne-423i-baa8",
         hasStore = false, hasInAppCharging = false,
+    ),
+    /** Kia in the US: its owners API, served by [KiaUsaClient]. No PIN. */
+    KIA_USA(
+        "Kia USA", "Kia", "Kia Connect", "api.owners.kia.com", null, "", "",
+        hasStore = false, hasInAppCharging = false,
     );
 
+    /** US accounts go through a [UsClient] rather than [BluelinkClient]. */
+    val isUsa: Boolean get() = this == HYUNDAI_USA || this == KIA_USA
+
     val baseUrl: String
-        get() = if (this == HYUNDAI_USA) "https://$host/ac/v2/" else "https://$host/tods/api/"
+        get() = if (isUsa) "https://$host/ac/v2/" else "https://$host/tods/api/"
 }

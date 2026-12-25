@@ -1,7 +1,8 @@
 """Makes the app icon layers from the logo artwork.
 
 Run from the repository root: python3 -I tools/icon/logo.py ARTWORK SUFFIX [preview.png]
-SUFFIX is "" for the plain icon (tools/icon/logo-art.jpg) or "_emblem" for the one the app offers as a choice.
+SUFFIX is "" for the plain icon (tools/icon/logo-art.jpg) or "_emblem" for the one the app offers as a choice;
+"_ev6" (tools/icon/logo-art-ev6.jpg) and "_ev6_emblem" are the same pair for the Kia EV6.
 """
 import os, sys
 import cv2
@@ -31,7 +32,7 @@ bright = full.max(axis=2).astype(np.float32)
 alpha = np.clip((bright - 90) * 255 / 110, 0, 255).astype(np.uint8)
 mono = np.dstack([np.full((SIZE, SIZE, 3), 255, np.uint8), alpha])
 
-for module in (("app",) if SUFFIX else ("app", "wear")):
+for module in (("app",) if SUFFIX in ("_emblem", "_ev6_emblem") else ("app", "wear")):
     out = f"{module}/src/main/res/drawable-nodpi"
     os.makedirs(out, exist_ok=True)
     cv2.imwrite(f"{out}/ic_logo_art{SUFFIX}.webp", full, [cv2.IMWRITE_WEBP_QUALITY, 92])

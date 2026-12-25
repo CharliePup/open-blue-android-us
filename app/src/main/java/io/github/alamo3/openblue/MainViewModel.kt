@@ -112,11 +112,16 @@ class MainViewModel(
     constructor(app: Application) : this(app, SecureStore(app), online = true, archive = SvmArchive(java.io.File(app.filesDir, "svm")))
 
     private val api = BluelinkClient(store)
-    /** Hyundai USA client (different backend); used instead of [api] when the brand is HYUNDAI_USA. */
-    private val usa = io.github.alamo3.openblue.api.UsaBluelinkClient(store)
+    /** The US clients (different backends), used instead of [api] for US accounts. */
+    private val hyundaiUs = io.github.alamo3.openblue.api.UsaBluelinkClient(store)
+    private val kia = io.github.alamo3.openblue.api.KiaUsaClient(store)
+    private val usa: io.github.alamo3.openblue.api.UsClient
+        get() = if (store.brand == io.github.alamo3.openblue.api.Brand.KIA_USA) kia else hyundaiUs
     /** Mileage for the service schedule, in miles. */
     val odometerMiles: Int? get() = run { status; io.github.alamo3.openblue.ui.odometerMiles(store) }
-    val isUs: Boolean get() = store.brand == io.github.alamo3.openblue.api.Brand.HYUNDAI_USA
+    val isUs: Boolean get() = store.brand.isUsa
+
+    val isKia: Boolean get() = store.brand == io.github.alamo3.openblue.api.Brand.KIA_USA
 
     /** Cached status from whichever backend the account belongs to. */
     private suspend fun fetchCached(id: String) = if (isUs) usa.cachedStatus(id) else api.cachedStatus(id)
@@ -215,8 +220,8 @@ class MainViewModel(
     // ---------------------------------------------------------------- plumbing
 
     private fun describe(e: Throwable): String = when (e) {
-        is ApiException -> e.message ?: "Bluelink returned an error"
-        is IOException -> "Couldn't reach Bluelink. Check your connection and try again." +
+        is ApiException -> e.message ?: "${brand.serviceName} returned an error"
+        is IOException -> "Couldn't reach ${brand.serviceName}. Check your connection and try again." +
             if (isUs) usa.lastDiag?.let { " [$it]" } ?: "" else ""
         else -> e.message ?: e.toString()
     }
@@ -236,7 +241,7 @@ class MainViewModel(
             pendingPass = store.password
             pendingPin = store.pin
             screen = Screen.Otp(e.challenge)
-            message = "Bluelink wants to verify this phone again"
+            message = "${brand.serviceName} wants to verify this phone again"
             progress = null
         } catch (e: Exception) {
             onError(e)
@@ -261,7 +266,7 @@ class MainViewModel(
         pendingUser = user.trim()
         pendingPass = pass
         pendingPin = pin.trim()
-        when (val r = if (brand == io.github.alamo3.openblue.api.Brand.HYUNDAI_USA) usa.login(user.trim(), pass) else api.login(user.trim(), pass)) {
+        when (val r = if (brand.isUsa) usa.login(user.trim(), pass) else api.login(user.trim(), pass)) {
             is LoginResult.NeedsOtp -> screen = Screen.Otp(r.challenge)
             LoginResult.Success -> finishLogin()
         }
@@ -270,7 +275,7 @@ class MainViewModel(
     fun sendOtp(bySms: Boolean) {
         val s = screen as? Screen.Otp ?: return
         task("Sending code") {
-            screen = Screen.Otp(api.sendOtp(s.challenge, bySms))
+            screen = Screen.Otp(if (isKia) kia.sendOtp(s.challenge, bySms) else api.sendOtp(s.challenge, bySms))
             message = if (bySms) "Code sent by text message" else "Code sent to ${s.challenge.email}"
         }
     }
@@ -279,7 +284,8 @@ class MainViewModel(
         val s = screen as? Screen.Otp ?: return
         val user = pendingUser ?: return
         task("Checking code") {
-            api.verifyOtp(user, code, s.challenge)
+            if (isKia) kia.verifyOtp(user, pendingPass ?: store.password.orEmpty(), code, s.challenge)
+            else api.verifyOtp(user, code, s.challenge)
             finishLogin()
         }
     }
@@ -354,6 +360,7 @@ class MainViewModel(
         }
         store.vehicle = v
         vehicle = v
+        refreshLook()
         startBackgroundWork()
         svm = emptyList()
         svmLoaded = false
@@ -1366,21 +1373,21 @@ class MainViewModel(
     fun chargePort(open: Boolean) = command(
         if (open) CommandProgress.Action.PORT_OPEN else CommandProgress.Action.PORT_CLOSE,
         { it.copy(chargePortOpen = open) },
-    ) { if (isUs) throw ApiException(null, "Charge-port control isn't available for Hyundai USA yet") else api.chargePort(it.id, open) }
+    ) { if (isUs) throw ApiException(null, "Charge-port control isn't available for US accounts yet") else api.chargePort(it.id, open) }
 
     /** Starts or stops charging at whatever the car is plugged into (Hyundai USA only). */
     fun carCharging(on: Boolean) = command(
         if (on) CommandProgress.Action.CHARGE_START else CommandProgress.Action.CHARGE_STOP,
         { it.copy(charging = on) },
     ) {
-        if (!isUs) throw ApiException(null, "Starting and stopping charging is only available for Hyundai USA")
+        if (!isUs) throw ApiException(null, "Starting and stopping charging is only available for US accounts")
         if (on) usa.startCharge(it.id) else usa.stopCharge(it.id)
     }
 
     fun batteryPreconditioning(on: Boolean) = command(
         if (on) CommandProgress.Action.PRECONDITION_ON else CommandProgress.Action.PRECONDITION_OFF,
         { it.copy(preconditioning = on) },
-    ) { if (isUs) throw ApiException(null, "Battery preconditioning isn't available for Hyundai USA yet") else api.batteryPreconditioning(it.id, on) }
+    ) { if (isUs) throw ApiException(null, "Battery preconditioning isn't available for US accounts yet") else api.batteryPreconditioning(it.id, on) }
 
     /** Saves AC and DC charge limits (percent, steps of 10). */
     fun setChargeLimits(ac: Int, dc: Int) {
@@ -1798,7 +1805,7 @@ class MainViewModel(
         iconEmblem = on
         if (!online) return
         io.github.alamo3.openblue.ui.AppIcon.setEmblem(getApplication(), on)
-        io.github.alamo3.openblue.ui.AppIcon.apply(getApplication(), carPaint)
+        io.github.alamo3.openblue.ui.AppIcon.apply(getApplication())
     }
 
     fun changeAccentFromPaint(on: Boolean) {
@@ -1989,27 +1996,37 @@ class MainViewModel(
         private set
     val carBody: io.github.alamo3.openblue.ui.CarBody
         get() = carBodyOverride ?: io.github.alamo3.openblue.ui.CarBody.forModel(vehicle?.model)
-    var carPaint by mutableStateOf(if (online) io.github.alamo3.openblue.ui.CarPaint.current(app) else io.github.alamo3.openblue.ui.CarPaint.WHITE)
-        private set
+    private var paintChoice by mutableStateOf(if (online) io.github.alamo3.openblue.ui.CarPaint.chosen(app) else null)
+    val carPaint: io.github.alamo3.openblue.ui.CarPaint
+        get() = io.github.alamo3.openblue.ui.CarPaint.effective(paintChoice, carBody)
 
     fun changeCarBody(body: io.github.alamo3.openblue.ui.CarBody?) {
         carBodyOverride = body
         if (online) io.github.alamo3.openblue.ui.CarBody.setOverride(getApplication(), body)
+        refreshLook()
         updateWidgets()
     }
 
     fun changeCarPaint(paint: io.github.alamo3.openblue.ui.CarPaint) {
-        carPaint = paint
+        paintChoice = paint
         if (online) io.github.alamo3.openblue.ui.CarPaint.set(getApplication(), paint)
-        if (accentFromPaint) io.github.alamo3.openblue.ui.Look.accent = paint.swatch
-        if (online) io.github.alamo3.openblue.ui.AppIcon.apply(getApplication(), paint)
+        refreshLook()
         updateWidgets()
+    }
+
+    /** The accent colour and launcher icon follow the car's model and paint. */
+    private fun refreshLook() {
+        if (accentFromPaint) io.github.alamo3.openblue.ui.Look.accent = carPaint.swatch
+        if (online) {
+            io.github.alamo3.openblue.ui.AppIcon.apply(getApplication())
+            iconEmblem = io.github.alamo3.openblue.ui.AppIcon.emblem(getApplication())
+        }
     }
 
     /** Screenshots: show another body and colour. */
     fun showDemoLook(body: io.github.alamo3.openblue.ui.CarBody?, paint: io.github.alamo3.openblue.ui.CarPaint) {
         carBodyOverride = body
-        carPaint = paint
+        paintChoice = paint
     }
 
     // ------------------------------------------------------------- drives and energy
@@ -2028,7 +2045,7 @@ class MainViewModel(
 
     fun loadTrips() {
         val v = vehicle ?: return
-        if (!online || !isUs || tripsLoading) return
+        if (!online || !isUs || isKia || tripsLoading) return
         val disk = io.github.alamo3.openblue.data.TripStore(getApplication(), v.id)
         tripsLoading = true
         tripsAsked = System.currentTimeMillis()

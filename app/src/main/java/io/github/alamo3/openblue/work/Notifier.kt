@@ -48,7 +48,7 @@ object Notifier {
         )
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_UPDATES, "App updates", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "A new My IONIQ 5 build is ready or was installed"
+                description = "A new ${io.github.alamo3.openblue.ui.AppIcon.name(context)} build is ready or was installed"
             },
         )
         nm.createNotificationChannel(
@@ -70,7 +70,9 @@ object Notifier {
 
     /** The car in its chosen colour, shown inside notifications. */
     fun carPicture(context: Context): android.graphics.Bitmap? = runCatching {
-        android.graphics.BitmapFactory.decodeResource(context.resources, io.github.alamo3.openblue.ui.CarPaint.current(context).icon)
+        val paint = io.github.alamo3.openblue.ui.CarPaint.current(context)
+        val ev6 = io.github.alamo3.openblue.ui.CarBody.current(context) == io.github.alamo3.openblue.ui.CarBody.EV6
+        android.graphics.BitmapFactory.decodeResource(context.resources, if (ev6) io.github.alamo3.openblue.ui.CarBody.EV6.stillIn(paint) else paint.icon)
     }.getOrNull()
 
     fun allowed(context: Context): Boolean =

@@ -28,6 +28,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,16 +73,19 @@ fun LoginScreen(vm: MainViewModel) {
     var pin by rememberSaveable { mutableStateOf("") }
     var brand by rememberSaveable { mutableStateOf(vm.brand) }
     val busy = vm.busy != null
-    val ready = email.isNotBlank() && password.isNotEmpty() && pin.length == 4
+    val kia = brand == Brand.KIA_USA // Kia in the US takes no PIN.
+    val ready = email.isNotBlank() && password.isNotEmpty() && (kia || pin.length == 4)
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Spacer(Modifier.height(56.dp))
-        Text("My IONIQ 5", style = MaterialTheme.typography.displayMedium)
+        Text(if (kia) "My Kia" else "My IONIQ 5", style = MaterialTheme.typography.displayMedium)
         Text(
-            if (brand == Brand.HYUNDAI_USA) {
+            if (kia) {
+                "Sign in with your Kia Connect account (USA), the same one you use in the Kia Connect app. Kia sends a one-time code the first time."
+            } else if (brand == Brand.HYUNDAI_USA) {
                 "Sign in with your MyHyundai account (USA), the same one you use in the MyHyundai app."
             } else {
                 "Sign in with your ${brand.serviceName} Canada account, the same one you use on ${brand.host}."
@@ -89,7 +93,8 @@ fun LoginScreen(vm: MainViewModel) {
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Brand.entries.forEach { b ->
                 Row(
                     Modifier.clickable(enabled = !busy) { brand = b },
@@ -113,7 +118,7 @@ fun LoginScreen(vm: MainViewModel) {
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedTextField(
+        if (!kia) OutlinedTextField(
             value = pin, onValueChange = { pin = it.filter(Char::isDigit).take(4) },
             label = { Text("${brand.serviceName} PIN") },
             supportingText = { Text("The 4-digit PIN for remote commands") },
@@ -123,9 +128,10 @@ fun LoginScreen(vm: MainViewModel) {
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(4.dp))
-        PrimaryButton("Sign in", enabled = ready && !busy, loading = busy) { vm.login(email, password, pin, brand) }
+        PrimaryButton("Sign in", enabled = ready && !busy, loading = busy) { vm.login(email, password, if (kia) "" else pin, brand) }
+        if (kia) KiaReportButton()
         Text(
-            "Your details are stored encrypted on this phone and sent only to ${brand.host}. My IONIQ 5 is unofficial and not affiliated with ${brand.company}.",
+            "Your details are stored encrypted on this phone and sent only to ${brand.host}. This app is unofficial and not affiliated with ${brand.company}.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp, bottom = 32.dp),
@@ -153,7 +159,7 @@ fun OtpScreen(vm: MainViewModel, state: Screen.Otp) {
         )
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ToggleChip(Icons.Rounded.Email, "Email", false, { if (!busy) vm.sendOtp(bySms = false) }, scheme.primary)
+            if (state.challenge.email.isNotEmpty()) ToggleChip(Icons.Rounded.Email, "Email", false, { if (!busy) vm.sendOtp(bySms = false) }, scheme.primary)
             if (state.challenge.phone != null) {
                 ToggleChip(Icons.Rounded.Sms, "Text message", false, { if (!busy) vm.sendOtp(bySms = true) }, scheme.primary)
             }
@@ -190,4 +196,15 @@ fun VehiclePickerScreen(vm: MainViewModel, vehicles: List<VehicleInfo>) {
             NavRow(Icons.Rounded.DirectionsCar, v.nickname, "${v.year} ${v.model}", onClick = { if (vm.busy == null) vm.chooseVehicle(v) })
         }
     }
+}
+
+/** Copies what Kia answered (no password, account or location) for the owner to send to whoever is helping. */
+@Composable
+fun KiaReportButton() {
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    var copied by remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.material3.TextButton(onClick = {
+        clipboard.setText(androidx.compose.ui.text.AnnotatedString(io.github.alamo3.openblue.api.KiaLog.report(io.github.alamo3.openblue.BuildConfig.VERSION_NAME)))
+        copied = true
+    }) { Text(if (copied) "Kia report copied" else "Something not working? Copy Kia report") }
 }

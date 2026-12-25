@@ -92,5 +92,6 @@ To build your own copy with your own signing key, see [Stable signing](docs/OPEN
 
 - Based on Open Blue and its US fork.
 - 3D car: based on ["2024 Hyundai Ioniq 5 N"](https://skfb.ly/ptJQN) by [Ddiaz Design](https://sketchfab.com/ddiaz-design), [CC BY-NC 4.0](http://creativecommons.org/licenses/by-nc/4.0/), modified. **Non-commercial use only.**
+- Kia EV6 3D car: "[Kia EV6 GT](https://sketchfab.com/3d-models/kia-ev6-gt-8beca15138814680a85c25c5fc02a031)" by [Nieve5677](https://sketchfab.com/niev), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), modified.
 - Weather: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0).
 - Typeface: [Barlow](https://github.com/jpt/barlow), SIL Open Font License 1.1.
