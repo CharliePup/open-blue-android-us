@@ -1753,6 +1753,12 @@ class MainViewModel(
     var gasPrice by mutableStateOf(store.gasPrice)
         private set
     var gasMpg by mutableStateOf(store.gasMpg)
+    var autoGasPrice by mutableStateOf(store.autoGasPrice)
+        private set
+    var autoGasWeek by mutableStateOf(store.autoGasWeek)
+        private set
+    /** The typed price, or the weekly average. */
+    val gasPriceUsed: Double? get() = gasPrice ?: autoGasPrice
         private set
 
     fun changeThemeMode(m: io.github.alamo3.openblue.ui.ThemeMode) {
@@ -1791,6 +1797,21 @@ class MainViewModel(
         store.widgetButtons = l
         widgetButtons = l
         updateWidgets()
+    }
+
+    fun refreshGasPrice() {
+        if (!online) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { io.github.alamo3.openblue.api.GasPrices.refresh(store) }
+            autoGasPrice = store.autoGasPrice
+            autoGasWeek = store.autoGasWeek
+        }
+    }
+
+    /** Screenshots. */
+    fun showDemoGasPrice() {
+        autoGasPrice = 3.124
+        autoGasWeek = "12/21/26"
     }
 
     fun changeGas(price: Double?, mpg: Double?) {

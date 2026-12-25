@@ -37,7 +37,7 @@ object ReportArchive {
         if (file.length() > 0) return file
         val detail = Reports.detail(
             month, store.history, store.chargeLog.sessions, TripStore(context, car.id).load(),
-            store.chargePrices.packKwh, store.gasPrice, store.gasMpg, ZoneId.systemDefault(),
+            store.chargePrices.packKwh, store.gasPrice ?: store.autoGasPrice, store.gasMpg, ZoneId.systemDefault(),
         )
         val status = store.cachedStatus
             ?.let { runCatching { Json.parseToJsonElement(it) as JsonObject }.getOrNull() }
@@ -53,6 +53,7 @@ object ReportArchive {
     fun makeDue(context: Context) {
         val store = SecureStore(context)
         val car = store.vehicle ?: return
+        io.github.alamo3.openblue.api.GasPrices.refresh(store)
         val last = YearMonth.now().minusMonths(1)
         if (file(context, car.id, last).exists()) return
         if (last !in months(store.history, store.chargeLog.sessions, YearMonth.now(), ZoneId.systemDefault())) return
