@@ -9,7 +9,7 @@ jobs:
       - uses: actions/setup-java@v5
         with: {distribution: temurin, java-version: "17"}
       - uses: gradle/actions/setup-gradle@v4
-        with: {gradle-version: "8.9"}
+        with: {gradle-version: "8.14.3"}
       - run: .github/scripts/gradle.sh assembleRelease
       - run: .github/scripts/gradle.sh :app:recordPaparazziDebug
       - run: .github/scripts/gradle.sh :wear:recordPaparazziDebug
