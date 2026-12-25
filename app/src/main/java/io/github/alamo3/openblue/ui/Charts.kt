@@ -5,6 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -75,7 +80,7 @@ fun seriesColors(): List<Color> =
     if (MaterialTheme.colorScheme.background.red < 0.5f) listOf(Color(0xFF3987E5), Color(0xFF199E70), Color(0xFFC98500), Color(0xFFD55181))
     else listOf(Color(0xFF2A78D6), Color(0xFF1BAF7A), Color(0xFFEDA100), Color(0xFFE87BA4))
 
-/** Bars from zero. Tap one to read it. */
+/** Bars from zero. Tap or drag across to read them, with a light tick at each bar; a dashed line marks the average. */
 @Composable
 fun BarChart(
     labels: List<String>, values: List<Double>, format: (Double) -> String, color: Color = MaterialTheme.colorScheme.primary,
@@ -84,6 +89,12 @@ fun BarChart(
     if (values.isEmpty()) return NoData()
     var picked by remember(labels) { mutableStateOf<Int?>(null) }
     val at = (selected ?: picked)?.takeIf { it in values.indices } ?: values.lastIndex
+    val haptics = LocalHapticFeedback.current
+    fun pick(i: Int) {
+        if (i != picked) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        picked = i
+        onSelect(i)
+    }
     val grid = AppTheme.colors.hairline
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val top = niceMax(values.max())
@@ -92,11 +103,9 @@ fun BarChart(
         Text(format(top), style = MaterialTheme.typography.labelSmall, color = muted)
         Canvas(
             Modifier.fillMaxWidth().height(150.dp).pointerInput(values.size) {
-                detectTapGestures { p ->
-                    val i = (p.x / (size.width / values.size)).toInt().coerceIn(0, values.lastIndex)
-                    picked = i
-                    onSelect(i)
-                }
+                detectTapGestures { p -> pick((p.x / (size.width / values.size)).toInt().coerceIn(0, values.lastIndex)) }
+            }.pointerInput(values.size) {
+                detectHorizontalDragGestures { change, _ -> pick((change.position.x / (size.width / values.size)).toInt().coerceIn(0, values.lastIndex)) }
             },
         ) {
             listOf(0f, 0.5f, 1f).forEach { f -> drawLine(grid, Offset(0f, size.height * f), Offset(size.width, size.height * f), 1.dp.toPx()) }
@@ -117,12 +126,18 @@ fun BarChart(
                     c,
                 )
             }
+            // What's normal: the average of the bars that have a value.
+            val active = values.filter { it > 0 }
+            if (active.size >= 3) {
+                val y = size.height - (active.average() / top).toFloat() * size.height
+                drawLine(muted, Offset(0f, y), Offset(size.width, y), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))
+            }
         }
         AxisEnds(labels.first(), labels.last())
     }
 }
 
-/** One or more lines over time. Tap or drag to read a day. */
+/** One or more lines over time. Tap or drag across to read a day, with a light tick at each one; a single line gets a soft fill under it. */
 @Composable
 fun LineChart(
     series: List<Pair<String, List<Pair<LocalDate, Double>>>>, format: (Double) -> String,
@@ -138,6 +153,11 @@ fun LineChart(
     val hi = values.max() + pad
     var picked by remember(first, last, series.size) { mutableStateOf<Long?>(null) }
     val at = picked ?: last
+    val haptics = LocalHapticFeedback.current
+    fun pick(day: Long) {
+        if (day != picked) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        picked = day
+    }
     val grid = AppTheme.colors.hairline
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val dateFmt = DateTimeFormatter.ofPattern("MMM d")
@@ -160,7 +180,8 @@ fun LineChart(
         fun dayAt(x: Float, width: Int) = first + ((x / width).coerceIn(0f, 1f) * (last - first)).roundToInt()
         Canvas(
             Modifier.fillMaxWidth().height(160.dp)
-                .pointerInput(first, last) { detectTapGestures { picked = dayAt(it.x, size.width) } },
+                .pointerInput(first, last) { detectTapGestures { pick(dayAt(it.x, size.width)) } }
+                .pointerInput(first, last) { detectHorizontalDragGestures { change, _ -> pick(dayAt(change.position.x, size.width)) } },
         ) {
             listOf(0f, 0.5f, 1f).forEach { f -> drawLine(grid, Offset(0f, size.height * f), Offset(size.width, size.height * f), 1.dp.toPx()) }
             fun x(d: Long) = if (last == first) size.width / 2 else (d - first).toFloat() / (last - first) * size.width
@@ -170,6 +191,15 @@ fun LineChart(
                 val c = colors[i % colors.size]
                 val path = Path()
                 points.forEachIndexed { j, (d, v) -> if (j == 0) path.moveTo(x(d.toEpochDay()), y(v)) else path.lineTo(x(d.toEpochDay()), y(v)) }
+                if (series.size == 1 && points.size > 1) {
+                    val area = Path().apply {
+                        addPath(path)
+                        lineTo(x(points.last().first.toEpochDay()), size.height)
+                        lineTo(x(points.first().first.toEpochDay()), size.height)
+                        close()
+                    }
+                    drawPath(area, Brush.verticalGradient(listOf(c.copy(alpha = 0.28f), Color.Transparent)))
+                }
                 drawPath(path, c, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 if (points.size == 1) drawCircle(c, 4.dp.toPx(), Offset(x(points[0].first.toEpochDay()), y(points[0].second)))
                 if (picked != null) nearest(points)?.let { drawCircle(c, 4.dp.toPx(), Offset(x(it.first.toEpochDay()), y(it.second))) }
