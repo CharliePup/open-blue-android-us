@@ -63,6 +63,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.FileProvider
 import io.github.alamo3.openblue.MainViewModel
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import io.github.alamo3.openblue.data.SecureStore
 import io.github.alamo3.openblue.data.ServiceStore
 import io.github.alamo3.openblue.work.Due
@@ -158,25 +163,34 @@ fun ServiceContent(
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Service", onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
-            Text(
-                odometer?.let { "%,d mi on the car".format(it) } ?: "Mileage not reported yet",
-                style = MaterialTheme.typography.headlineSmall,
-            )
-            NavRow(Icons.Rounded.MenuBook, "Owner's manual", "Chapters, search and bookmarks", onClick = onManual)
-            NavRow(Icons.Rounded.Build, "Parts and sizes", "Filters, wipers, fuses, bulbs, fluids and more", onClick = onParts)
-            NavRow(Icons.Rounded.Build, "Jacking up the car", "Where to lift it safely", onClick = onJacking)
-            if (data.delivered == null) {
-                OutlinedButton(onClick = { pickDelivery = true }, modifier = Modifier.fillMaxWidth()) { Text("Set delivery date (for time-based services)") }
+            // Mileage and how the car is used, in one card.
+            Column(
+                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(odometer?.let { "%,d mi".format(it) } ?: "–", style = MaterialTheme.typography.displayMedium)
+                Text(
+                    if (odometer != null) "on the car" else "Mileage not reported yet",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Tile(Icons.Rounded.DirectionsCar, "Normal use", !data.severe, Modifier.weight(1f)) { onChange(data.copy(severe = false)) }
+                    Tile(Icons.Rounded.Warning, "Severe use", data.severe, Modifier.weight(1f)) { onChange(data.copy(severe = true)) }
+                }
+                if (data.severe) Text(
+                    "Severe: short trips, rough, dusty or salted roads, very cold or hot traffic, hills, towing, commercial use, " +
+                        "hard or stop-and-go driving. Also have front suspension ball joints checked; the manual gives no fixed interval.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+                if (data.delivered == null) {
+                    Spacer(Modifier.height(14.dp))
+                    BigButton("Set delivery date", MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface) { pickDelivery = true }
+                }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = !data.severe, onClick = { onChange(data.copy(severe = false)) }, label = { Text("Normal use") })
-                FilterChip(selected = data.severe, onClick = { onChange(data.copy(severe = true)) }, label = { Text("Severe use") })
-            }
-            if (data.severe) Text(
-                "Severe: short trips, rough, dusty or salted roads, very cold or hot traffic, hills, towing, commercial use, " +
-                    "hard or stop-and-go driving. Also have front suspension ball joints checked; the manual gives no fixed interval.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            LinkRow(Icons.Rounded.MenuBook, "Owner's manual", "Chapters, search and bookmarks", Modifier.padding(top = 14.dp), onManual)
+            LinkRow(Icons.Rounded.Build, "Parts and sizes", "Filters, wipers, fuses, bulbs, fluids and more", Modifier.padding(top = 10.dp), onParts)
+            LinkRow(Icons.Rounded.Build, "Jacking up the car", "Where to lift it safely", Modifier.padding(top = 10.dp), onJacking)
 
             SectionTitle("Next due")
             due.forEach { d ->
@@ -196,9 +210,7 @@ fun ServiceContent(
             TextButton(onClick = { all = !all }) { Text(if (all) "Show fewer" else "Show more") }
 
             SectionTitle("Records")
-            Button(onClick = { editing = draft(emptyList()) }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Rounded.Add, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Add a record")
-            }
+            BigButton("Add a record", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary) { editing = draft(emptyList()) }
             data.records.sortedByDescending { it.day }.forEach { r ->
                 Card(onClick = { editing = r }) {
                     Text(
@@ -218,8 +230,8 @@ fun ServiceContent(
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = onExport, enabled = data.records.isNotEmpty()) { Text("Export") }
-                OutlinedButton(onClick = onRestore) { Text("Restore") }
+                ActionPill("Export", enabled = data.records.isNotEmpty(), primary = false, onClick = onExport)
+                ActionPill("Restore", primary = false, onClick = onRestore)
             }
             Text(
                 "Records live only in this app. Export after each service to keep a copy with your invoices for warranty claims.",
@@ -255,11 +267,12 @@ fun ServiceContent(
 }
 
 @Composable
-private fun Card(onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
+private fun Card(onClick: (() -> Unit)? = null, tint: Color? = null, content: @Composable () -> Unit) {
     Surface(
-        shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = MaterialTheme.shapes.extraLarge,
+        color = tint?.copy(alpha = 0.16f)?.compositeOver(MaterialTheme.colorScheme.background) ?: MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).let { if (onClick != null) it.clickable(onClick = onClick) else it },
-    ) { Column(Modifier.padding(14.dp)) { content() } }
+    ) { Column(Modifier.padding(16.dp)) { content() } }
 }
 
 @Composable
@@ -270,7 +283,7 @@ private fun DueRow(d: Due, severe: Boolean, odometer: Int?, onDone: () -> Unit) 
         DueState.SOON -> app.heat
         DueState.LATER -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Card {
+    Card(tint = color.takeIf { d.state != DueState.LATER }) {
         Row {
             Column(Modifier.weight(1f)) {
                 Text(d.job.title, style = MaterialTheme.typography.titleMedium)
@@ -297,7 +310,8 @@ private fun DueRow(d: Due, severe: Boolean, odometer: Int?, onDone: () -> Unit) 
                 }
             }
         }
-        OutlinedButton(onClick = onDone, modifier = Modifier.padding(top = 4.dp)) { Text("Mark done") }
+        Spacer(Modifier.height(10.dp))
+        ActionPill("Mark done", primary = false, onClick = onDone)
     }
 }
 

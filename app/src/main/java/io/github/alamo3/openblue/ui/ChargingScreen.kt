@@ -17,8 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.ReceiptLong
@@ -26,6 +24,8 @@ import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -102,14 +102,20 @@ fun ChargingScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
                 ac = savedAc
                 dc = savedDc
             }
-            Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                LimitCard("AC limit", "Home & Level 2", ac, app.cool, Modifier.weight(1f)) { ac = it }
-                LimitCard("DC limit", "Fast charging", dc, app.heat, Modifier.weight(1f)) { dc = it }
-            }
-            if (ac != savedAc || dc != savedDc) {
-                Spacer(Modifier.height(12.dp))
-                BigButton("Save limits", scheme.primary, scheme.onPrimary, enabled = vm.canAct) { vm.setChargeLimits(ac, dc) }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center) {
+            Column(Modifier.fillMaxWidth().padding(top = 14.dp).clip(MaterialTheme.shapes.extraLarge).background(scheme.surfaceContainer).padding(16.dp)) {
+                Text("Charge limits", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Charging stops at these levels. A lower everyday AC limit is easier on the battery; " +
+                        "set it to 100% before a long trip.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                LimitSlider("AC (home and public Level 2)", ac) { ac = it }
+                LimitSlider("DC fast charging", dc) { dc = it }
+                Spacer(Modifier.height(8.dp))
+                BigButton("Save limits", scheme.primary, scheme.onPrimary, enabled = (ac != savedAc || dc != savedDc) && vm.canAct) { vm.setChargeLimits(ac, dc) }
+                if (ac != savedAc || dc != savedDc) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center) {
                     ActionPill("Undo", primary = false) { ac = savedAc; dc = savedDc }
                 }
             }
@@ -250,23 +256,28 @@ private fun shortDate(raw: String): String {
     }.getOrDefault(raw)
 }
 
-/** A charge limit in its own tinted card; the car takes 50 to 100 in steps of 10. */
 @Composable
-private fun LimitCard(title: String, note: String, value: Int, tint: Color, modifier: Modifier, onChange: (Int) -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    Column(
-        modifier.clip(MaterialTheme.shapes.extraLarge).background(tint.copy(alpha = 0.16f)).padding(14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(title, style = MaterialTheme.typography.labelLarge)
-        Spacer(Modifier.height(8.dp))
-        Text("$value%", style = MaterialTheme.typography.displaySmall, color = tint)
-        Text(note, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
-        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RoundStep(Icons.Rounded.Remove, "Lower $title") { onChange((value - 10).coerceAtLeast(50)) }
-            RoundStep(Icons.Rounded.Add, "Raise $title") { onChange((value + 10).coerceAtMost(100)) }
-        }
+private fun LimitSlider(label: String, value: Int, onChange: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Rounded.EvStation, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(10.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text("$value%", style = MaterialTheme.typography.titleMedium)
     }
+    // 50 to 100 in steps of 10, as the car allows.
+    Slider(
+        value = value.toFloat(),
+        onValueChange = { onChange(((it / 10f).roundToInt() * 10).coerceIn(50, 100)) },
+        valueRange = 50f..100f,
+        steps = 4,
+        colors = SliderDefaults.colors(
+            thumbColor = MaterialTheme.colorScheme.primary,
+            activeTrackColor = AppTheme.colors.charge,
+            inactiveTrackColor = AppTheme.colors.hairline,
+            activeTickColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.6f),
+            inactiveTickColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+        ),
+    )
 }
 
 @Composable

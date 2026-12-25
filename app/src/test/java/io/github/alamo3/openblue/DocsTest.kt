@@ -94,7 +94,19 @@ class DocsTest {
         }
     }
 
-    @Test fun service() = screen {
+    @Test fun service() = screen { ServiceDemo() }
+    @Test fun serviceLower() = screen {
+        // The same page further down.
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier.wrapContentHeight(androidx.compose.ui.Alignment.Top, unbounded = true)
+                    .height(1600.dp).offset(y = (-749).dp),
+            ) { ServiceDemo() }
+        }
+    }
+
+    @Composable
+    private fun ServiceDemo() {
         val today = java.time.LocalDate.now()
         val data = io.github.alamo3.openblue.work.ServiceData(
             delivered = today.minusMonths(11).toEpochDay(),
