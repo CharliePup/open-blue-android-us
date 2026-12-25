@@ -34,6 +34,7 @@ import io.github.alamo3.openblue.ui.*
 import io.github.alamo3.openblue.widget.Content
 import io.github.alamo3.openblue.widget.Detail
 import io.github.alamo3.openblue.widget.WidgetData
+import io.github.alamo3.openblue.work.detail
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
