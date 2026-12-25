@@ -66,15 +66,27 @@ fun VehicleScreen(vm: MainViewModel, onBack: () -> Unit) {
             st.chargeKw?.let { DetailRow("Charging speed", powerText(it), app.charge) }
             if (st.chargeLimitAc != null) DetailRow("Charge limit, AC", "${st.chargeLimitAc}%")
             if (st.chargeLimitDc != null) DetailRow("Charge limit, DC fast", "${st.chargeLimitDc}%")
+            DetailRow("Battery pre-conditioning", when (st.preconditioning) { true -> "On"; false -> "Off"; null -> "Not reported" })
             st.battery12v?.let { DetailRow("12V battery", twelveVolt(it), if (it < 50) app.alert else MaterialTheme.colorScheme.onSurface) }
 
             HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))
             SectionTitle("Cabin")
             DetailRow("Climate", if (st.climateOn) "On" else "Off")
-            DetailRow("Front defrost", if (st.defrost) "On" else "Off")
             DetailRow("Heated wheel", if (st.wheelHeat) "On" else "Off")
             listOf("Driver seat", "Passenger seat", "Rear left seat", "Rear right seat").forEachIndexed { i, name ->
                 DetailRow(name, SeatLevel.statusLabel(st.seats.getOrNull(i)))
+            }
+
+            HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))
+            SectionTitle("Defrosters")
+            DetailRow("Front defroster", if (st.defrost) "On" else "Off")
+            DetailRow("Rear & side mirrors", if (st.rearHeat) "On" else "Off")
+
+            HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))
+            SectionTitle("Lights")
+            listOf("Headlights" to st.headlightFault, "Tail lights" to st.tailLightFault, "Turn signal lights" to st.turnSignalFault).forEach { (name, fault) ->
+                DetailRow(name, when (fault) { true -> "Check"; false -> "Working"; null -> "Not reported" },
+                    if (fault == true) app.alert else MaterialTheme.colorScheme.onSurface)
             }
 
             HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))

@@ -152,6 +152,13 @@ class ScreenshotTest(private val night: Boolean) {
     @Test fun chargeHistory() = demoVm().let { vm -> vm.showDemoCharging(); shot { ChargeHistoryScreen(vm, onBack = {}) } }
     /** Bluelink Store when the token comes back without an address (the case Hyundai hides the store for). */
     @Test fun storeWithoutAddress() = demoVm().let { vm -> vm.showDemoStoreWithoutAddress(); shot { io.github.alamo3.openblue.ui.StoreScreen(vm, onBack = {}) } }
+    @Test fun vehicleTall() {
+        paparazzi.unsafeUpdateConfig(
+            deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 5200, nightMode = if (night) NightMode.NIGHT else NightMode.NOTNIGHT),
+        )
+        val vm = demoVm()
+        shot { VehicleScreen(vm, onBack = {}) }
+    }
     @Test fun vehicle() = demoVm().let { vm -> shot { VehicleScreen(vm, onBack = {}) } }
     private fun tall(height: Int = 3000) = paparazzi.unsafeUpdateConfig(
         deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = height, nightMode = if (night) NightMode.NIGHT else NightMode.NOTNIGHT),
@@ -282,8 +289,8 @@ private const val DEMO_STATUS = """
 {"lastStatusDate":"20261027202614","airCtrlOn":true,"doorLock":true,
  "doorOpen":{"frontLeft":0,"frontRight":0,"backLeft":0,"backRight":0},
  "windowOpen":{"frontLeft":0,"frontRight":0,"backLeft":0,"backRight":0},
- "trunkOpen":false,"hoodOpen":false,"defrost":false,"airTemp":{"value":"10H","unit":0},
- "evStatus":{"batteryCharge":true,"realTimePower":7.5,"batteryStatus":62,"batteryPlugin":1,
+ "lampWireStatus":{"headLamp":{"headLampStatus":false},"turnSignalLamp":{"turnSignalLampStatus":false}},"tailLampStatus":0,"trunkOpen":false,"hoodOpen":false,"defrost":false,"airTemp":{"value":"10H","unit":0},
+ "evStatus":{"batteryCharge":true,"realTimePower":7.5,"batteryPrecondition":false,"batteryStatus":62,"batteryPlugin":1,
    "remainTime2":{"atc":{"value":95,"unit":1}},
    "drvDistance":[{"rangeByFuel":{"totalAvailableRange":{"value":309.0,"unit":1},"evModeRange":{"value":309.0,"unit":1}},"type":2}],
    "reservChargeInfos":{"targetSOClist":[{"plugType":0,"targetSOClevel":90},{"plugType":1,"targetSOClevel":80}]}},
