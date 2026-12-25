@@ -192,7 +192,16 @@ class DocsTest {
         androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
             androidx.compose.foundation.layout.Box(
                 androidx.compose.ui.Modifier.wrapContentHeight(androidx.compose.ui.Alignment.Top, unbounded = true)
-                    .height(2600.dp).offset(y = (-1749).dp),
+                    .height(3400.dp).offset(y = (-2549).dp),
+            ) { ReportScreen(vm, onBack = {}) }
+        }
+    } }
+
+    @Test fun reportGasB() = demoMonth().let { vm -> screen {
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier.wrapContentHeight(androidx.compose.ui.Alignment.Top, unbounded = true)
+                    .height(3800.dp).offset(y = (-2949).dp),
             ) { ReportScreen(vm, onBack = {}) }
         }
     } }
