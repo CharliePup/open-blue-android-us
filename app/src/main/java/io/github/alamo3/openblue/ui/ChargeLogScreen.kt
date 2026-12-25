@@ -220,9 +220,9 @@ fun ChargeLogScreen(vm: MainViewModel, onBack: () -> Unit) {
 internal fun ChargeEditor(s: ChargeSession, total: String, onTotal: (String) -> Unit, onLevel: (Int) -> Unit, onPlace: (ChargePlace) -> Unit) {
     Column {
         Text("Charger", style = MaterialTheme.typography.labelLarge)
-        Chips(listOf(1, 2, 3), s.level ?: 0, { levelName(it) }, onLevel)
+        Chips(listOf(1, 2, 3), s.level ?: 0, { levelName(it) }, onSelect = onLevel)
         Text("Where it was", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp))
-        Chips(ChargePlace.entries, s.place, { it.label }, onPlace)
+        Chips(ChargePlace.entries, s.place, { it.label }, onSelect = onPlace)
         if (s.place == ChargePlace.PUBLIC) {
             OutlinedTextField(
                 total, onTotal, label = { Text("Total paid, with taxes and fees") }, prefix = { Text("$") }, singleLine = true,
