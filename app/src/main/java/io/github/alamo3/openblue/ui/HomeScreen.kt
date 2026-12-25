@@ -368,7 +368,7 @@ private fun HomeCard(t: TileData, modifier: Modifier, onClick: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(t.icon, contentDescription = null, tint = tint ?: scheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(8.dp))
-            Text(t.value, style = MaterialTheme.typography.titleLarge, color = tint ?: scheme.onSurface, maxLines = 1)
+            Text(t.value, style = if (t.value.length > 10) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, color = tint ?: scheme.onSurface, maxLines = 1)
         }
     }
 }

@@ -2,6 +2,9 @@ package io.github.alamo3.openblue
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentHeight
 import android.app.Application
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -140,8 +143,17 @@ class DocsTest {
         // The still picture of the car: 3D can't run here.
         CompositionLocalProvider(androidx.compose.ui.platform.LocalInspectionMode provides true) { HomeScreen(vm, open = {}, onUnlock = {}) }
     } }
-    @Test fun homeIdle() = vm(charging = false).let { vm -> vm.showDemoHistory(); screen(3300) {
+    @Test fun homeIdle() = vm(charging = false).let { vm -> vm.showDemoHistory(); screen {
         CompositionLocalProvider(androidx.compose.ui.platform.LocalInspectionMode provides true) { HomeScreen(vm, open = {}, onUnlock = {}) }
+    } }
+    @Test fun homeIdleLower() = vm(charging = false).let { vm -> vm.showDemoHistory(); screen {
+        // The same page scrolled to the bottom.
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier.wrapContentHeight(androidx.compose.ui.Alignment.Top, unbounded = true)
+                    .height(1200.dp).offset(y = (-349).dp),
+            ) { CompositionLocalProvider(androidx.compose.ui.platform.LocalInspectionMode provides true) { HomeScreen(vm, open = {}, onUnlock = {}) } }
+        }
     } }
     @Test fun chargingIdle() = vm(charging = false).let { vm -> screen { ChargingScreen(vm, onBack = {}) } }
     @Test fun climate() = vm().let { vm -> screen { ClimateScreen(vm, onBack = {}) } }
