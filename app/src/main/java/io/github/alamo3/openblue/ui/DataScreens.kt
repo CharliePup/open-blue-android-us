@@ -69,7 +69,9 @@ fun DataScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit) {
         val psi = st?.tirePsi?.filterNotNull().orEmpty()
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            DataCard(Icons.Rounded.EvStation, "Charging log", "%.0f kWh".format(charged), "charged this month", app.charge, Modifier.weight(1f)) { open(Route.ChargeLog) }
+            DataCard(Icons.Rounded.EvStation, "Charging log", "%.0f kWh".format(charged),
+                vm.chargeLog.filter { YearMonth.from(java.time.Instant.ofEpochMilli(it.end).atZone(zone())) == month }.mapNotNull { it.cost }
+                    .takeIf { it.isNotEmpty() }?.sum()?.let { java.text.NumberFormat.getCurrencyInstance().format(it) + " this month" } ?: "charged this month", app.charge, Modifier.weight(1f)) { open(Route.ChargeLog) }
             DataCard(Icons.Rounded.Bolt, "Energy", vm.yourRange()?.let { vm.units.distanceText(it.toDouble(), "mi") } ?: "–", "your real range", app.cool, Modifier.weight(1f)) { open(Route.Energy) }
         }
         Spacer(Modifier.height(12.dp))

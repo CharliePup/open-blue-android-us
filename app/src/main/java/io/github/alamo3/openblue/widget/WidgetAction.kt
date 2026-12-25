@@ -122,8 +122,9 @@ class WidgetCommandWorker(context: Context, params: WorkerParameters) : Coroutin
                 val usa = UsaBluelinkClient(store)
                 if (action == null) {
                     // Refresh: what Bluelink already has, without waking the car.
-                    store.cachedStatus = usa.cachedStatus(v.id).toString()
+                    val status = usa.cachedStatus(v.id).toString()
                     usa.lastStatusCoord?.let { store.takeStatusLocation(it) }
+                    store.cachedStatus = status
                     store.widgetNote = null
                 } else if (action == CommandProgress.Action.LOCATE) {
                     store.lastLocation = usa.locate(v.id)

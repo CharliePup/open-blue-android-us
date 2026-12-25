@@ -30,6 +30,8 @@ import io.github.alamo3.openblue.api.SessionStatus
 import io.github.alamo3.openblue.api.ChargePlan
 import io.github.alamo3.openblue.api.ChargeService
 import io.github.alamo3.openblue.api.Station
+import io.github.alamo3.openblue.work.ChargePlace
+import io.github.alamo3.openblue.work.ChargeSession
 import io.github.alamo3.openblue.data.Gallery
 import io.github.alamo3.openblue.data.SvmArchive
 import io.github.alamo3.openblue.data.SvmShot
@@ -464,12 +466,12 @@ class MainViewModel(
 
     private fun applyStatus(s: JsonObject) {
         realStatus = s
+        // USA: if the status envelope carried the car's coordinates, take them first, so a
+        // charge is filed under the right place. No rate-limited findMyCar call needed.
+        if (isUs) usa.lastStatusCoord?.let { if (store.takeStatusLocation(it)) location = it }
         store.cachedStatus = s.toString()
         chargeLog = store.chargeLog.sessions
         history = store.history
-        // USA: if the status envelope carried the car's coordinates, seed the
-        // map from them — no rate-limited findMyCar call needed.
-        if (isUs) usa.lastStatusCoord?.let { if (store.takeStatusLocation(it)) location = it }
         updateWidgets()
     }
 
@@ -1327,7 +1329,7 @@ class MainViewModel(
         chargePrices = io.github.alamo3.openblue.work.ChargePrices(0.15, 0.48)
         chargeLog = listOf(
             io.github.alamo3.openblue.work.ChargeSession(now - 9 * h, now - 3 * h, 42, 80, true, false, 84.0, 0.15),
-            io.github.alamo3.openblue.work.ChargeSession(now - 2 * h, now - h, 30, 78, false, true, 84.0, 0.48),
+            io.github.alamo3.openblue.work.ChargeSession(now - 2 * h, now - h, 30, 78, false, true, 84.0, public = true, paid = 22.87),
         )
     }
 
@@ -1707,34 +1709,56 @@ class MainViewModel(
 
     fun changeChargePrices(p: io.github.alamo3.openblue.work.ChargePrices) {
         // Charges logged before a price was set take the first one entered.
-        fun fill(old: Double?, new: Double?, home: Boolean, l: List<io.github.alamo3.openblue.work.ChargeSession>) =
-            if (old == null && new != null) l.map { if (it.home == home && it.rate == null) it.copy(rate = new) else it } else l
-        val filled = fill(chargePrices.away, p.away, false, fill(chargePrices.home, p.home, true, store.chargeLog.sessions))
+        fun fill(old: Double?, new: Double?, place: ChargePlace, l: List<ChargeSession>) =
+            if (old == null && new != null) l.map { if (it.place == place && it.rate == null) it.copy(rate = new) else it } else l
+        val filled = fill(chargePrices.away, p.away, ChargePlace.WORK, fill(chargePrices.home, p.home, ChargePlace.HOME, store.chargeLog.sessions))
         store.chargePrices = p
         chargePrices = p
         saveChargeLog(filled)
     }
 
-    private fun saveChargeLog(sessions: List<io.github.alamo3.openblue.work.ChargeSession>) {
+    private fun saveChargeLog(sessions: List<ChargeSession>) {
+        val before = store.chargeLog.sessions
         store.chargeLog = store.chargeLog.copy(sessions = sessions)
         chargeLog = sessions
+        // Saved monthly PDFs include costs, so redo the ones this changed.
+        if (!online) return
+        val zone = java.time.ZoneId.systemDefault()
+        val months = ((before - sessions.toSet()) + (sessions - before.toSet()))
+            .map { java.time.YearMonth.from(java.time.Instant.ofEpochMilli(it.end).atZone(zone)) }.toSet()
+        val ctx = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) { runCatching { io.github.alamo3.openblue.work.ReportArchive.rebuild(ctx, months) } }
     }
 
-    /** Marks a charge as home or public (with that price), or removes it ([home] = null). */
-    fun changeCharge(s: io.github.alamo3.openblue.work.ChargeSession, home: Boolean?) = saveChargeLog(
-        store.chargeLog.sessions.mapNotNull {
-            when {
-                it != s -> it
-                home == null -> null
-                else -> it.copy(home = home, rate = if (home) chargePrices.home else chargePrices.away)
-            }
-        },
-    )
+    /** Changes one charge, found by when it started. */
+    private fun editCharge(s: ChargeSession, change: (ChargeSession) -> ChargeSession?) =
+        saveChargeLog(store.chargeLog.sessions.mapNotNull { if (it.after == s.after) change(it) else it })
+
+    /** Files a charge as home, work or public (with that price), or removes it ([place] = null). */
+    fun changeCharge(s: ChargeSession, place: ChargePlace?) = editCharge(s) {
+        if (place == null) null else it.copy(
+            home = place == ChargePlace.HOME, public = place == ChargePlace.PUBLIC,
+            rate = when (place) {
+                ChargePlace.HOME -> chargePrices.home
+                ChargePlace.WORK -> chargePrices.away
+                ChargePlace.PUBLIC -> null
+            },
+        )
+    }
+
+    /** What a public charge cost in total. */
+    fun changeChargePaid(s: ChargeSession, paid: Double?) = editCharge(s) { it.copy(paid = paid) }
 
     /** Sets which kind of charger a charge used. */
-    fun changeChargeLevel(s: io.github.alamo3.openblue.work.ChargeSession, level: Int) = saveChargeLog(
-        store.chargeLog.sessions.map { if (it == s) it.copy(set = level, dc = level == 3) else it },
-    )
+    fun changeChargeLevel(s: ChargeSession, level: Int) = editCharge(s) { it.copy(set = level, dc = level == 3) }
+
+    /** The charge the cost reminder was about, until the charging log has shown it. */
+    var askCostFor by mutableStateOf<Long?>(null)
+
+    fun openChargeCost(after: Long) {
+        chargeLog = store.chargeLog.sessions
+        askCostFor = after
+    }
 
     /** Past reports from the car, for the graphs. */
     var history by mutableStateOf(store.history)
@@ -1852,11 +1876,11 @@ class MainViewModel(
             )
         }
         val h = 3_600_000L
-        chargePrices = io.github.alamo3.openblue.work.ChargePrices(0.15, 0.48)
+        chargePrices = io.github.alamo3.openblue.work.ChargePrices(0.15, 0.20)
         chargeLog = (11 downTo 0).flatMap { m ->
             (0..3).map { i ->
                 val end = now - m * 30 * day - i * 7 * day - 5 * h
-                io.github.alamo3.openblue.work.ChargeSession(end - 6 * h, end, 30 + (m + i) % 4 * 5, 80, i != 3, i == 3, 84.0, if (i == 3) 0.48 else 0.15, kw = if (i == 3) 120.0 else if (i == 1) 1.4 else 7.2)
+                io.github.alamo3.openblue.work.ChargeSession(end - 6 * h, end, 30 + (m + i) % 4 * 5, 80, i == 0 || i == 2, i == 3, 84.0, if (i == 3) null else if (i == 1) 0.20 else 0.15, kw = if (i == 3) 120.0 else if (i == 1) 1.4 else 7.2, public = i == 3, paid = if (i == 3) 19.75 + m % 3 else null)
             }
         }.sortedBy { it.end }
     }
@@ -1936,6 +1960,17 @@ class MainViewModel(
         store.homeLocation = h
         home = h
         updateWidgets()
+    }
+
+    var work by mutableStateOf(store.workLocation)
+        private set
+    val carAtWork: Boolean? get() = work?.let { w -> location?.let { it.metresTo(w) < 150 } }
+
+    /** Saves the car's current location as work, or forgets it. */
+    fun changeWork(set: Boolean) {
+        val w = if (set) location ?: return else null
+        store.workLocation = w
+        work = w
     }
 
     var widgetAskClimate by mutableStateOf(store.widgetAskClimate)

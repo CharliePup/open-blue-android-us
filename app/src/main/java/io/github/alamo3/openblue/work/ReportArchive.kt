@@ -49,6 +49,12 @@ object ReportArchive {
         return file.takeIf { ok && part.renameTo(file) }
     }
 
+    /** Remakes the saved PDFs for [months], after their charges changed. */
+    fun rebuild(context: Context, months: Set<YearMonth>) {
+        val car = SecureStore(context).vehicle ?: return
+        months.forEach { if (file(context, car.id, it).delete()) ensure(context, it) }
+    }
+
     /** Once a month has ended, saves its report and says it's ready. Safe to call often. */
     fun makeDue(context: Context) {
         val store = SecureStore(context)

@@ -1,5 +1,6 @@
 package io.github.alamo3.openblue
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -197,6 +198,12 @@ class DocsTest {
         }
     } }
 
+    @Test fun chargeEditor() = vm().let { vm -> vm.showDemoChargeLog(); screen {
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(24.dp)) {
+            io.github.alamo3.openblue.ui.ChargeEditor(vm.chargeLog.last(), "22.87", {}, {}, {})
+        }
+    } }
+
     @Test fun reportLower() = demoMonth().let { vm -> screen {
         // The same page further down.
         androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
@@ -211,7 +218,7 @@ class DocsTest {
         val vm = demoMonth()
         val month = java.time.YearMonth.now()
         val d = io.github.alamo3.openblue.work.Reports.detail(
-            month, vm.history, vm.chargeLog, vm.trips, vm.chargePrices.packKwh, vm.gasPrice, vm.gasMpg, java.time.ZoneId.systemDefault(),
+            month, vm.history, vm.chargeLog, vm.trips, vm.chargePrices.packKwh, vm.gasPriceUsed, vm.gasMpg, java.time.ZoneId.systemDefault(),
         )
         paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_5.copy(screenWidth = 1080, screenHeight = 1398))
         paparazzi.snapshot {
