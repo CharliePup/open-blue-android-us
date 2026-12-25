@@ -1753,13 +1753,13 @@ class MainViewModel(
     var gasPrice by mutableStateOf(store.gasPrice)
         private set
     var gasMpg by mutableStateOf(store.gasMpg)
+        private set
     var autoGasPrice by mutableStateOf(store.autoGasPrice)
         private set
     var autoGasWeek by mutableStateOf(store.autoGasWeek)
         private set
     /** The typed price, or the weekly average. */
     val gasPriceUsed: Double? get() = gasPrice ?: autoGasPrice
-        private set
 
     fun changeThemeMode(m: io.github.alamo3.openblue.ui.ThemeMode) {
         store.themeMode = m
