@@ -76,7 +76,9 @@ fun ReportScreen(vm: MainViewModel, onBack: () -> Unit) {
     val f = if (miles) 1.0 else 1.609344
     val unit = if (miles) "mi" else "km"
     val money = NumberFormat.getCurrencyInstance()
-    val dayNames = (1..month.lengthOfMonth()).map { month.atDay(it).format(DateTimeFormatter.ofPattern("MMM d")) }
+    // The daily charts stop at today, so they open on a day that has happened.
+    val shownDays = if (month == YearMonth.now()) LocalDate.now().dayOfMonth else month.lengthOfMonth()
+    val dayNames = (1..shownDays).map { month.atDay(it).format(DateTimeFormatter.ofPattern("MMM d")) }
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         if (uri != null) saved = uri.takeIf { writePdf(context, it, d, reportInfo(context, vm, month)) }
     }
@@ -110,9 +112,9 @@ fun ReportScreen(vm: MainViewModel, onBack: () -> Unit) {
                 { Figure("Lost parked", "${d.parkedLoss}%", app.heat, it) { Note("of the battery") } },
             )
 
-            Panel("Distance by day") { BarChart(dayNames, d.dailyMiles.map { it * f }, { "%.0f $unit".format(it) }, app.cool) }
+            Panel("Distance by day") { BarChart(dayNames, d.dailyMiles.take(shownDays).map { it * f }, { "%.0f $unit".format(it) }, app.cool) }
             Panel("Charging", "${s.charges} charges") {
-                BarChart(dayNames, d.dailyKwh, { "%.0f kWh".format(it) }, app.charge)
+                BarChart(dayNames, d.dailyKwh.take(shownDays), { "%.0f kWh".format(it) }, app.charge)
                 SplitBar(listOf("Home" to d.homeKwh, "Away" to d.awayKwh))
                 SplitBar(listOf("Level 1", "Level 2", "DC fast", "Unknown").zip(d.byLevel).filter { it.second > 0 })
             }
