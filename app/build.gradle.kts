@@ -12,7 +12,7 @@ val signingStore = System.getenv("OPENBLUE_KEYSTORE")?.let { file(it) }?.takeIf 
 
 android {
     namespace = "io.github.alamo3.openblue"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "io.github.alamo3.openblue"
@@ -69,10 +69,10 @@ android {
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2025.12.00")
+    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.material3:material3:1.4.0")
+    implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.animation:animation")
     implementation("io.coil-kt:coil-compose:2.7.0")
