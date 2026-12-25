@@ -186,7 +186,16 @@ class DocsTest {
     @Test fun tires() = vm().let { vm -> vm.showDemoHistory(); screen { TiresScreen(vm, onBack = {}) } }
     @Test fun chargelog() = vm().let { vm -> vm.showDemoHistory(); screen { ChargeLogScreen(vm, onBack = {}) } }
     @Test fun report() = demoMonth().let { vm -> screen { ReportScreen(vm, onBack = {}) } }
-    private fun demoMonth() = vm().also { it.showDemoHistory(); it.showDemoMonthTrips(); it.changeGas(3.10, 28.0) }
+    private fun demoMonth() = vm().also { it.showDemoHistory(); it.showDemoMonthTrips(); it.changeGas(null, 28.0); it.showDemoGasPrice() }
+
+    @Test fun reportGas() = demoMonth().let { vm -> screen {
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier.wrapContentHeight(androidx.compose.ui.Alignment.Top, unbounded = true)
+                    .height(3400.dp).offset(y = (-2549).dp),
+            ) { ReportScreen(vm, onBack = {}) }
+        }
+    } }
 
     @Test fun reportLower() = demoMonth().let { vm -> screen {
         // The same page further down.

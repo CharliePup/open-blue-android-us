@@ -384,6 +384,16 @@ class SecureStore(private val prefs: SharedPreferences) {
     var gasPrice: Double?
         get() = read("gasPrice")?.toDoubleOrNull()
         set(v) = write("gasPrice", v?.toString())
+    /** The government's weekly average, used while no price has been typed in. */
+    var autoGasPrice: Double?
+        get() = read("autoGasPrice")?.toDoubleOrNull()
+        set(v) = write("autoGasPrice", v?.toString())
+    var autoGasWeek: String?
+        get() = read("autoGasWeek")
+        set(v) = write("autoGasWeek", v)
+    var autoGasAt: Long
+        get() = read("autoGasAt")?.toLongOrNull() ?: 0L
+        set(v) = write("autoGasAt", v.toString())
     var gasMpg: Double?
         get() = read("gasMpg")?.toDoubleOrNull()
         set(v) = write("gasMpg", v?.toString())

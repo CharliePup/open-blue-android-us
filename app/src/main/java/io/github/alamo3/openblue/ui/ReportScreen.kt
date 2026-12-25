@@ -57,12 +57,14 @@ import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+import java.util.Locale
 import java.time.format.DateTimeFormatter
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.core.content.FileProvider
+import io.github.alamo3.openblue.api.GasPrices
 import io.github.alamo3.openblue.api.VehicleInfo
 import io.github.alamo3.openblue.work.ReportArchive
 import kotlinx.coroutines.Dispatchers
@@ -75,11 +77,13 @@ fun ReportScreen(vm: MainViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     var month by remember { mutableStateOf(YearMonth.now()) }
     var saved by remember { mutableStateOf<Uri?>(null) }
-    var price by remember { mutableStateOf(vm.gasPrice?.toString().orEmpty()) }
+    // Starts from the typed price, or else the weekly average once it arrives.
+    var price by remember(vm.autoGasPrice) { mutableStateOf(vm.gasPrice?.toString() ?: vm.autoGasPrice?.let { "%.2f".format(Locale.US, it) }.orEmpty()) }
     var mpg by remember { mutableStateOf(vm.gasMpg?.toString().orEmpty()) }
     LaunchedEffect(vm.vehicle?.id) { vm.refreshTripsIfOld() }
+    LaunchedEffect(Unit) { vm.refreshGasPrice() }
     val zone = ZoneId.systemDefault()
-    val d = Reports.detail(month, vm.history, vm.chargeLog, vm.trips, vm.chargePrices.packKwh, vm.gasPrice, vm.gasMpg, zone)
+    val d = Reports.detail(month, vm.history, vm.chargeLog, vm.trips, vm.chargePrices.packKwh, vm.gasPriceUsed, vm.gasMpg, zone)
     val s = d.summary
     val title = month.format(DateTimeFormatter.ofPattern("MMMM yyyy"))
     val app = AppTheme.colors
@@ -153,10 +157,17 @@ fun ReportScreen(vm: MainViewModel, onBack: () -> Unit) {
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
-                        mpg, { mpg = it; vm.changeGas(number(price), number(it)) }, label = { Text("Gas car mpg") }, singleLine = true,
+                        mpg, { mpg = it; vm.changeGas(vm.gasPrice, number(it)) }, label = { Text("Gas car mpg") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f),
                     )
                 }
+                Note(
+                    when {
+                        vm.gasPrice != null -> "Using your price. Clear it to use the weekly average."
+                        vm.autoGasPrice != null -> "${GasPrices.REGION} average for the week of ${vm.autoGasWeek}, from the U.S. EIA"
+                        else -> "The weekly average fills in when it can be fetched."
+                    },
+                )
             }
 
             Spacer(Modifier.height(16.dp))
