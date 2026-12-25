@@ -32,6 +32,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -287,7 +288,9 @@ internal fun writePdf(out: OutputStream, d: MonthDetail, info: ReportInfo) {
 private fun PastReports(vm: MainViewModel, onPick: (YearMonth) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val months = ReportArchive.months(vm.history, vm.chargeLog, YearMonth.now(), ZoneId.systemDefault()).take(12)
+    val all = ReportArchive.months(vm.history, vm.chargeLog, YearMonth.now(), ZoneId.systemDefault()).take(12)
+    var more by remember { mutableStateOf(false) }
+    val months = if (more) all else all.take(3)
     fun use(month: YearMonth, action: String) {
         scope.launch {
             val file = withContext(Dispatchers.IO) { ReportArchive.ensure(context, month) }
@@ -314,6 +317,9 @@ private fun PastReports(vm: MainViewModel, onPick: (YearMonth) -> Unit) {
                 Spacer(Modifier.width(8.dp))
                 ActionPill("Share", primary = false) { use(m, Intent.ACTION_SEND) }
             }
+        }
+        if (all.size > 3) TextButton(onClick = { more = !more }, modifier = Modifier.padding(top = 6.dp)) {
+            Text(if (more) "Show fewer" else "Show all ${all.size}")
         }
     }
 }
