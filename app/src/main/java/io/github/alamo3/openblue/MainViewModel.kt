@@ -441,7 +441,8 @@ class MainViewModel(
     val localPhoto: java.io.File?
         get() {
             photoChanges // read so the picture redraws when it changes
-            return vehicle?.let { v -> savedPhotos(v.id).maxByOrNull { it.name } }
+            // The screenshot tests have no real phone storage behind them.
+            return vehicle?.let { v -> runCatching { savedPhotos(v.id).maxByOrNull { it.name } }.getOrNull() }
         }
 
     fun removeCarPhoto() {
