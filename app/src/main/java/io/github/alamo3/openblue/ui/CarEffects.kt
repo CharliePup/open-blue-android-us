@@ -46,6 +46,8 @@ fun CarEffects(
     shape: CarShape = CarShape.IONIQ5,
     /** The light bar moves with the tailgate, so it isn't drawn while that's open. */
     tailgateOpen: Boolean = false,
+    /** The headlamps go dark while the hood is up, so they don't glow through it. */
+    hoodOpen: Boolean = false,
 ) {
     val flows = Flows.of(shape)
     val colors = AppTheme.colors
@@ -75,7 +77,7 @@ fun CarEffects(
             return@Canvas // the renderer hasn't laid out yet
         }
         val t = time
-        if (lamps) drawLamps(camera, tailgateOpen)
+        if (lamps) drawLamps(camera, hoodOpen, tailgateOpen)
         if (air.value > 0f) {
             val tint = lerp(colors.heat, colors.cool, airColor)
             val heat = airColor < 0.5f
@@ -319,8 +321,8 @@ private fun lamp(vararg p: Triple<Double, Double, Double>) = Lamp(p.map { v(it.f
 // Measured off car.glb.
 private val TAIL_LOW = lamp(Triple(0.57, 0.49, -2.26), Triple(0.67, 0.49, -2.233), Triple(0.77, 0.49, -2.19))
 
-private fun DrawScope.drawLamps(cam: CarCamera, tailgateOpen: Boolean) {
-    drawHeadlamps(cam)
+private fun DrawScope.drawLamps(cam: CarCamera, hoodOpen: Boolean, tailgateOpen: Boolean) {
+    if (!hoodOpen) drawHeadlamps(cam)
     val red = Color(0xFFFF2A2A)
     val hot = Color(0xFFFF8A80)
     if (!tailgateOpen) drawPixelBar(cam, red, hot)
