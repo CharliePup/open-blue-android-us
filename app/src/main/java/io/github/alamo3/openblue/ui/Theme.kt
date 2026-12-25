@@ -1,8 +1,5 @@
 package io.github.alamo3.openblue.ui
 
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialExpressiveTheme
-import androidx.compose.material3.MotionScheme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -154,7 +151,6 @@ private val AppShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp),
 )
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun OpenBlueTheme(content: @Composable () -> Unit) {
     val dark = when (Look.mode) {
@@ -165,13 +161,11 @@ fun OpenBlueTheme(content: @Composable () -> Unit) {
     val base = if (dark) DarkScheme else LightScheme
     val accent = Look.accentColor(dark)
     CompositionLocalProvider(LocalAppColors provides if (dark) DarkApp else LightApp) {
-        // The expressive motion scheme gives sheets, switches and other Material parts springy movement.
-        MaterialExpressiveTheme(
+        MaterialTheme(
             colorScheme = if (accent == null) base else base.copy(
                 primary = accent,
                 onPrimary = if (dark) Color(0xFF101418) else Color.White,
             ),
-            motionScheme = MotionScheme.expressive(),
             typography = AppTypography,
             shapes = AppShapes,
             content = content,
