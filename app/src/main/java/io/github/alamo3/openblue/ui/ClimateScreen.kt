@@ -20,8 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -38,13 +36,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.rounded.AcUnit
-import androidx.compose.material.icons.rounded.AirlineSeatReclineNormal
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
@@ -53,6 +51,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.alamo3.openblue.MainViewModel
+import io.github.alamo3.openblue.R
 import io.github.alamo3.openblue.api.ClimateSettings
 import io.github.alamo3.openblue.api.Heating
 import io.github.alamo3.openblue.api.SeatLevel
@@ -164,14 +163,14 @@ private fun ClimateStart(vm: MainViewModel, onBack: () -> Unit, onSeats: () -> U
 
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Tile(Icons.Rounded.Waves, "Front defroster", e.defrost, Modifier.weight(1f)) { vm.updateEditor { it.copy(defrost = !it.defrost) } }
-                    Tile(Icons.Rounded.LocalFireDepartment, "Rear & mirror defrosters", rearOn(vm, e), Modifier.weight(1f)) { vm.updateEditor { toggleRear(vm, it) } }
+                    Tile(symbol(R.drawable.ic_front_defrost), "Front defroster", e.defrost, Modifier.weight(1f)) { vm.updateEditor { it.copy(defrost = !it.defrost) } }
+                    Tile(symbol(R.drawable.ic_mirror_defrost), "Rear & mirror defrosters", rearOn(vm, e), Modifier.weight(1f)) { vm.updateEditor { toggleRear(vm, it) } }
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Tile(Icons.Rounded.LocalFireDepartment, "Steering wheel heating", wheelOn(vm, e), Modifier.weight(1f)) { vm.updateEditor { toggleWheel(vm, it) } }
+                    Tile(symbol(R.drawable.ic_wheel_heat), "Steering wheel heating", wheelOn(vm, e), Modifier.weight(1f)) { vm.updateEditor { toggleWheel(vm, it) } }
                     Tile(
-                        Icons.Rounded.AirlineSeatReclineNormal,
+                        symbol(R.drawable.ic_seat_heat),
                         seatsSummary(e).ifEmpty { "Seat temperatures" }, seatsSummary(e).isNotEmpty(), Modifier.weight(1f), more = true, onClick = onSeats,
                     )
                 }
@@ -264,9 +263,10 @@ internal fun PresetEditor(vm: MainViewModel, warm: Boolean, onDone: () -> Unit) 
             )
             Text("Climate settings", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
             @Composable
-            fun Line(label: String, control: @Composable () -> Unit) {
+            fun Line(label: String, icon: Int? = null, control: @Composable () -> Unit) {
                 HorizontalDivider(color = app.hairline)
                 Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (icon != null) Icon(symbol(icon), contentDescription = null, modifier = Modifier.padding(end = 12.dp).size(24.dp))
                     Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                     control()
                 }
@@ -291,14 +291,15 @@ internal fun PresetEditor(vm: MainViewModel, warm: Boolean, onDone: () -> Unit) 
                     { p = p.copy(durationMin = (p.durationMin + 5).coerceAtMost(MAX_MINUTES)) },
                 )
             }
-            Line("Front defroster") { Switch(p.defrost, { p = p.copy(defrost = it) }) }
-            Line("Rear & mirror defrosters") { Switch(rearOn(vm, p), { p = toggleRear(vm, p) }) }
-            Line("Steering wheel heater") { Switch(wheelOn(vm, p), { p = toggleWheel(vm, p) }) }
+            Line("Front defroster", R.drawable.ic_front_defrost) { Switch(p.defrost, { p = p.copy(defrost = it) }) }
+            Line("Rear & mirror defrosters", R.drawable.ic_mirror_defrost) { Switch(rearOn(vm, p), { p = toggleRear(vm, p) }) }
+            Line("Steering wheel heater", R.drawable.ic_wheel_heat) { Switch(wheelOn(vm, p), { p = toggleWheel(vm, p) }) }
             HorizontalDivider(color = app.hairline)
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable { seatsOpen = true },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Icon(symbol(R.drawable.ic_seat_heat), contentDescription = null, modifier = Modifier.padding(end = 12.dp).size(24.dp))
                 Text("Seat temperatures", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                 Text(seatsSummary(p).ifEmpty { "Off" }, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
                 Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = scheme.onSurfaceVariant)
@@ -382,6 +383,10 @@ internal fun SeatTemperatures(
     }
 }
 
+/** The car's own dashboard symbols for its heaters. */
+@Composable
+private fun symbol(id: Int): ImageVector = ImageVector.vectorResource(id)
+
 @Composable
 private fun BigButton(text: String, background: Color, content: Color, enabled: Boolean = true, onClick: () -> Unit) {
     Box(
@@ -451,9 +456,10 @@ private fun ModeCard(vm: MainViewModel, p: ClimateSettings, tint: Color, icon: I
         ) {
             val small = Modifier.size(20.dp)
             Icon(icon, contentDescription = null, tint = tint, modifier = small)
-            if (p.defrost) Icon(Icons.Rounded.Waves, contentDescription = "Front defroster", tint = tint, modifier = small)
-            if (p.heating != 0) Icon(Icons.Rounded.LocalFireDepartment, contentDescription = "Heaters", tint = tint, modifier = small)
-            if (seatsSummary(p).isNotEmpty()) Icon(Icons.Rounded.AirlineSeatReclineNormal, contentDescription = "Seats", tint = tint, modifier = small)
+            if (p.defrost) Icon(symbol(R.drawable.ic_front_defrost), contentDescription = "Front defroster", tint = tint, modifier = small)
+            if (rearOn(vm, p)) Icon(symbol(R.drawable.ic_mirror_defrost), contentDescription = "Rear and mirror defrosters", tint = tint, modifier = small)
+            if (wheelOn(vm, p)) Icon(symbol(R.drawable.ic_wheel_heat), contentDescription = "Steering wheel heating", tint = tint, modifier = small)
+            if (seatsSummary(p).isNotEmpty()) Icon(symbol(R.drawable.ic_seat_heat), contentDescription = "Seats", tint = tint, modifier = small)
         }
         Box(
             Modifier.fillMaxWidth().clip(CircleShape).background(scheme.surfaceContainerHighest)
