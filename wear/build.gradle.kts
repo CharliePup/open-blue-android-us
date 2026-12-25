@@ -13,6 +13,7 @@ val signingStore = System.getenv("OPENBLUE_KEYSTORE")?.let { file(it) }?.takeIf 
 android {
     namespace = "io.github.alamo3.openblue.watch"
     compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         applicationId = "io.github.alamo3.openblue"
