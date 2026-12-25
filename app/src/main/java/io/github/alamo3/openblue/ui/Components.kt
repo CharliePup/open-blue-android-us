@@ -1,5 +1,8 @@
 package io.github.alamo3.openblue.ui
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.scaleIn
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -97,6 +100,15 @@ fun Modifier.pressable(enabled: Boolean = true, onLongClick: (() -> Unit)? = nul
         }
 }
 
+/** A control's shape change when it turns on or off: a little overshoot, then settles. */
+internal val MORPH = spring<Dp>(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
+
+/** A new icon popping in. */
+internal val ICON_POP = spring<Float>(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
+
+/** A level filling to its new value: a slow spring with no bounce, so a number never reads past its value. */
+internal val FILL = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessVeryLow)
+
 /** Round icon control with a label underneath. [tint] colours it when [active]. */
 @Composable
 fun RoundControl(
@@ -113,6 +125,8 @@ fun RoundControl(
     val scheme = MaterialTheme.colorScheme
     val bg by animateColorAsState(if (active) tint.copy(alpha = 0.16f) else scheme.surfaceContainerHigh, tween(250), label = "bg")
     val fg by animateColorAsState(if (active) tint else scheme.onSurface, tween(250), label = "fg")
+    // On, the circle springs into a rounded square, so the state reads from the shape as well as the colour.
+    val corner by animateDpAsState(if (active) size * 0.3f else size / 2, MORPH, label = "corner")
     Column(
         modifier.alpha(if (enabled) 1f else 0.45f),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -120,12 +134,12 @@ fun RoundControl(
         Box(
             Modifier
                 .size(size)
-                .clip(CircleShape)
+                .clip(RoundedCornerShape(corner))
                 .background(bg)
                 .pressable(enabled, onLongClick, onClick),
             contentAlignment = Alignment.Center,
         ) {
-            AnimatedContent(icon, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "icon") { i ->
+            AnimatedContent(icon, transitionSpec = { (fadeIn(tween(180)) + scaleIn(ICON_POP, 0.6f)) togetherWith fadeOut(tween(120)) }, label = "icon") { i ->
                 Icon(i, contentDescription = null, tint = fg, modifier = Modifier.size(size * 0.42f))
             }
         }
@@ -213,7 +227,7 @@ fun ScreenHeader(title: String, onBack: () -> Unit, trailing: @Composable () -> 
 @Composable
 fun BatteryBar(percent: Int?, charging: Boolean, modifier: Modifier = Modifier) {
     val app = AppTheme.colors
-    val fraction by animateFloatAsState((percent ?: 0) / 100f, tween(900), label = "battery")
+    val fraction by animateFloatAsState((percent ?: 0) / 100f, FILL, label = "battery")
     val color = when {
         charging -> app.charge
         (percent ?: 100) <= 15 -> app.alert
