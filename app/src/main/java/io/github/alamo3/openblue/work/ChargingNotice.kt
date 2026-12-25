@@ -1,9 +1,14 @@
 package io.github.alamo3.openblue.work
 
+import android.app.Notification
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.Icon
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.github.alamo3.openblue.CommandProgress
@@ -79,10 +84,35 @@ object ChargingNotice {
                 )
             }
             if (done != null && done > now) b.setWhen(done).setUsesChronometer(true).setChronometerCountDown(true).setTimeoutAfter(done - now + 15 * 60_000)
+            val limit = if ((st.chargeKw ?: 0.0) > 25) st.chargeLimitDc else st.chargeLimitAc
+            val n = b.build()
             @Suppress("MissingPermission")
-            nm.notify(ID, b.build())
+            nm.notify(ID, if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) progressStyled(context, n, st.battery ?: 0, limit) else n)
         }
     }
+}
+
+/**
+ * On Android 16 and later, the same notification with the new progress bar: green up to the charge
+ * limit and grey beyond it, a mark at the limit, and a bolt that rides along at the battery level.
+ */
+@RequiresApi(Build.VERSION_CODES.BAKLAVA)
+private fun progressStyled(context: Context, n: Notification, battery: Int, limit: Int?): Notification {
+    val green = 0xFF34C77B.toInt()
+    val rest = 0xFF5F6B76.toInt()
+    val marked = limit != null && limit in 1..99
+    val segments = if (marked) {
+        listOf(Notification.ProgressStyle.Segment(limit!!).setColor(green), Notification.ProgressStyle.Segment(100 - limit).setColor(rest))
+    } else {
+        listOf(Notification.ProgressStyle.Segment(100).setColor(green))
+    }
+    val style = Notification.ProgressStyle()
+        .setStyledByProgress(true)
+        .setProgressSegments(segments)
+        .setProgress(battery.coerceIn(0, 100))
+        .setProgressTrackerIcon(Icon.createWithResource(context, R.drawable.ic_w_bolt))
+    if (marked) style.setProgressPoints(listOf(Notification.ProgressStyle.Point(limit!!).setColor(Color.WHITE)))
+    return Notification.Builder.recoverBuilder(context, n).setStyle(style).build()
 }
 
 /** The notification's "Stop charging" button: sends the same command the widget would. */
