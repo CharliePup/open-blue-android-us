@@ -125,7 +125,7 @@ fun ReportScreen(vm: MainViewModel, onBack: () -> Unit) {
 
             Pair2(
                 { Figure("Energy added", "%.0f kWh".format(s.kwh), app.charge, it) { Delta(s.kwh, d.before?.kwh) } },
-                { Figure("Charging cost", s.cost?.let(money::format) ?: "–", app.cool, it) { Delta(s.cost, d.before?.cost) } },
+                { Figure("Charging cost", s.cost?.let(money::format) ?: "–", app.cool, it) { if (s.unpaid > 0) Note("${s.unpaid} public without a total") else Delta(s.cost, d.before?.cost) } },
             )
             Pair2(
                 { Figure("Efficiency", s.milesPerKwh?.let { e -> "%.1f".format(e * f) } ?: "–", app.cool, it) { Note("$unit per kWh") } },
@@ -135,7 +135,11 @@ fun ReportScreen(vm: MainViewModel, onBack: () -> Unit) {
             Panel("Distance by day") { BarChart(dayNames, d.dailyMiles.take(shownDays).map { it * f }, { "%.0f $unit".format(it) }, app.cool) }
             Panel("Charging", "${s.charges} charges") {
                 BarChart(dayNames, d.dailyKwh.take(shownDays), { "%.0f kWh".format(it) }, app.charge)
-                SplitBar(listOf("Home" to d.homeKwh, "Away" to d.awayKwh))
+                SplitBar(d.places.map { it.place.label to it.kwh })
+                d.places.filter { it.kwh > 0 }.forEach { p ->
+                    Note("${p.place.label} cost: ${p.cost?.let(money::format) ?: "not entered"}")
+                }
+                d.publicPerKwh?.let { Note("Public average: ${money.format(it)} per kWh added") }
                 SplitBar(listOf("Level 1", "Level 2", "DC fast", "Unknown").zip(d.byLevel).filter { it.second > 0 })
             }
             Panel("Where the energy went", if (d.drives > 0) "${d.drives} drives" else null) {

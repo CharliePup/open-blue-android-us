@@ -119,7 +119,7 @@ object ReportPdf {
         }
         tile(0, "Distance", "%,.0f %s".format(s.miles * f, unit), change(s.miles, b?.miles))
         tile(1, "Energy added", "%.0f kWh".format(s.kwh), change(s.kwh, b?.kwh))
-        tile(2, "Charging cost", s.cost?.let(money::format) ?: "–", change(s.cost, b?.cost))
+        tile(2, "Charging cost", s.cost?.let(money::format) ?: "–", if (s.unpaid > 0) "${s.unpaid} public without a total" else change(s.cost, b?.cost))
         tile(3, "Efficiency", s.milesPerKwh?.let { "%.1f %s/kWh".format(it * f, unit) } ?: "–", change(s.milesPerKwh, b?.milesPerKwh))
         tile(4, "Charges", "${s.charges}", if (d.drives > 0) "${d.drives} drives recorded" else " ")
         tile(5, "Saved over gas", s.saved?.let(money::format) ?: "–", if (s.saved == null) "Add a gas price in the app" else "against your gas car")
@@ -130,7 +130,10 @@ object ReportPdf {
         bars(pen, d.dailyKwh, LEFT, 488f, RIGHT, 598f, GREEN, s.month.lengthOfMonth())
 
         pen.heading("Where you charged", LEFT, 628f)
-        split(pen, listOf("Home" to d.homeKwh, "Away" to d.awayKwh), LEFT, 640f, 296f)
+        split(pen, d.places.map { it.place.label to it.kwh }, LEFT, 640f, 296f)
+        val costs = d.places.filter { it.cost != null }.joinToString("  ·  ") { "${it.place.label} ${money.format(it.cost)}" }
+        if (costs.isNotEmpty()) pen.text("Cost: $costs", LEFT, 676f, 8f, GREY)
+        d.publicPerKwh?.let { pen.text("Public average ${money.format(it)} per kWh added", LEFT, 686f, 8f, GREY) }
         pen.heading("Charger type", 316f, 628f)
         split(pen, listOf("Level 1", "Level 2", "DC fast", "Unknown").zip(d.byLevel).filter { it.second > 0 }, 316f, 640f, RIGHT)
 

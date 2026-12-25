@@ -2,6 +2,9 @@ package io.github.alamo3.openblue.work
 
 import kotlinx.serialization.Serializable
 
+/** Where a charge happened. Home and Work have a set price; Public is paid for each time. */
+enum class ChargePlace(val label: String) { HOME("Home"), WORK("Work"), PUBLIC("Public") }
+
 /** One charge, worked out from the battery level going up between two reports from the car. */
 @Serializable
 data class ChargeSession(
@@ -20,7 +23,18 @@ data class ChargeSession(
     val kw: Double? = null,
     /** Charger level set by hand: 1, 2, or 3 for DC fast. */
     val set: Int? = null,
+    /** A public charger; without this, a charge away from home was at work. */
+    val public: Boolean = false,
+    /** What a public charge cost in total, with taxes and fees, typed in by hand. */
+    val paid: Double? = null,
 ) {
+    val place: ChargePlace get() = when {
+        home -> ChargePlace.HOME
+        public -> ChargePlace.PUBLIC
+        else -> ChargePlace.WORK
+    }
+    /** For a public charge: the total over the energy that reached the battery. */
+    val paidPerKwh: Double? get() = paid?.takeIf { place == ChargePlace.PUBLIC && kwh > 0 }?.let { it / kwh }
     /**
      * 1, 2, or 3 (DC fast), or null when it can't be told. The car doesn't name the charger, so
      * this goes by power. Without a reading, the average since the last report before charging is
@@ -35,16 +49,16 @@ data class ChargeSession(
     val kwh: Double get() = (to - from) / 100.0 * packKwh
     /** Energy drawn from the wall or charger: some is lost on the way into the battery. */
     val drawnKwh: Double get() = kwh / if (dc) 0.95 else 0.89
-    val cost: Double? get() = rate?.let { it * drawnKwh }
+    val cost: Double? get() = if (place == ChargePlace.PUBLIC) paid else rate?.let { it * drawnKwh }
 }
 
 @Serializable
-data class ChargeReading(val at: Long, val battery: Int, val plugged: Boolean, val charging: Boolean, val dc: Boolean, val home: Boolean, val kw: Double? = null)
+data class ChargeReading(val at: Long, val battery: Int, val plugged: Boolean, val charging: Boolean, val dc: Boolean, val home: Boolean, val kw: Double? = null, val public: Boolean = false)
 
 @Serializable
 data class ChargeLogState(val last: ChargeReading? = null, val sessions: List<ChargeSession> = emptyList())
 
-/** Prices per kWh and the battery size, from the charging history screen. */
+/** Prices per kWh (home, and [away] for work) and the battery size, from the charging log. */
 @Serializable
 data class ChargePrices(val home: Double? = null, val away: Double? = null, val packKwh: Double = 84.0)
 
@@ -66,8 +80,9 @@ object ChargeLog {
             open.copy(end = now.at, to = now.battery, dc = open.dc || now.dc, kw = listOfNotNull(open.kw, now.kw, last.kw).maxOrNull())
         } else {
             // Where it charged: the car was at the place it reported while plugged in.
-            val home = if (now.plugged || now.charging) now.home else last.home
-            ChargeSession(last.at, now.at, last.battery, now.battery, home, now.dc || last.dc, prices.packKwh, if (home) prices.home else prices.away, kw = listOfNotNull(now.kw, last.kw).maxOrNull())
+            val at = if (now.plugged || now.charging) now else last
+            val rate = if (at.home) prices.home else if (at.public) null else prices.away
+            ChargeSession(last.at, now.at, last.battery, now.battery, at.home, now.dc || last.dc, prices.packKwh, rate, kw = listOfNotNull(now.kw, last.kw).maxOrNull(), public = !at.home && at.public)
         }
         val sessions = (if (open != null) state.sessions.dropLast(1) else state.sessions) + session
         return ChargeLogState(now, sessions.takeLast(KEEP))

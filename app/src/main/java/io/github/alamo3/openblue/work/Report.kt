@@ -14,6 +14,8 @@ data class MonthReport(
     val milesPerKwh: Double?,
     /** What a gas car would have cost for the same miles, minus the charging cost. */
     val saved: Double?,
+    /** Public charges whose total hasn't been typed in, so they aren't in [cost]. */
+    val unpaid: Int = 0,
 )
 
 object Reports {
@@ -32,8 +34,17 @@ object Reports {
         val efficiency = History.efficiency(drives)
         val saved = if (cost == null || gasPrice == null || gasMpg == null || gasMpg <= 0 || miles <= 0) null
         else miles / gasMpg * gasPrice - cost
-        return MonthReport(month, miles, mine.size, mine.sumOf { it.kwh }, cost, efficiency, saved)
+        val unpaid = mine.count { it.place == ChargePlace.PUBLIC && it.paid == null }
+        return MonthReport(month, miles, mine.size, mine.sumOf { it.kwh }, cost, efficiency, saved, unpaid)
     }
+}
+
+data class PlaceTotal(val place: ChargePlace, val kwh: Double, val cost: Double?)
+
+/** Total paid over total energy, so a big charge counts for more than a top-up. */
+fun publicAverage(charges: List<ChargeSession>): Double? {
+    val paid = charges.filter { it.paidPerKwh != null }
+    return if (paid.isEmpty()) null else paid.sumOf { it.paid ?: 0.0 } / paid.sumOf { it.kwh }
 }
 
 /** Everything the app recorded in one month, for the report screen and its PDF. Distances are in miles. */
@@ -52,8 +63,10 @@ data class MonthDetail(
     val tires: List<List<DayValue>>,
     /** Battery percent lost while parked. */
     val parkedLoss: Int,
-    val homeKwh: Double,
-    val awayKwh: Double,
+    /** Energy and cost at home, work and public chargers. */
+    val places: List<PlaceTotal>,
+    /** Average paid per kWh at public chargers, over the charges with a total. */
+    val publicPerKwh: Double?,
     /** kWh by charger: Level 1, Level 2, DC fast, unknown. */
     val byLevel: List<Double>,
     /** Where the energy went, kWh, from Hyundai's drives: driving, climate, accessories, battery care. */
@@ -91,8 +104,11 @@ fun Reports.detail(
         v12 = History.daily(mine, zone) { it.v12?.toDouble() },
         tires = (0..3).map { i -> History.daily(mine, zone) { it.tires.getOrNull(i)?.toDouble() } },
         parkedLoss = History.drains(history).filter { inMonth(it.at) }.sumOf { it.battery },
-        homeKwh = charges.filter { it.home }.sumOf { it.kwh },
-        awayKwh = charges.filterNot { it.home }.sumOf { it.kwh },
+        places = ChargePlace.entries.map { p ->
+            val mine = charges.filter { it.place == p }
+            PlaceTotal(p, mine.sumOf { it.kwh }, mine.mapNotNull { it.cost }.takeIf { it.isNotEmpty() }?.sum())
+        },
+        publicPerKwh = publicAverage(charges),
         byLevel = listOf(1, 2, 3, null).map { l -> charges.filter { it.level == l }.sumOf { it.kwh } },
         usage = listOf(
             drivesOfMonth.sumOf { it.driveWh }, drivesOfMonth.sumOf { it.climateWh },

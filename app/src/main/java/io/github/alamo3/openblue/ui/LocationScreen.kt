@@ -113,6 +113,18 @@ fun LocationScreen(vm: MainViewModel, onBack: () -> Unit, find: Boolean = false)
                         },
                     )
                 }
+                androidx.compose.material3.TextButton(
+                    onClick = { vm.changeWork(vm.carAtWork != true) },
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                ) {
+                    Text(
+                        when {
+                            vm.carAtWork == true -> "This is Work · Remove"
+                            vm.work != null -> "Move Work here"
+                            else -> "Save as Work"
+                        },
+                    )
+                }
             } else Spacer(Modifier.height(16.dp))
             BigButton(Icons.Rounded.MyLocation, "Find my car", primary = true, enabled = loc != null, modifier = Modifier.fillMaxWidth()) { finding = true }
             Spacer(Modifier.height(10.dp))

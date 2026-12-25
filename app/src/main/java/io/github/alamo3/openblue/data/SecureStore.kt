@@ -20,7 +20,12 @@ import java.util.UUID
  * Keystore). Nothing leaves the phone except the requests to mybluelink.ca.
  */
 class SecureStore(private val prefs: SharedPreferences) {
-    constructor(context: Context) : this(encryptedPrefs(context))
+    constructor(context: Context) : this(encryptedPrefs(context)) {
+        app = context.applicationContext
+    }
+
+    /** For notifications; null in tests. */
+    private var app: Context? = null
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -192,12 +197,20 @@ class SecureStore(private val prefs: SharedPreferences) {
                 plugged = st.pluggedIn, charging = st.charging,
                 dc = st.charging && o.int("evStatus.batteryPlugin") == 1,
                 // Without a saved home, count charges as home ones; each can be changed by hand.
-                home = carAtHome ?: true,
+                home = if (carAtWork == true) false else carAtHome ?: true,
+                // Public once both Home and Work are saved and the car is at neither.
+                public = carAtHome == false && carAtWork == false,
                 kw = st.chargeKw?.takeIf { st.charging },
             ),
             chargePrices,
         )
         if (after != before) chargeLog = after
+        // Ask once for what a public charge cost, when it has stopped.
+        val unpaid = after.sessions.lastOrNull { it.place == io.github.alamo3.openblue.work.ChargePlace.PUBLIC && it.paid == null } ?: return
+        val context = app ?: return
+        if (st.charging || read("askedCost") == unpaid.after.toString() || System.currentTimeMillis() - unpaid.end > 7 * 86_400_000L) return
+        write("askedCost", unpaid.after.toString())
+        io.github.alamo3.openblue.work.ChargeCostNotice.post(context, unpaid)
     }
 
     /** Climate starts timed for leaving. */
@@ -246,6 +259,17 @@ class SecureStore(private val prefs: SharedPreferences) {
     var homeLocation: CarLocation?
         get() = read("homeLocation")?.let { runCatching { json.decodeFromString<CarLocation>(it) }.getOrNull() }
         set(v) = write("homeLocation", v?.let { json.encodeToString(it) })
+
+    /** Where "Work" is, saved the same way. */
+    var workLocation: CarLocation?
+        get() = read("workLocation")?.let { runCatching { json.decodeFromString<CarLocation>(it) }.getOrNull() }
+        set(v) = write("workLocation", v?.let { json.encodeToString(it) })
+
+    val carAtWork: Boolean?
+        get() {
+            val work = workLocation ?: return null
+            return lastLocation?.let { it.metresTo(work) < 150 }
+        }
 
     /** The car's last known location is at the saved home; null when either is unknown. */
     val carAtHome: Boolean?

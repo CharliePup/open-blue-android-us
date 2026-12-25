@@ -33,4 +33,19 @@ class ChargeLogTest {
         assertTrue(s[1].dc && !s[1].home)
         assertEquals(0.5, s[1].rate!!, 0.0)
     }
+
+    @Test fun publicChargeCostsWhatWasTyped() {
+        val at = run(r(9, 20, home = false).copy(public = true), r(10, 70, true, true, true, home = false).copy(public = true)).single()
+        assertEquals(ChargePlace.PUBLIC, at.place)
+        assertEquals(null, at.cost)
+        val paid = at.copy(paid = 21.0)
+        assertEquals(21.0, paid.cost!!, 0.001)
+        assertEquals(0.5, publicAverage(listOf(paid, at))!!, 0.001)
+    }
+
+    @Test fun awayFromHomeWithoutPublicIsWork() {
+        val s = run(r(9, 20, home = false), r(12, 50, true, true, home = false)).single()
+        assertEquals(ChargePlace.WORK, s.place)
+        assertEquals(0.5, s.rate!!, 0.001)
+    }
 }
