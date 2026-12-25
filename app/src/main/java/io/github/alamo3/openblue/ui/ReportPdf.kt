@@ -137,9 +137,9 @@ object ReportPdf {
         pen.heading("Charger type", 316f, 628f)
         split(pen, listOf("Level 1", "Level 2", "DC fast", "Unknown").zip(d.byLevel).filter { it.second > 0 }, 316f, 640f, RIGHT)
 
-        pen.heading("Where the energy went", LEFT, 700f)
-        split(pen, listOf("Driving", "Climate", "Accessories", "Battery care").zip(d.usage), LEFT, 712f, RIGHT)
-        if (d.regenKwh > 0) pen.text("%.0f kWh recovered by regeneration".format(d.regenKwh), RIGHT, 700f, 9f, GREEN, align = Paint.Align.RIGHT)
+        pen.heading("Where the energy went", LEFT, 710f)
+        split(pen, listOf("Driving", "Climate", "Accessories", "Battery care").zip(d.usage), LEFT, 720f, RIGHT)
+        if (d.regenKwh > 0) pen.text("%.0f kWh recovered by regeneration".format(d.regenKwh), RIGHT, 710f, 9f, GREEN, align = Paint.Align.RIGHT)
     }
 
     private fun second(pen: Pen, d: MonthDetail, info: ReportInfo) {
