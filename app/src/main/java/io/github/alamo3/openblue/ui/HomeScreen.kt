@@ -65,6 +65,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.alamo3.openblue.MainViewModel
 
@@ -352,8 +353,8 @@ private const val STALE_MS = 6 * 3600_000L
 
 /**
  * Home's stage: the 3D car full width on a dark floor, lit from below by a soft glow in the paint's
- * colour (green while charging, warm or cool while climate runs), with the name, settings and the
- * battery number laid over the top. The number isn't clickable, so drags still turn the car.
+ * colour (green while charging, warm or cool while climate runs). The name, settings and battery
+ * figures have their own space above the car, so they never cover it.
  */
 @Composable
 private fun HomeStage(vm: MainViewModel, st: CarStatus?, open: (Route) -> Unit) {
@@ -366,16 +367,15 @@ private fun HomeStage(vm: MainViewModel, st: CarStatus?, open: (Route) -> Unit) 
         else -> androidx.compose.ui.graphics.Color(vm.carPaint.swatch)
     }
     val glowColor by androidx.compose.animation.animateColorAsState(glow, androidx.compose.animation.core.tween(700), label = "stageGlow")
-    Box(
+    Column(
         Modifier
             .fillMaxWidth()
-            .height(380.dp)
             .background(app.stage)
             .drawBehind {
                 drawRect(
                     androidx.compose.ui.graphics.Brush.radialGradient(
                         listOf(glowColor.copy(alpha = if (dark) 0.34f else 0.24f), androidx.compose.ui.graphics.Color.Transparent),
-                        center = androidx.compose.ui.geometry.Offset(size.width / 2, size.height * 0.74f),
+                        center = androidx.compose.ui.geometry.Offset(size.width / 2, size.height * 0.68f),
                         radius = size.width * 0.75f,
                     ),
                 )
@@ -383,19 +383,11 @@ private fun HomeStage(vm: MainViewModel, st: CarStatus?, open: (Route) -> Unit) 
                 drawRect(
                     androidx.compose.ui.graphics.Brush.verticalGradient(
                         listOf(androidx.compose.ui.graphics.Color.Transparent, scheme.background),
-                        startY = size.height * 0.82f, endY = size.height,
+                        startY = size.height * 0.86f, endY = size.height,
                     ),
                 )
             },
     ) {
-        // The car, in 3D: doors, frunk and tailgate follow the status; airflow shows climate,
-        // and the charging cable shows when it's plugged in.
-        Car3D(
-            st.toPose(vm.editor.tempC),
-            Modifier.fillMaxWidth().height(300.dp).align(Alignment.BottomCenter).padding(bottom = 12.dp),
-            body = vm.carBody, paint = vm.carPaint,
-        )
-
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(vm.vehicle?.nickname ?: "Your car", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             Box(
@@ -404,33 +396,42 @@ private fun HomeStage(vm: MainViewModel, st: CarStatus?, open: (Route) -> Unit) 
             ) { Icon(Icons.Rounded.Settings, contentDescription = "Settings") }
         }
 
-        Column(Modifier.padding(start = 20.dp, top = 60.dp)) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(st?.battery?.toString() ?: "–", style = HeroNumber)
-                if (st?.battery != null) Text(
-                    "%", style = MaterialTheme.typography.displaySmall, color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 2.dp, bottom = 10.dp),
-                )
-            }
-            val range = st?.range?.let { vm.units.distanceText(it.toDouble(), st.rangeUnit) }
-            if (st?.charging == true) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Bolt, contentDescription = null, tint = app.charge, modifier = Modifier.size(18.dp))
-                    Text(chargingLine(st).removePrefix("Charging "), style = MaterialTheme.typography.titleSmall, color = app.charge)
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 4.dp), verticalAlignment = Alignment.Bottom) {
+            Text(st?.battery?.toString() ?: "–", style = HeroNumber)
+            if (st?.battery != null) Text(
+                "%", style = MaterialTheme.typography.displaySmall, color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 2.dp, bottom = 10.dp),
+            )
+            Column(Modifier.weight(1f).padding(start = 16.dp, bottom = 14.dp), horizontalAlignment = Alignment.End) {
+                val range = st?.range?.let { vm.units.distanceText(it.toDouble(), st.rangeUnit) }
+                if (st?.charging == true) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Bolt, contentDescription = null, tint = app.charge, modifier = Modifier.size(18.dp))
+                        Text(chargingLine(st).removePrefix("Charging "), style = MaterialTheme.typography.titleSmall, color = app.charge, textAlign = TextAlign.End)
+                    }
+                    if (range != null) Text(range, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+                } else {
+                    if (range != null) Text("$range of range", style = MaterialTheme.typography.titleMedium, color = scheme.onSurfaceVariant)
+                    if (st != null && st.pluggedIn) Text(chargingLine(st), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, textAlign = TextAlign.End)
                 }
-                if (range != null) Text(range, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-            } else {
-                if (range != null) Text("$range of range", style = MaterialTheme.typography.titleMedium, color = scheme.onSurfaceVariant)
-                if (st != null && st.pluggedIn) Text(chargingLine(st), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-            }
-            vm.yourRange()?.let {
-                Text(
-                    "Your driving suggests ≈ ${vm.units.distanceText(it.toDouble(), "mi")}",
-                    style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp).clip(MaterialTheme.shapes.small).clickable { open(Route.Energy) },
-                )
+                vm.yourRange()?.let {
+                    Text(
+                        "Your driving suggests ≈ ${vm.units.distanceText(it.toDouble(), "mi")}",
+                        style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, textAlign = TextAlign.End,
+                        modifier = Modifier.padding(top = 2.dp).clip(MaterialTheme.shapes.small).clickable { open(Route.Energy) },
+                    )
+                }
             }
         }
+
+        // The car, in 3D: doors, frunk and tailgate follow the status; airflow shows climate,
+        // and the charging cable shows when it's plugged in.
+        Car3D(
+            st.toPose(vm.editor.tempC),
+            Modifier.fillMaxWidth().height(250.dp),
+            body = vm.carBody, paint = vm.carPaint,
+        )
+        Spacer(Modifier.height(8.dp))
     }
 }
 
