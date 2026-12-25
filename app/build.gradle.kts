@@ -1,3 +1,5 @@
+import java.time.Duration
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -116,5 +118,5 @@ kotlin {
 // Name each test as it starts and stop a test run that hangs, so CI shows where it got stuck.
 tasks.withType<Test>().configureEach {
     testLogging { events("started", "failed") }
-    timeout.set(java.time.Duration.ofMinutes(15))
+    timeout.set(Duration.ofMinutes(15))
 }
