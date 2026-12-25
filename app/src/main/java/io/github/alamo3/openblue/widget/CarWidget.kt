@@ -117,6 +117,8 @@ data class WidgetData(
     val updatedAt: Long? = null,
     /** The sun is down where the car is: dark background and lights on. */
     val night: Boolean = true,
+    /** The sky behind the car: morning, midday or evening while the sun is up. */
+    val sky: Daylight.Sky = if (night) Daylight.Sky.NIGHT else Daylight.Sky.MIDDAY,
     /** The picture is the IONIQ 5 side view, whose lamp positions are known. */
     val lamps: Boolean = true,
 ) {
@@ -201,6 +203,7 @@ data class WidgetData(
                 ).joinToString(" · "),
                 updatedAt = st?.updatedAt?.time,
                 night = store.lastLocation.let { !Daylight.isDay(it?.lat, it?.lon, now) },
+                sky = store.lastLocation.let { Daylight.sky(it?.lat, it?.lon, now) },
                 lamps = body == CarBody.IONIQ5,
                 updated = st?.updatedAt?.let {
                     if (DateUtils.isToday(it.time)) DateFormat.getTimeInstance(DateFormat.SHORT).format(it)
@@ -450,15 +453,18 @@ private const val BAR_HEIGHT = 58f
 private const val TEXT_ROOM = 108f
 private const val CAR_GAP = 2f
 
-/** The large layout's colours: dark at night, light in the day. */
-private class Look(night: Boolean) {
-    val background = ColorProvider(Color(if (night) 0xFF000000 else 0xFF9CB6D0))
-    val panel = ColorProvider(Color(if (night) 0xFF15171A else 0xFFB4C9DF))
-    val text = ColorProvider(Color(if (night) 0xFFF4F6F8 else 0xFF17202A))
-    val muted = ColorProvider(Color(if (night) 0xFFA3ABB3 else 0xFF2C3D4E))
-    val good = ColorProvider(Color(if (night) 0xFF34C77B else 0xFF0A5530))
-    val warm = ColorProvider(Color(if (night) 0xFFFF8A4C else 0xFF823008))
-    val bad = ColorProvider(Color(if (night) 0xFFFF5A52 else 0xFF8E150F))
+/**
+ * The large layout's colours over its sky: light text at night; by day dark text and frosted white
+ * panels, so they read on any of the three day skies.
+ */
+private class Look(sky: Daylight.Sky) {
+    private val night = sky == Daylight.Sky.NIGHT
+    val panel = ColorProvider(Color(if (night) 0x1FFFFFFF else 0x8CFFFFFF))
+    val text = ColorProvider(Color(if (night) 0xFFF4F6F8 else 0xFF0F2233))
+    val muted = ColorProvider(Color(if (night) 0xFFA3ABB3 else 0xFF2F4B66))
+    val good = ColorProvider(Color(if (night) 0xFF34C77B else 0xFF0F6E40))
+    val warm = ColorProvider(Color(if (night) 0xFFFF8A4C else 0xFF9A3A0A))
+    val bad = ColorProvider(Color(if (night) 0xFFFF5A52 else 0xFFA0170F))
 }
 
 /**
@@ -468,14 +474,18 @@ private class Look(night: Boolean) {
 @Composable
 private fun Hero(context: Context, d: WidgetData, width: Float, height: Float) {
     val alert = d.details.firstOrNull { it.alert }?.text
-    val look = Look(d.night)
+    val look = Look(d.sky)
     val gap = if (height >= 300f) 10f else 6f
     // What the other rows leave for the car.
     val top = height - 2 * HERO_PAD - CAR_GAP - BAR_HEIGHT - 8 - 34 - gap - 48
-    Column(GlanceModifier.fillMaxSize().background(look.background).padding(HERO_PAD.dp)) {
+    Column(
+        GlanceModifier.fillMaxSize()
+            .background(ImageProvider(skyBackdrop(width, height, d.sky)), ContentScale.FillBounds)
+            .padding(HERO_PAD.dp),
+    ) {
         Box(GlanceModifier.fillMaxWidth().defaultWeight(), contentAlignment = Alignment.CenterEnd) {
             Image(
-                ImageProvider(carScene(context, d.still, width, top, TEXT_ROOM, night = d.night, lights = d.night && d.lamps)),
+                ImageProvider(carScene(context, d.still, width, top, TEXT_ROOM, sky = d.sky, lights = d.sky == Daylight.Sky.NIGHT && d.lamps)),
                 d.name, GlanceModifier.fillMaxSize(), contentScale = ContentScale.Fit,
             )
             Column(horizontalAlignment = Alignment.End) {
@@ -491,7 +501,7 @@ private fun Hero(context: Context, d: WidgetData, width: Float, height: Float) {
         Spacer(GlanceModifier.height(CAR_GAP.dp))
         Box(GlanceModifier.fillMaxWidth().height(BAR_HEIGHT.dp), contentAlignment = Alignment.CenterStart) {
             Image(
-                ImageProvider(batteryBar(width, d.battery, d.limit, d.charging, d.night)),
+                ImageProvider(batteryBar(width, d.battery, d.limit, d.charging, d.sky == Daylight.Sky.NIGHT)),
                 "Battery ${d.battery ?: "unknown"}%", GlanceModifier.fillMaxSize(), contentScale = ContentScale.FillBounds,
             )
             // Text starts to the right of the circle drawn in the bar.
@@ -551,13 +561,13 @@ private fun batteryBar(width: Float, battery: Int?, limit: Int?, charging: Boole
     val canvas = Canvas(bmp)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     canvas.clipPath(Path().apply { addRoundRect(RectF(0f, 0f, w, h), h / 2, h / 2, Path.Direction.CW) })
-    paint.color = (if (night) 0xFF15171A else 0xFF86A2BF).toInt()
+    paint.color = (if (night) 0x26FFFFFF else 0x73FFFFFF).toInt()
     canvas.drawRect(0f, 0f, w, h, paint)
     val (from, to) = when {
-        charging -> if (night) 0xFF14693F to 0xFF23965C else 0xFF86C4A4 to 0xFF62B48B
+        charging -> if (night) 0xFF14693F to 0xFF23965C else 0xFF5FC28E to 0xFF2FA266
         battery != null && battery <= 10 -> if (night) 0xFF8E2B26 to 0xFFC4423B else 0xFFD9A09E to 0xFFD07D78
         battery != null && battery <= 20 -> if (night) 0xFF8A4A1D to 0xFFBF6A2C else 0xFFDDB592 to 0xFFD39A63
-        else -> if (night) 0xFF1F4A82 to 0xFF2F6DB8 else 0xFF7FA9D8 to 0xFF5F93CE
+        else -> if (night) 0xFF1F4A82 to 0xFF2F6DB8 else 0xFF6FA3DE to 0xFF3F7FCC
     }
     if (battery != null) {
         val end = w * battery.coerceIn(0, 100) / 100f
@@ -572,9 +582,9 @@ private fun batteryBar(width: Float, battery: Int?, limit: Int?, charging: Boole
     }
     // The circle and its battery.
     val c = h / 2
-    paint.color = (if (night) 0xFF000000 else 0xFFB4C9DF).toInt()
+    paint.color = (if (night) 0xFF0A0F1A else 0xD9FFFFFF).toInt()
     canvas.drawCircle(c, c, h * 0.40f, paint)
-    val ink = (if (night) 0xFFF4F6F8 else 0xFF17202A).toInt()
+    val ink = (if (night) 0xFFF4F6F8 else 0xFF0F2233).toInt()
     val body = RectF(c - h * 0.12f, c - h * 0.19f, c + h * 0.12f, c + h * 0.22f)
     paint.color = ink
     canvas.drawRoundRect(RectF(c - h * 0.055f, body.top - h * 0.055f, c + h * 0.055f, body.top), 3f, 3f, paint)
