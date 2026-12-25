@@ -1,5 +1,7 @@
 package io.github.alamo3.openblue.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -102,21 +104,24 @@ fun EnergyScreen(vm: MainViewModel, onBack: () -> Unit, today: LocalDate = Local
             val split = parts(list)
             val whole = split.sum()
             if (whole > 0) {
-                Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Canvas(Modifier.size(120.dp)) {
-                        val ring = 18.dp.toPx()
-                        var from = -90f
+                // Where the energy went, as one bar cut into parts: easier to compare from day to day than a ring.
+                Column(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
+                    Canvas(Modifier.fillMaxWidth().height(14.dp).clip(androidx.compose.foundation.shape.CircleShape)) {
+                        var from = 0f
                         split.forEachIndexed { i, v ->
-                            val sweep = (v / whole * 360).toFloat()
-                            drawArc(PARTS[i].second, from, sweep, false, Offset(ring / 2, ring / 2), Size(size.width - ring, size.height - ring), style = Stroke(ring))
-                            from += sweep
+                            val w = (v / whole).toFloat() * size.width
+                            drawRect(PARTS[i].second, Offset(from, 0f), Size(w, size.height))
+                            from += w
                         }
                     }
-                    Column(Modifier.padding(start = 16.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         split.forEachIndexed { i, v ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(10.dp)) { Canvas(Modifier.size(10.dp)) { drawCircle(PARTS[i].second) } }
-                                Text("${PARTS[i].first}  ${(v / whole * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 8.dp))
+                            Column {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(8.dp)) { Canvas(Modifier.size(8.dp)) { drawCircle(PARTS[i].second) } }
+                                    Text(PARTS[i].first, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp))
+                                }
+                                Text("${(v / whole * 100).toInt()}%", style = MaterialTheme.typography.titleMedium)
                             }
                         }
                     }
