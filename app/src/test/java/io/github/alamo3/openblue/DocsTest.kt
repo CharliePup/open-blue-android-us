@@ -66,8 +66,8 @@ class DocsTest {
             {"lastStatusDate":"$stamp","airCtrlOn":true,"doorLock":true,
              "doorOpen":{"frontLeft":0,"frontRight":0,"backLeft":0,"backRight":0},
              "windowOpen":{"frontLeft":0,"frontRight":0,"backLeft":0,"backRight":0},
-             "trunkOpen":false,"hoodOpen":false,"defrost":false,"airTemp":{"value":"10H","unit":0},
-             "evStatus":{"batteryCharge":true,"realTimePower":7.5,"batteryStatus":62,"batteryPlugin":1,
+             "lampWireStatus":{"headLamp":{"headLampStatus":false},"turnSignalLamp":{"turnSignalLampStatus":false}},"tailLampStatus":0,"trunkOpen":false,"hoodOpen":false,"defrost":false,"airTemp":{"value":"10H","unit":0},
+             "evStatus":{"batteryCharge":true,"realTimePower":7.5,"batteryPrecondition":false,"batteryStatus":62,"batteryPlugin":1,
                "remainTime2":{"atc":{"value":95,"unit":1}},
                "drvDistance":[{"rangeByFuel":{"totalAvailableRange":{"value":192.0,"unit":3},"evModeRange":{"value":192.0,"unit":3}},"type":2}],
                "reservChargeInfos":{"targetSOClist":[{"plugType":0,"targetSOClevel":90},{"plugType":1,"targetSOClevel":80}]}},
@@ -141,6 +141,14 @@ class DocsTest {
     } }
     @Test fun climate() = vm().let { vm -> screen { ClimateScreen(vm, onBack = {}) } }
     @Test fun charging() = vm().let { vm -> screen { ChargingScreen(vm, onBack = {}) } }
+    @Test fun climateSeats() = vm().let { vm ->
+        screen {
+            io.github.alamo3.openblue.ui.SeatTemperatures(
+                vm, vm.editor.copy(driverSeat = 8, passengerSeat = 4, rearLeftSeat = 7), {}, onDone = {}, initial = 0,
+            )
+        }
+    }
+    @Test fun climatePreset() = vm().let { vm -> screen { io.github.alamo3.openblue.ui.PresetEditor(vm, warm = true, onDone = {}) } }
     @Test fun vehicle() = vm().let { vm -> screen { VehicleScreen(vm, onBack = {}) } }
     @Test fun data() = vm().let { vm -> screen { DataScreen(vm, onBack = {}, open = {}) } }
     @Test fun batteries() = vm().let { vm -> vm.showDemoHistory(); screen { BatteryScreen(vm, onBack = {}) } }

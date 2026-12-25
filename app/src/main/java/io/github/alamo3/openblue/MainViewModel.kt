@@ -15,6 +15,7 @@ import io.github.alamo3.openblue.api.ChargeWindow
 import io.github.alamo3.openblue.api.ClimateFormat
 import io.github.alamo3.openblue.api.ClimateSchedule
 import io.github.alamo3.openblue.api.ClimateSettings
+import io.github.alamo3.openblue.api.Heating
 import io.github.alamo3.openblue.api.CommandResult
 import io.github.alamo3.openblue.api.LoginResult
 import io.github.alamo3.openblue.api.OtpChallenge
@@ -1639,6 +1640,29 @@ class MainViewModel(
     fun loadPresets() {
         val v = vehicle ?: return
         task("Loading presets") { serverPresets = if (isUs) emptyList() else api.serverPresets(v.id, tempTable) }
+    }
+
+    private var coolSaved by mutableStateOf(store.quickPreset(false))
+    private var warmSaved by mutableStateOf(store.quickPreset(true))
+
+    /** Cool-down or Warm-up mode: what the driver saved, else 62 °F for 10 min or 82 °F for 30 min. */
+    fun quickPreset(warm: Boolean): ClimateSettings {
+        (if (warm) warmSaved else coolSaved)?.let { return it }
+        val target = if (warm) "82" else "62"
+        val temp = tempTable.firstOrNull { !it.isLimit && it.fahrenheit == target }?.celsiusValue ?: if (warm) 27.0 else 17.0
+        return if (!warm) {
+            ClimateSettings(name = "Cool-down Mode", tempC = temp, durationMin = 10)
+        } else {
+            val heating = if (caps.splitHeating) Heating.STEERING_REAR_MIRRORS.code else Heating.ALL.code
+            ClimateSettings(name = "Warm-up Mode", tempC = temp, durationMin = 30, heating = heating)
+        }
+    }
+
+    fun saveQuickPreset(warm: Boolean, p: ClimateSettings) {
+        val named = p.copy(name = p.name.trim().ifEmpty { if (warm) "Warm-up Mode" else "Cool-down Mode" })
+        store.saveQuickPreset(warm, named)
+        if (warm) warmSaved = named else coolSaved = named
+        message = "Saved \"${named.name}\""
     }
 
     fun saveLocalPreset(name: String) {

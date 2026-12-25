@@ -206,7 +206,7 @@ private fun App(vm: MainViewModel = viewModel(), climateRequest: Int = 0) {
                     androidx.compose.runtime.CompositionLocalProvider(io.github.alamo3.openblue.ui.LocalIsTab provides isTab) {
                     when (route) {
                         Route.Home -> HomeScreen(vm, open = ::open, onUnlock = ::unlock)
-                        Route.Climate -> ClimateScreen(vm, onBack = ::back)
+                        Route.Climate -> ClimateScreen(vm, onBack = ::back, onSchedule = { open(Route.LeaveBy) })
                         Route.Charging -> ChargingScreen(vm, onBack = ::back, open = ::open)
                         Route.Chargers -> ChargersScreen(vm, onBack = ::back)
                         Route.ChargeHistory -> ChargeHistoryScreen(vm, onBack = ::back)

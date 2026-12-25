@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,6 +43,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.alamo3.openblue.R
@@ -83,6 +85,11 @@ fun CabinView(
     modifier: Modifier = Modifier,
     /** Air from the dashboard vents while climate runs: warm or cool, or none. */
     air: ClimateFx? = null,
+    /** The seat being set, outlined, with a Heat | Cool switch under it. */
+    selected: Int? = null,
+    canHeat: Boolean = false,
+    canCool: Boolean = false,
+    onMode: (cool: Boolean) -> Unit = {},
 ) {
     val colors = AppTheme.colors
     // Each seat's warmth eases in and out: + for heat, - for cooling, magnitude 0..3.
@@ -119,6 +126,11 @@ fun CabinView(
             modifier = Modifier.fillMaxSize(),
         )
         Canvas(Modifier.fillMaxSize()) {
+            if (selected != null) {
+                val r = SEAT_RECTS[selected].scaled(size)
+                val corner = r.width * 0.22f
+                drawRoundRect(Color.White.copy(alpha = 0.85f), r.topLeft, r.size, CornerRadius(corner, corner), style = Stroke(width = 2.dp.toPx()))
+            }
             val t = time
             if (flow > 0f) drawVentAir(t, if (air == ClimateFx.COOL) colors.cool else colors.heat, flow)
             if (glass > 0f) drawDefrost(WINDSHIELD.scaled(size), t, colors.heat, glass)
@@ -145,6 +157,30 @@ fun CabinView(
                 contentAlignment = Alignment.Center,
             ) {
                 SeatReadout(level)
+            }
+        }
+        if (selected != null && (canHeat || canCool)) {
+            val r = SEAT_RECTS[selected]
+            val level = seats[selected]
+            val pill = 132.dp
+            Row(
+                Modifier
+                    .offset(w * r.center.x - pill / 2, h * r.bottom - 6.dp)
+                    .width(pill)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            ) {
+                @Composable
+                fun Half(text: String, on: Boolean, enabled: Boolean, tint: Color, cool: Boolean) = Text(
+                    text,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (on) Color.Black else if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f).background(if (on) tint else Color.Transparent)
+                        .pressable(enabled, onClick = { onMode(cool) }).padding(vertical = 10.dp),
+                )
+                Half("Heat", level.isHeat, canHeat, colors.heat, false)
+                Half("Cool", level.isCool, canCool, colors.cool, true)
             }
         }
     }

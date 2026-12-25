@@ -52,6 +52,10 @@ data class CarStatus(
     val washerLow: Boolean = false,
     val brakeFluidLow: Boolean = false,
     val keyBatteryLow: Boolean = false,
+    /** A fault the car reports in each set of lights; null when it doesn't report on them. */
+    val headlightFault: Boolean? = null,
+    val tailLightFault: Boolean? = null,
+    val turnSignalFault: Boolean? = null,
 ) {
     companion object {
         private val DOORS = listOf("front left" to "frontLeft", "front right" to "frontRight", "rear left" to "backLeft", "rear right" to "backRight")
@@ -60,6 +64,7 @@ data class CarStatus(
 
         fun from(s: JsonObject, table: List<TempTables.Entry>): CarStatus {
             val ev = "evStatus"
+            fun fault(path: String) = s.bool(path) ?: s.int(path)?.let { it != 0 }
             val range = s.dbl("$ev.drvDistance.0.rangeByFuel.totalAvailableRange.value")
                 ?: s.dbl("$ev.drvDistance.0.rangeByFuel.evModeRange.value")
                 ?: s.dbl("dte.value")
@@ -96,7 +101,7 @@ data class CarStatus(
                 setTempC = TempTables.celsiusForHex(table, s.str("airTemp.value")),
                 defrost = s.bool("defrost") == true,
                 wheelHeat = (s.int("steerWheelHeat") ?: 0) != 0,
-                rearHeat = (s.int("sideBackWindowHeat") ?: 0) != 0,
+                rearHeat = (s.int("sideBackWindowHeat") ?: 0) != 0 || (s.int("sideMirrorHeat") ?: 0) != 0,
                 seats = listOf("drv", "ast", "rl", "rr").map { s.int("seatHeaterVentInfo.${it}SeatHeatState") },
                 battery12v = s.int("battery.batSoc"),
                 tireWarning = (s.int("tirePressureLamp.tirePressureLampAll") ?: 0) != 0,
@@ -109,6 +114,9 @@ data class CarStatus(
                 washerLow = s.bool("washerFluidStatus") == true,
                 brakeFluidLow = s.bool("breakOilStatus") == true,
                 keyBatteryLow = s.bool("smartKeyBatteryWarning") == true,
+                headlightFault = fault("lampWireStatus.headLamp.headLampStatus"),
+                tailLightFault = fault("tailLampStatus"),
+                turnSignalFault = fault("lampWireStatus.turnSignalLamp.turnSignalLampStatus"),
             )
         }
 

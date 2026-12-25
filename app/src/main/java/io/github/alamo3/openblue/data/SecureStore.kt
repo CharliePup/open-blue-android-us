@@ -32,7 +32,7 @@ class SecureStore(private val prefs: SharedPreferences) {
         /** Also removed on sign-out, so nothing reaches or shows the car without a login. */
         private val CAR_ACCESS_KEYS = listOf("vehicle", "caps", "cachedStatus", "usDetails", "serverPresetsCache", "widgetPending", "widgetNote", "activeSession", "payCardId")
         /** Belong to this phone, not to an account. */
-        private val SHARED_KEYS = listOf(KEY_DEVICE, "brand", "localPresets", "worldLabsKey", "stationKey")
+        private val SHARED_KEYS = listOf(KEY_DEVICE, "brand", "localPresets", "coolPreset", "warmPreset", "worldLabsKey", "stationKey")
 
         private fun encryptedPrefs(context: Context): SharedPreferences {
             val key = MasterKey.Builder(context)
@@ -112,6 +112,13 @@ class SecureStore(private val prefs: SharedPreferences) {
     var vehicle: VehicleInfo?
         get() = read("vehicle")?.let { runCatching { json.decodeFromString<VehicleInfo>(it) }.getOrNull() }
         set(v) = write("vehicle", v?.let { json.encodeToString(it) })
+
+    /** The two quick modes on the Climate tab, once the driver has changed them. */
+    fun quickPreset(warm: Boolean): ClimateSettings? =
+        read(if (warm) "warmPreset" else "coolPreset")?.let { runCatching { json.decodeFromString<ClimateSettings>(it) }.getOrNull() }
+
+    fun saveQuickPreset(warm: Boolean, p: ClimateSettings) =
+        write(if (warm) "warmPreset" else "coolPreset", json.encodeToString(p))
 
     var localPresets: List<ClimateSettings>
         get() = read("localPresets")?.let { runCatching { json.decodeFromString<List<ClimateSettings>>(it) }.getOrNull() } ?: emptyList()

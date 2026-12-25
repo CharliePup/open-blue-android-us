@@ -298,7 +298,7 @@ private fun LimitSlider(label: String, value: Int, onChange: (Int) -> Unit) {
 }
 
 @Composable
-private fun ActionPill(label: String, enabled: Boolean, primary: Boolean = true, onClick: () -> Unit) {
+internal fun ActionPill(label: String, enabled: Boolean = true, primary: Boolean = true, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val bg = if (primary) scheme.primary else scheme.surfaceContainerHigh
     val fg = if (primary) scheme.onPrimary else scheme.onSurface
