@@ -2,6 +2,10 @@ package io.github.alamo3.openblue.watch
 
 import android.location.Location
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.wear.compose.material.curvedText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +33,6 @@ import androidx.wear.compose.material.Button
 import androidx.wear.compose.material.ButtonDefaults
 import androidx.wear.compose.material.Chip
 import androidx.wear.compose.material.ChipDefaults
-import androidx.wear.compose.material.CircularProgressIndicator
 import androidx.wear.compose.material.Colors
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.MaterialTheme
@@ -104,18 +107,45 @@ fun CarScreen(
     }
 }
 
+/**
+ * The first page: a 270° battery arc open at the bottom, lightly filled on to the charge limit with
+ * a tick there; where the car is, curved along the top edge; the level and range in the middle; and
+ * Find car hugging the bottom edge in the arc's gap.
+ */
 @Composable
 private fun Summary(car: CarSnapshot, here: Location?, onFind: () -> Unit) {
     val screen = androidx.compose.ui.platform.LocalConfiguration.current
+    val fill = when { car.charging -> Green; (car.battery ?: 100) <= 15 -> Red; else -> Blue }
     Box(Modifier.size(screen.screenWidthDp.dp, screen.screenHeightDp.dp), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(
-            progress = (car.battery ?: 0) / 100f, modifier = Modifier.fillMaxSize().padding(3.dp), startAngle = 120f, endAngle = 60f, strokeWidth = 7.dp,
-            indicatorColor = when { car.charging -> Green; (car.battery ?: 100) <= 15 -> Red; else -> Blue }, trackColor = Panel,
-        )
-        Column(Modifier.padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(car.place, color = Muted, fontSize = 13.sp, maxLines = 1)
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize().padding(4.dp)) {
+            val w = 7.dp.toPx()
+            val inset = w / 2
+            val box = androidx.compose.ui.geometry.Size(size.width - w, size.height - w)
+            val at = androidx.compose.ui.geometry.Offset(inset, inset)
+            val stroke = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            val start = 135f
+            val sweep = 270f
+            drawArc(Panel, start, sweep, false, at, box, style = stroke)
+            car.limit?.let { drawArc(fill.copy(alpha = 0.25f), start, sweep * it / 100f, false, at, box, style = stroke) }
+            drawArc(fill, start, sweep * (car.battery ?: 0) / 100f, false, at, box, style = stroke)
+            car.limit?.takeIf { it in 1..99 }?.let { limit ->
+                val a = Math.toRadians((start + sweep * limit / 100f).toDouble())
+                val r = box.width / 2
+                val c = center
+                drawLine(
+                    Color.White,
+                    androidx.compose.ui.geometry.Offset(c.x + ((r - w) * kotlin.math.cos(a)).toFloat(), c.y + ((r - w) * kotlin.math.sin(a)).toFloat()),
+                    androidx.compose.ui.geometry.Offset(c.x + ((r + w / 2) * kotlin.math.cos(a)).toFloat(), c.y + ((r + w / 2) * kotlin.math.sin(a)).toFloat()),
+                    strokeWidth = 2.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                )
+            }
+        }
+        if (car.place.isNotEmpty()) androidx.wear.compose.foundation.CurvedLayout(Modifier.fillMaxSize().padding(14.dp), anchor = 270f) {
+            curvedText(car.place, color = Muted, fontSize = 13.sp)
+        }
+        Column(Modifier.padding(horizontal = 22.dp).padding(bottom = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(car.battery?.let { "$it%" } ?: "–", fontSize = 40.sp, fontWeight = FontWeight.Medium)
+                Text(car.battery?.let { "$it%" } ?: "–", fontSize = 44.sp, fontWeight = FontWeight.Medium)
                 if (car.charging) Icon(painterResource(R.drawable.ic_w_bolt), "Charging", Modifier.size(22.dp), tint = Green)
             }
             car.range?.let { Text(it, fontSize = 18.sp) }
@@ -130,18 +160,21 @@ private fun Summary(car: CarSnapshot, here: Location?, onFind: () -> Unit) {
                 },
                 fontSize = 12.sp, maxLines = 2, textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(6.dp))
-            if (car.lat != null && car.lon != null) {
-                val far = here?.let { distanceText(Finder.metres(it, car.lat, car.lon), car.miles) }
-                Chip(
-                    onClick = onFind,
-                    label = { Text(far ?: "Find car", maxLines = 1) },
-                    icon = { Icon(painterResource(R.drawable.ic_w_place), "Find car", Modifier.size(20.dp)) },
-                    modifier = Modifier.height(40.dp),
-                )
-            } else {
-                Chip(onClick = onFind, label = { Text("Find car") }, modifier = Modifier.height(40.dp), colors = ChipDefaults.secondaryChipColors())
-            }
+        }
+        // Find car sits in the arc's gap and follows the round edge of the screen.
+        val far = if (car.lat != null && car.lon != null) here?.let { distanceText(Finder.metres(it, car.lat, car.lon), car.miles) } else null
+        Row(
+            Modifier.align(Alignment.BottomCenter)
+                .fillMaxWidth(0.56f).height(52.dp)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 60.dp, bottomEnd = 60.dp))
+                .background(Blue)
+                .clickable(onClick = onFind)
+                .padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(R.drawable.ic_w_place), null, Modifier.size(18.dp), tint = Color.Black)
+            Spacer(Modifier.width(4.dp))
+            Text(far ?: "Find car", color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         }
     }
 }
