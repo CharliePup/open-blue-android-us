@@ -429,10 +429,48 @@ class MainViewModel(
         screen = Screen.Login
     }
 
-    /** Replaces the car photo on Bluelink (the picture shown top right), like the official app. */
+    /** US accounts have nowhere to upload a car photo to, so theirs is kept on this phone. */
+    private var photoChanges by mutableStateOf(0)
+
+    private fun photoDir() = java.io.File(getApplication<Application>().filesDir, "car_photos")
+
+    private fun savedPhotos(vehicleId: String) =
+        photoDir().listFiles { f -> f.name.startsWith("${vehicleId.hashCode()}-") }.orEmpty()
+
+    /** The photo chosen on this phone for the current car, if any. */
+    val localPhoto: java.io.File?
+        get() {
+            photoChanges // read so the picture redraws when it changes
+            return vehicle?.let { v -> savedPhotos(v.id).maxByOrNull { it.name } }
+        }
+
+    fun removeCarPhoto() {
+        val v = vehicle ?: return
+        savedPhotos(v.id).forEach { it.delete() }
+        photoChanges++
+    }
+
+    private suspend fun saveLocalPhoto(vehicleId: String, uri: Uri) {
+        withContext(Dispatchers.IO) {
+            val old = savedPhotos(vehicleId)
+            // A new name each time, so the image loader doesn't show the previous picture.
+            val file = java.io.File(photoDir().apply { mkdirs() }, "${vehicleId.hashCode()}-${System.currentTimeMillis()}.jpg")
+            val input = getApplication<Application>().contentResolver.openInputStream(uri) ?: throw IOException("Couldn't read that photo")
+            input.use { from -> file.outputStream().use { from.copyTo(it) } }
+            old.forEach { it.delete() }
+        }
+        photoChanges++
+    }
+
+    /** Replaces the car photo: on Bluelink like the official app, or on this phone for US accounts. */
     fun changeCarPhoto(uri: Uri) {
         val v = vehicle ?: return
-        task("Uploading photo") {
+        task("Saving photo") {
+            if (isUs) {
+                saveLocalPhoto(v.id, uri)
+                message = "Car photo updated"
+                return@task
+            }
             val b64 = withContext(Dispatchers.IO) { encodePhoto(uri) }
             val url = api.uploadVehiclePhoto(v.id, b64)
             if (url != null) {

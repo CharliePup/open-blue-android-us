@@ -52,6 +52,7 @@ import io.github.alamo3.openblue.work.Notifier
 import android.Manifest
 import android.content.Intent
 import android.os.Build
+import android.net.Uri
 import android.provider.Settings
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -176,12 +177,18 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
             if (page == SettingsPage.ACCOUNT) {
             SectionTitle("Account")
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(vm.caps.photoUrl, vm.vehicle?.nickname.orEmpty(), onClick = { pickPhoto() }, size = 56.dp)
+                val photo = vm.localPhoto?.let { Uri.fromFile(it).toString() } ?: vm.caps.photoUrl
+                Avatar(photo, vm.vehicle?.nickname.orEmpty(), onClick = { pickPhoto() }, size = 56.dp)
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(vm.username ?: "Unknown", style = MaterialTheme.typography.titleMedium)
                     TextButton(onClick = { pickPhoto() }, enabled = vm.busy == null, contentPadding = PaddingValues(0.dp)) {
                         Text("Change car photo")
+                    }
+                    if (vm.localPhoto != null) {
+                        TextButton(onClick = { vm.removeCarPhoto() }, contentPadding = PaddingValues(0.dp)) {
+                            Text("Remove photo")
+                        }
                     }
                 }
             }
