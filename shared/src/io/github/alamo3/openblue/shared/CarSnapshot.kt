@@ -39,6 +39,8 @@ data class CarSnapshot(
     val power: String? = null,
     /** The location is a parking spot the phone saved. */
     val parked: Boolean = false,
+    /** The car's paint colour as ARGB, for the watch's battery ring; null for cars without paint choices. */
+    val paint: Long? = null,
 )
 
 /** Paths and commands shared by the phone and watch apps. */

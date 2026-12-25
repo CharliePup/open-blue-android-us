@@ -7,6 +7,8 @@ import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 import io.github.alamo3.openblue.data.SecureStore
 import io.github.alamo3.openblue.shared.CarSnapshot
+import io.github.alamo3.openblue.ui.CarBody
+import io.github.alamo3.openblue.ui.CarPaint
 import io.github.alamo3.openblue.shared.WatchLink
 import io.github.alamo3.openblue.ui.Units
 import io.github.alamo3.openblue.widget.CarWidget
@@ -46,6 +48,7 @@ object WatchSync {
                 odometer = d.odometer, place = d.place, updatedAt = d.updatedAt, canCharge = d.canCharge, canUnlock = store.watchUnlock,
                 lat = loc?.lat, lon = loc?.lon, locatedAt = loc?.fetchedAt, miles = Units.of(store).miles,
                 power = d.power, parked = loc != null && loc.fetchedAt == store.parkedAt,
+                paint = if (CarBody.current(context) == CarBody.IONIQ5) CarPaint.current(context).swatch else null,
             )
             val req = PutDataMapRequest.create(WatchLink.STATE).apply { dataMap.putString(WatchLink.KEY_JSON, Json.encodeToString(snap)) }
             Wearable.getDataClient(context).putDataItem(req.asPutDataRequest().setUrgent())

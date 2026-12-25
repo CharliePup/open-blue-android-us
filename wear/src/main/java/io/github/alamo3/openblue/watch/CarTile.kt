@@ -4,9 +4,14 @@ import android.content.Context
 import androidx.concurrent.futures.CallbackToFutureAdapter
 import androidx.wear.protolayout.ActionBuilders
 import androidx.wear.protolayout.ColorBuilders.argb
+import androidx.wear.protolayout.DimensionBuilders.degrees
 import androidx.wear.protolayout.DimensionBuilders.dp
 import androidx.wear.protolayout.DimensionBuilders.expand
 import androidx.wear.protolayout.DimensionBuilders.sp
+import androidx.wear.protolayout.LayoutElementBuilders.ARC_ANCHOR_CENTER
+import androidx.wear.protolayout.LayoutElementBuilders.ARC_ANCHOR_START
+import androidx.wear.protolayout.LayoutElementBuilders.Arc
+import androidx.wear.protolayout.LayoutElementBuilders.ArcLine
 import androidx.wear.protolayout.LayoutElementBuilders.Box
 import androidx.wear.protolayout.LayoutElementBuilders.ColorFilter
 import androidx.wear.protolayout.LayoutElementBuilders.Column
@@ -28,8 +33,6 @@ import androidx.wear.protolayout.ModifiersBuilders.Semantics
 import androidx.wear.protolayout.ResourceBuilders
 import androidx.wear.protolayout.TimelineBuilders.Timeline
 import androidx.wear.protolayout.TypeBuilders.StringProp
-import androidx.wear.protolayout.material.CircularProgressIndicator
-import androidx.wear.protolayout.material.ProgressIndicatorColors
 import androidx.wear.tiles.EventBuilders
 import androidx.wear.tiles.RequestBuilders
 import androidx.wear.tiles.TileBuilders.Tile
@@ -44,7 +47,10 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** The car one swipe from the watch face: battery, range and status, with Find car, Lock and Climate. */
+/**
+ * The car one swipe from the watch face: the same battery ring as the watch app, in the car's paint
+ * colour with the charge limit marked, the range and status, Lock and Climate, and Find car.
+ */
 class CarTile : TileService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -119,7 +125,7 @@ object TileLayout {
             return box.setModifiers(Modifiers.Builder().setClickable(open(pkg, "car")).build())
                 .addContent(text("Open the phone\napp to connect", 14f, WHITE, lines = 3)).build()
         }
-        val ring = when { car.charging -> GREEN; (car.battery ?: 100) <= 15 -> RED; else -> BLUE }
+        val ring = Car.ring(car)
         val status = when {
             !reached -> "Phone not connected" to ORANGE
             car.pending != null -> car.pending to BLUE
@@ -128,25 +134,32 @@ object TileLayout {
             car.charging -> listOfNotNull("Charging", car.power).joinToString(" ") to GREEN
             else -> when (car.locked) { true -> "Locked"; false -> "Unlocked"; null -> "" } to MUTED
         }
+        val battery = (car.battery ?: 0).coerceIn(0, 100)
         return box
-            .setModifiers(Modifiers.Builder().setClickable(open(pkg, "car")).build())
-            .addContent(
-                CircularProgressIndicator.Builder().setProgress((car.battery ?: 0) / 100f).setStartAngle(-150f).setEndAngle(150f)
-                    .setStrokeWidth(6f).setCircularProgressIndicatorColors(ProgressIndicatorColors(argb(ring), argb(PANEL)))
-                    .setContentDescription("Battery ${car.battery ?: "unknown"} percent").build(),
+            .setModifiers(
+                Modifiers.Builder().setClickable(open(pkg, "car"))
+                    .setSemantics(Semantics.Builder().setContentDescription(StringProp.Builder("Battery ${car.battery ?: "unknown"} percent").build()).build())
+                    .build(),
             )
+            // The same ring as the watch app: a track, the charge limit as a faint wash, the charge, and a tick at the limit.
+            .addContent(arc(SWEEP, PANEL))
+            .apply { car.limit?.let { addContent(arc(SWEEP * it / 100f, ring and 0x00FFFFFF or 0x40000000)) } }
+            .apply { if (battery > 0) addContent(arc(SWEEP * battery / 100f, ring)) }
+            .apply { car.limit?.takeIf { it in 1..99 }?.let { addContent(tick(START + SWEEP * it / 100f)) } }
             .addContent(
-                Column.Builder().setWidth(dp(142f))
+                Column.Builder().setWidth(dp(150f))
                     .addContent(text(car.place, 12f, MUTED))
-                    .addContent(text(car.battery?.let { "$it%" } ?: "–", 34f, WHITE, FONT_WEIGHT_MEDIUM))
-                    .addContent(text(car.range ?: "", 16f, WHITE))
+                    .addContent(
+                        Row.Builder().setVerticalAlignment(VERTICAL_ALIGN_CENTER)
+                            .addContent(text(car.battery?.let { "$it%" } ?: "–", 34f, WHITE, FONT_WEIGHT_MEDIUM))
+                            .apply { car.range?.let { addContent(Spacer.Builder().setWidth(dp(6f)).build()).addContent(text(it, 14f, MUTED)) } }
+                            .build(),
+                    )
                     .addContent(text(status.first, 12f, status.second))
-                    .addContent(Spacer.Builder().setHeight(dp(5f)).build())
+                    .addContent(Spacer.Builder().setHeight(dp(6f)).build())
                     .addContent(
                         Row.Builder().setVerticalAlignment(VERTICAL_ALIGN_CENTER)
                             .addContent(button("lock", "Lock", if (car.locked == true) GREEN else WHITE, PANEL, send(WatchLink.LOCK, now)))
-                            .addContent(gap())
-                            .addContent(button("place", "Find car", 0xFF000000.toInt(), BLUE, open(pkg, "find"), 44f))
                             .addContent(gap())
                             .addContent(
                                 button(
@@ -156,10 +169,44 @@ object TileLayout {
                             )
                             .build(),
                     )
+                    .addContent(Spacer.Builder().setHeight(dp(6f)).build())
+                    .addContent(findButton(open(pkg, "find")))
                     .build(),
             )
             .build()
     }
+
+    private const val START = 225f
+    private const val SWEEP = 270f
+
+    /** An arc along the screen's edge from the bottom left, [length] degrees clockwise. */
+    private fun arc(length: Float, color: Int): LayoutElement = Arc.Builder()
+        .setAnchorAngle(degrees(START)).setAnchorType(ARC_ANCHOR_START)
+        .addContent(ArcLine.Builder().setLength(degrees(length.coerceAtLeast(0.5f))).setThickness(dp(6f)).setColor(argb(color)).build())
+        .build()
+
+    /** A short white mark across the ring at [angle] degrees. */
+    private fun tick(angle: Float): LayoutElement = Arc.Builder()
+        .setAnchorAngle(degrees(angle)).setAnchorType(ARC_ANCHOR_CENTER)
+        .addContent(ArcLine.Builder().setLength(degrees(2.5f)).setThickness(dp(10f)).setColor(argb(WHITE)).build())
+        .build()
+
+    /** Find car as a wide pill with its label, the tile's main way into the app. */
+    private fun findButton(click: Clickable): LayoutElement = Box.Builder().setWidth(dp(104f)).setHeight(dp(32f)).setModifiers(
+        Modifiers.Builder().setClickable(click)
+            .setSemantics(Semantics.Builder().setContentDescription(StringProp.Builder("Find car").build()).build())
+            .setBackground(Background.Builder().setColor(argb(BLUE)).setCorner(Corner.Builder().setRadius(dp(16f)).build()).build())
+            .build(),
+    ).addContent(
+        Row.Builder().setVerticalAlignment(VERTICAL_ALIGN_CENTER)
+            .addContent(
+                Image.Builder().setResourceId("place").setWidth(dp(16f)).setHeight(dp(16f))
+                    .setColorFilter(ColorFilter.Builder().setTint(argb(0xFF000000.toInt())).build()).build(),
+            )
+            .addContent(Spacer.Builder().setWidth(dp(4f)).build())
+            .addContent(text("Find car", 13f, 0xFF000000.toInt(), FONT_WEIGHT_MEDIUM))
+            .build(),
+    ).build()
 
     private fun gap() = Spacer.Builder().setWidth(dp(5f)).build()
 
