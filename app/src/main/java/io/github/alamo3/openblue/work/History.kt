@@ -53,6 +53,13 @@ object History {
         return (list + r).filter { r.at - it.at <= KEEP_MS }.takeLast(KEEP)
     }
 
+    /** Both lists as one, oldest first; a report in both is kept once. */
+    fun merge(a: List<Reading>, b: List<Reading>): List<Reading> {
+        val all = (a + b).distinctBy { it.at }.sortedBy { it.at }
+        val newest = all.lastOrNull()?.at ?: return all
+        return all.filter { newest - it.at <= KEEP_MS }.takeLast(KEEP)
+    }
+
     /** The last value reported each day. */
     fun daily(list: List<Reading>, zone: ZoneId, value: (Reading) -> Double?): List<DayValue> =
         list.mapNotNull { r -> value(r)?.let { day(r.at, zone) to it } }

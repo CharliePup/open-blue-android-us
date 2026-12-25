@@ -39,6 +39,15 @@ class SecureStore(private val prefs: SharedPreferences) {
         /** Belong to this phone, not to an account. */
         private val SHARED_KEYS = listOf(KEY_DEVICE, "brand", "localPresets", "coolPreset", "warmPreset", "stationKey")
 
+        /**
+         * Left out of backups besides the login: this install's own state, and the two unlock
+         * protections, so a backup file can never switch one off.
+         */
+        private val NOT_BACKED_UP = setOf(
+            KEY_DEVICE, "brand", "dataAccount", "dataCar", "lastLocation", "statusLocation", "askedCost", "watchMemory",
+            "askedNotifications", "confirmUnlock", "watchUnlock", "developerMode",
+        )
+
         private fun encryptedPrefs(context: Context): SharedPreferences {
             val key = MasterKey.Builder(context)
                 .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
@@ -459,6 +468,46 @@ class SecureStore(private val prefs: SharedPreferences) {
 
     /** The car the kept data belongs to, between signing out and choosing a car again. */
     val keptCarId: String? get() = read("dataCar")
+
+    // ---------------------------------------------------------------- backup
+
+    /** Names the signed-in account without saying who it is; null when signed out. */
+    val accountKey: String? get() = username?.let { accountId(brand, it) }
+
+    /** Everything a backup carries: no login, nothing that reaches the car, nothing tied to this install. */
+    fun backupValues(): Map<String, Any> = prefs.all.entries
+        .mapNotNull { (k, v) -> if (v == null || !inBackup(k)) null else k to (v as Any) }
+        .toMap()
+
+    /**
+     * Brings a backup's values in. The charging log and history are added to what's here; other
+     * settings take the backup's value.
+     */
+    fun restoreValues(values: Map<String, Any>) {
+        val readingsNow = history
+        val chargesNow = chargeLog
+        val presetsNow = localPresets
+        val edit = prefs.edit()
+        for ((k, v) in values) {
+            if (!inBackup(k)) continue
+            @Suppress("UNCHECKED_CAST")
+            when (v) {
+                is String -> edit.putString(k, v)
+                is Boolean -> edit.putBoolean(k, v)
+                is Int -> edit.putInt(k, v)
+                is Long -> edit.putLong(k, v)
+                is Float -> edit.putFloat(k, v)
+                is Set<*> -> edit.putStringSet(k, v as Set<String>)
+            }
+        }
+        edit.commit()
+        history = io.github.alamo3.openblue.work.History.merge(readingsNow, history)
+        chargeLog = io.github.alamo3.openblue.work.ChargeLog.merge(chargesNow, chargeLog)
+        localPresets = (presetsNow + localPresets).distinct()
+    }
+
+    private fun inBackup(k: String) =
+        k !in SESSION_KEYS && k !in CAR_ACCESS_KEYS && k !in NOT_BACKED_UP && !k.startsWith("__androidx")
 
     private fun accountId(brand: Brand, user: String): String =
         java.security.MessageDigest.getInstance("SHA-256")

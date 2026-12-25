@@ -195,6 +195,8 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit 
             ClickRow("Change vehicle", "Pick another car on this account", enabled = vm.busy == null) { vm.changeVehicle() }
             CarModelPicker(vm)
             HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))
+            BackupSettings()
+            HorizontalDivider(color = app.hairline, modifier = Modifier.padding(top = 8.dp))
             SectionTitle("App updates")
             SettingSwitch(
                 "Update automatically",
@@ -407,7 +409,7 @@ enum class SettingsPage(val title: String, val detail: String) {
     CAR("Car", "Look in 3D, unlocking, PIN and climate"),
     NOTIFICATIONS("Notifications", "Alerts and background checks"),
     APPEARANCE("Appearance", "Theme, units, home screen and widget"),
-    ACCOUNT("Account", "Vehicle, updates and help"),
+    ACCOUNT("Account", "Vehicle, backup, updates and help"),
 }
 
 /** Theme and accent, and which tiles and buttons the home screen and widget show, in what order. */
