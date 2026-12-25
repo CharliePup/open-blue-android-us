@@ -3,6 +3,9 @@ name: Build APK
 on:
   push:
     branches: [main]
+  # Pull requests are built and their screenshots kept as run artifacts, but nothing is published,
+  # so the app's updater only ever installs what's on main.
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -68,6 +71,7 @@ jobs:
 
       # Publish to a rolling "latest" release so the APK can be downloaded on the phone directly.
       - name: Publish "latest" release
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -96,7 +100,15 @@ jobs:
       - name: Record screenshots
         run: .github/scripts/gradle.sh :app:recordPaparazziDebug
 
+      - name: Keep screenshots with the run
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: app/src/test/snapshots/images/*.png
+
       - name: Publish to screenshots branch
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

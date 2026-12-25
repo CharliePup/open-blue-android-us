@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryFull
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.EvStation
@@ -68,6 +69,8 @@ fun DataScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit) {
         val charged = vm.chargeLog.filter { YearMonth.from(java.time.Instant.ofEpochMilli(it.end).atZone(zone())) == month }.sumOf { it.kwh }
         val psi = st?.tirePsi?.filterNotNull().orEmpty()
         Spacer(Modifier.height(12.dp))
+        ServiceCard(vm) { open(Route.Service) }
+        Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             DataCard(Icons.Rounded.EvStation, "Charging log", "%.0f kWh".format(charged),
                 vm.chargeLog.filter { YearMonth.from(java.time.Instant.ofEpochMilli(it.end).atZone(zone())) == month }.mapNotNull { it.cost }
@@ -85,6 +88,42 @@ fun DataScreen(vm: MainViewModel, onBack: () -> Unit, open: (Route) -> Unit) {
         }
         LinkRow(Icons.Rounded.Summarize, "Monthly report", "A PDF summary with charts", Modifier.padding(top = 14.dp)) { open(Route.Report) }
         LinkRow(Icons.Rounded.DirectionsCar, "Vehicle", "Doors, tires and everything the car reports", Modifier.padding(top = 10.dp)) { open(Route.Vehicle) }
+    }
+}
+
+/** Service, which used to be its own tab: what's due next, tinted when it's soon or overdue. */
+@Composable
+private fun ServiceCard(vm: MainViewModel, onClick: () -> Unit) {
+    val app = AppTheme.colors
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val next = remember(vm.odometerMiles) {
+        runCatching {
+            val data = io.github.alamo3.openblue.data.ServiceStore(context).load()
+            io.github.alamo3.openblue.work.Maintenance.due(data, vm.odometerMiles, java.time.LocalDate.now()).firstOrNull()
+        }.getOrNull()
+    }
+    val tint = when (next?.state) {
+        io.github.alamo3.openblue.work.DueState.OVERDUE -> app.alert
+        io.github.alamo3.openblue.work.DueState.SOON -> app.warn
+        else -> null
+    }
+    val line = when {
+        next == null -> "Schedule, records and the owner's manual"
+        next.state == io.github.alamo3.openblue.work.DueState.OVERDUE -> "${next.job.title} is due now"
+        else -> "Next: ${next.job.title} at %,d mi".format(next.miles)
+    }
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge)
+            .background(tint?.copy(alpha = 0.16f) ?: MaterialTheme.colorScheme.surfaceContainer)
+            .clickable(onClick = onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Build, contentDescription = null, tint = tint ?: MaterialTheme.colorScheme.onSurface)
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text("Service", style = MaterialTheme.typography.titleSmall)
+            Text(line, style = MaterialTheme.typography.bodySmall, color = tint ?: MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null)
     }
 }
 
