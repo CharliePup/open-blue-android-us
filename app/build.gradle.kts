@@ -112,3 +112,9 @@ dependencies {
 kotlin {
     compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
+
+// Name each test as it starts and stop a test run that hangs, so CI shows where it got stuck.
+tasks.withType<Test>().configureEach {
+    testLogging { events("started", "failed") }
+    timeout.set(java.time.Duration.ofMinutes(15))
+}
