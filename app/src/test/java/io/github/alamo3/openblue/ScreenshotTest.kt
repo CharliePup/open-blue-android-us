@@ -198,6 +198,51 @@ class ScreenshotTest(private val night: Boolean) {
         vm.updates.showDemoUpdate()
         shot { SettingsScreen(vm, onBack = {}, startPage = io.github.alamo3.openblue.ui.SettingsPage.ACCOUNT) }
     }
+    @Test fun pageCarLook() {
+        tall()
+        val vm = demoVm()
+        shot { SettingsScreen(vm, onBack = {}, startPage = io.github.alamo3.openblue.ui.SettingsPage.CAR_LOOK) }
+    }
+    @Test fun pageSecurity() {
+        tall()
+        val vm = demoVm()
+        shot { SettingsScreen(vm, onBack = {}, startPage = io.github.alamo3.openblue.ui.SettingsPage.SECURITY) }
+    }
+    @Test fun pageBackground() {
+        tall()
+        val vm = demoVm().apply { changeWatch(true) }
+        shot { SettingsScreen(vm, onBack = {}, startPage = io.github.alamo3.openblue.ui.SettingsPage.BACKGROUND) }
+    }
+    @Test fun pageTheme() {
+        tall()
+        val vm = demoVm()
+        shot { SettingsScreen(vm, onBack = {}, startPage = io.github.alamo3.openblue.ui.SettingsPage.THEME) }
+    }
+    @Test fun pageWidget() {
+        tall()
+        val vm = demoVm()
+        shot { SettingsScreen(vm, onBack = {}, startPage = io.github.alamo3.openblue.ui.SettingsPage.WIDGET) }
+    }
+    @Test fun pageUpdates() {
+        tall()
+        val vm = demoVm()
+        shot { SettingsScreen(vm, onBack = {}, startPage = io.github.alamo3.openblue.ui.SettingsPage.UPDATES) }
+    }
+    @Test fun pageHelp() {
+        tall()
+        val vm = demoVm()
+        shot { SettingsScreen(vm, onBack = {}, startPage = io.github.alamo3.openblue.ui.SettingsPage.HELP) }
+    }
+    @Test fun pageBackup() {
+        tall()
+        val vm = demoVm()
+        shot { SettingsScreen(vm, onBack = {}, startPage = io.github.alamo3.openblue.ui.SettingsPage.BACKUP) }
+    }
+    @Test fun pageNotifications() {
+        tall()
+        val vm = demoVm()
+        shot { SettingsScreen(vm, onBack = {}, startPage = io.github.alamo3.openblue.ui.SettingsPage.NOTIFICATIONS) }
+    }
     @Test fun settingsCar() {
         tall()
         val vm = demoVm()
