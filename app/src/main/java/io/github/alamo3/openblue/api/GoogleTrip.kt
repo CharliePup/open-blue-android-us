@@ -138,7 +138,41 @@ class GoogleTrip(private val key: String, private val app: AppIdentity?) {
         return found.values.toList()
     }
 
+    /**
+     * Chargers of any speed within about ten miles of a point, nearest first. Level 2 posts far
+     * outnumber fast ones, so fast chargers get a search of their own to be sure they show.
+     */
+    suspend fun nearby(lat: Double, lon: Double): List<Station> {
+        val dLat = NEARBY_MILES / 69.0
+        val dLon = NEARBY_MILES / (69.0 * kotlin.math.cos(Math.toRadians(lat)).coerceAtLeast(0.1))
+        val found = LinkedHashMap<String, Station>()
+        for (fast in listOf(true, false)) {
+            val reply = post(
+                "https://places.googleapis.com/v1/places:searchText",
+                "places.id,places.displayName,places.formattedAddress,places.location,places.evChargeOptions",
+                buildJsonObject {
+                    put("textQuery", if (fast) "EV fast charging station" else "EV charging station")
+                    put("pageSize", 20)
+                    put("rankPreference", "DISTANCE")
+                    putJsonObject("locationRestriction") {
+                        putJsonObject("rectangle") {
+                            putJsonObject("low") { put("latitude", lat - dLat); put("longitude", lon - dLon) }
+                            putJsonObject("high") { put("latitude", lat + dLat); put("longitude", lon + dLon) }
+                        }
+                    }
+                    if (fast) putJsonObject("evOptions") { put("minimumChargingRateKw", 50) }
+                },
+            )
+            parseChargers(reply, fastOnly = false).forEach { found[it.id] = it }
+        }
+        return found.values
+            .map { it.copy(distanceKm = TripMath.milesBetween(lat to lon, it.lat to it.lon) * 1.609344) }
+            .sortedBy { it.distanceKm }
+    }
+
     companion object {
+        private const val NEARBY_MILES = 10.0
+
         /** About this much road per search. */
         private const val STRETCH_MILES = 130.0
 
@@ -180,24 +214,26 @@ class GoogleTrip(private val key: String, private val app: AppIdentity?) {
                 )
             }
 
-        fun parseChargers(root: JsonObject): List<Station> =
-            (root["places"] as? JsonArray).orEmpty().mapNotNull { station(it) }
+        /** [fastOnly] leaves out every plug the car can't fast charge from; otherwise Level 2 counts too. */
+        fun parseChargers(root: JsonObject, fastOnly: Boolean = true): List<Station> =
+            (root["places"] as? JsonArray).orEmpty().mapNotNull { station(it, fastOnly) }
 
-        private fun station(e: JsonElement): Station? {
+        private fun station(e: JsonElement, fastOnly: Boolean): Station? {
             val o = e as? JsonObject ?: return null
             val at = o["location"] as? JsonObject ?: return null
             fun number(from: JsonObject, k: String) = (from[k] as? JsonPrimitive)?.doubleOrNull
             val name = (((o["displayName"] as? JsonObject)?.get("text")) as? JsonPrimitive)?.contentOrNull ?: "Charging station"
             val plugs = ((o["evChargeOptions"] as? JsonObject)?.get("connectorAggregation") as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
-            // Only the plugs this car can use for fast charging.
+            // Only the plugs this car can use.
             val usable = plugs.mapNotNull { p ->
                 val type = when ((p["type"] as? JsonPrimitive)?.contentOrNull) {
                     "EV_CONNECTOR_TYPE_CCS_COMBO_1" -> "CCS"
                     "EV_CONNECTOR_TYPE_TESLA", "EV_CONNECTOR_TYPE_NACS" -> "Tesla (NACS)"
+                    "EV_CONNECTOR_TYPE_J1772" -> if (fastOnly) return@mapNotNull null else "J1772"
                     else -> return@mapNotNull null
                 }
                 val kw = number(p, "maxChargeRateKw")
-                if (kw != null && kw < 50) null else Triple(type, kw, p)
+                if (fastOnly && kw != null && kw < 50) null else Triple(type, kw, p)
             }
             if (usable.isEmpty()) return null
             val free = usable.mapNotNull { number(it.third, "availableCount")?.toInt() }
@@ -221,7 +257,7 @@ class GoogleTrip(private val key: String, private val app: AppIdentity?) {
                 chargers = usable.map { (type, rate, p) ->
                     Charger(null, "${number(p, "count")?.toInt() ?: 1} × $type", listOf(Connector(listOf(type), rate, null, null)), null)
                 },
-                dc = true,
+                dc = fastOnly || (kw?.let { it >= 50 } ?: usable.any { it.first == "CCS" }),
             )
         }
 

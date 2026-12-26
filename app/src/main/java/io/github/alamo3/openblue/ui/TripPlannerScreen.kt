@@ -320,10 +320,8 @@ private fun TripForm(vm: MainViewModel, trip: TripModel, findMe: () -> Unit) {
 @Composable
 private fun GoogleKeyCard(trip: TripModel) {
     val context = LocalContext.current
-    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var open by remember { mutableStateOf(false) }
     var key by remember { mutableStateOf("") }
-    var copied by remember { mutableStateOf(false) }
     fun visit(url: String) = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     SectionTitle("Google")
     TripCard {
@@ -335,7 +333,10 @@ private fun GoogleKeyCard(trip: TripModel) {
             Text(if (open) "Close" else if (trip.hasGoogleKey) "Change" else "Add", style = MaterialTheme.typography.labelLarge)
         }
         if (open) {
-            Small("In Google Cloud, turn on Places API (New) and Routes API, and set a daily limit for each.")
+            Small(
+                "In Google Cloud, turn on Places API (New), Routes API and Maps JavaScript API, limit the key to those three, " +
+                    "and set a daily limit for each. Leave application restrictions set to None: the map here can't use them.",
+            )
             OutlinedTextField(
                 value = key,
                 onValueChange = { key = it },
@@ -348,14 +349,6 @@ private fun GoogleKeyCard(trip: TripModel) {
                 OptionPill("Save", key.isNotBlank(), { if (key.isNotBlank()) { trip.saveGoogleKey(key); key = ""; open = false } })
                 if (trip.hasGoogleKey) OptionPill("Remove", false, { trip.saveGoogleKey(null); open = false })
                 OptionPill("Open Google Cloud", false, { visit("https://console.cloud.google.com/google/maps-apis/credentials") })
-            }
-            trip.identity?.let { id ->
-                Small("Optional: limit the key to this app. In Google Cloud choose Android apps and enter these.")
-                Small("${id.packageName}\nSHA-1 ${id.sha1}", Modifier.padding(vertical = 4.dp))
-                OptionPill(if (copied) "Copied" else "Copy SHA-1", false, {
-                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(id.sha1))
-                    copied = true
-                })
             }
             Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Small("Google terms", Modifier.clickable { visit("https://cloud.google.com/maps-platform/terms") })
@@ -407,8 +400,9 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
     val to = trip.destination ?: return
     fun distance(mi: Double) = if (miles) "${mi.roundToInt()} mi" else "${(mi * 1.609344).roundToInt()} km"
 
-    // Google's terms only allow its routes and places on a Google map, so this map is left off for them.
-    if (!trip.fromGoogle) {
+    // Google's terms only allow its routes and places on a Google map.
+    val googleKey = trip.googleKey
+    if (!trip.fromGoogle || googleKey != null) {
         val points = plan.road.points
         val every = maxOf(1, points.size / 800)
         val line = points.filterIndexed { i, _ -> i % every == 0 || i == points.lastIndex }
@@ -417,7 +411,11 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
                 plan.stops.map { MapPin(it.charger.station.id, it.charger.station.lat, it.charger.station.lon, 0) }
         }
         Box(Modifier.fillMaxWidth().height(210.dp).clip(MaterialTheme.shapes.extraLarge)) {
-            CarMap(car = null, modifier = Modifier.fillMaxSize(), pins = pins, fitKey = plan.road, line = listOf(1 to line))
+            if (trip.fromGoogle && googleKey != null) {
+                GoogleMapView(googleKey, Modifier.fillMaxSize(), pins = pins, fitKey = plan.road, line = line)
+            } else {
+                CarMap(car = null, modifier = Modifier.fillMaxSize(), pins = pins, fitKey = plan.road, line = listOf(1 to line))
+            }
         }
     }
 
