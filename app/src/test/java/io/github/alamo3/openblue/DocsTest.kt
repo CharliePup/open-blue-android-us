@@ -275,8 +275,8 @@ class DocsTest {
     @Test fun widgetev6() = widget(380, 305, widgetData.copy(name = "My EV6", still = CarBody.EV6.sideIn(CarPaint.YACHT_BLUE), lamps = false))
     @Test fun widgetday() = widget(380, 305, widgetData.copy(night = false, charging = false, power = null, battery = 73))
     @Test fun widgetevening() = widget(380, 305, widgetData.copy(night = false, sky = Daylight.Sky.EVENING))
-    @Test fun widgetrain() = widget(380, 305, widgetData.copy(night = false, precip = Precip.RAIN))
-    @Test fun widgetsnow() = widget(380, 305, widgetData.copy(night = false, precip = Precip.SNOW))
+    @Test fun widgetrain() = widget(380, 305, widgetData.copy(night = false, sky = Daylight.Sky.MIDDAY, precip = Precip.RAIN))
+    @Test fun widgetsnow() = widget(380, 305, widgetData.copy(night = false, sky = Daylight.Sky.MIDDAY, precip = Precip.SNOW))
     @Test fun widgetsleet() = widget(380, 305, widgetData.copy(precip = Precip.SLEET))
 }
 
