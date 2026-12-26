@@ -166,7 +166,7 @@ fun ChargeLogScreen(vm: MainViewModel, onBack: () -> Unit) {
             ) { vm.changeWatch(it) }
             Text(
                 "Estimates from the battery level the car reports. The charger level is worked out from charging speed; tap a session to correct it. Cost allows for energy lost while charging (about 11% on AC). " +
-                    "Driving and charging between two reports can make a charge look smaller. Price changes apply to new charges. " +
+                    "A charge between two checks, or one caught only partway, can look smaller than it was: tap it and set the battery levels. Price changes apply to new charges. " +
                     "Save both Home and Work on the Location screen and charges anywhere else are filed as public.",
                 style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp),
             )
@@ -177,17 +177,42 @@ fun ChargeLogScreen(vm: MainViewModel, onBack: () -> Unit) {
         var total by remember(s.after) { mutableStateOf(s.paid?.let { "%.2f".format(Locale.US, it) }.orEmpty()) }
         val paid = total.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it >= 0 && it < 1000 }
         val public = s.place == ChargePlace.PUBLIC
+        var fromText by remember(s.after) { mutableStateOf("${s.from}") }
+        var toText by remember(s.after) { mutableStateOf("${s.to}") }
+        val from = fromText.trim().toIntOrNull()
+        val to = toText.trim().toIntOrNull()
+        val levelsOk = from != null && to != null && from >= 0 && to <= 100 && from < to
         AlertDialog(
             onDismissRequest = { editing = null },
             title = { Text("Edit this charge") },
             text = {
-                ChargeEditor(s, total, { total = it }, { vm.changeChargeLevel(s, it) }) { vm.changeCharge(s, it) }
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("Battery level", style = MaterialTheme.typography.labelLarge)
+                    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        listOf<Triple<String, String, (String) -> Unit>>(
+                            Triple("From", fromText) { fromText = it.take(3) },
+                            Triple("To", toText) { toText = it.take(3) },
+                        ).forEach { (label, value, change) ->
+                            OutlinedTextField(
+                                value, change, label = { Text(label) }, suffix = { Text("%") }, singleLine = true, isError = !levelsOk,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                    // The energy and price per kWh shown follow what's typed, before it's saved.
+                    val shown = if (levelsOk) s.copy(from = from!!, to = to!!) else s
+                    ChargeEditor(shown, total, { total = it }, { vm.changeChargeLevel(s, it) }) { vm.changeCharge(s, it) }
+                }
             },
             confirmButton = {
                 TextButton(
-                    onClick = { if (public) vm.changeChargePaid(s, paid); editing = null },
-                    enabled = !public || paid != null || total.isBlank(),
-                ) { Text(if (public) "Save" else "Close") }
+                    onClick = {
+                        vm.changeChargeLevels(s, from!!, to!!)
+                        if (public) vm.changeChargePaid(s, paid)
+                        editing = null
+                    },
+                    enabled = levelsOk && (!public || paid != null || total.isBlank()),
+                ) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { vm.changeCharge(s, null); editing = null }) { Text("Delete", color = AppTheme.colors.alert) } },
         )

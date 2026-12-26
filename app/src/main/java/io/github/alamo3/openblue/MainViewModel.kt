@@ -1821,6 +1821,12 @@ class MainViewModel(
         )
     }
 
+    /** Corrects the battery levels of a charge the app only caught part of. */
+    fun changeChargeLevels(s: ChargeSession, from: Int, to: Int) {
+        if (from == s.from && to == s.to) return
+        editCharge(s) { it.copy(from = from, to = to, fixed = true) }
+    }
+
     /** What a public charge cost in total. */
     fun changeChargePaid(s: ChargeSession, paid: Double?) = editCharge(s) { it.copy(paid = paid) }
 
