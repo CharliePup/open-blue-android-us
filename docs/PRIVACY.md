@@ -4,8 +4,8 @@ This app is a personal, unofficial project. It has no server of its own and coll
 
 When you plan a trip, the app sends what's needed directly from your phone to these services:
 
-- **Google Maps Platform**, only if you add your own Google key: your start and destination, for the route and chargers along it. Google's [Terms of Service](https://cloud.google.com/maps-platform/terms) and [Privacy Policy](https://policies.google.com/privacy) apply. By using this feature you agree to the [Google Maps/Google Earth Additional Terms of Service](https://maps.google.com/help/terms_maps/).
-- **OpenStreetMap services** (routing.openstreetmap.de and photon.komoot.io): addresses as you type, and the route when you have no Google key.
+- **Google Maps Platform**, only if you add your own Google key: what you type in the address boxes, and your start and destination, for suggestions, the route and chargers along it. Google's [Terms of Service](https://cloud.google.com/maps-platform/terms) and [Privacy Policy](https://policies.google.com/privacy) apply. By using this feature you agree to the [Google Maps/Google Earth Additional Terms of Service](https://maps.google.com/help/terms_maps/).
+- **OpenStreetMap services** (routing.openstreetmap.de and photon.komoot.io): addresses as you type, and the route, when you have no Google key.
 - **Open-Meteo**: points along the route, for hills and weather.
 - **US Department of Energy charger list**: the route, when you have no Google key.
 

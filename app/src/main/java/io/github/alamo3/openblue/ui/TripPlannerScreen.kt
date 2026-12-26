@@ -159,7 +159,7 @@ private fun TripForm(vm: MainViewModel, trip: TripModel, findMe: () -> Unit) {
     var query by remember { mutableStateOf("") }
 
     fun pick(p: MainViewModel.Place) {
-        if (editing == 1) trip.start = p else trip.destination = p
+        trip.choose(p, isStart = editing == 1)
         editing = 0
         query = ""
         vm.clearPlaces()
@@ -213,9 +213,14 @@ private fun TripForm(vm: MainViewModel, trip: TripModel, findMe: () -> Unit) {
             leadingIcon = { Icon(Icons.Rounded.Search, null) },
             trailingIcon = { if (vm.placeSearching) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); trip.suggest(""); vm.searchPlaces(query) }),
+            // With a Google key the suggestions are the search; otherwise the phone's own lookup helps out.
+            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); if (!trip.hasGoogleKey) { trip.suggest(""); vm.searchPlaces(query) } }),
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
         )
+        trip.suggestionError?.let { Small(it, Modifier.padding(top = 8.dp), color = app.warn) }
+        if (trip.hasGoogleKey && trip.suggestionError == null && trip.suggestions.isNotEmpty()) {
+            Text("Google Maps", Modifier.fillMaxWidth().padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        }
         // Suggestions as you type; the keyboard's Search button asks the phone's own lookup instead.
         vm.placeResults.ifEmpty { trip.suggestions }.forEach { p ->
             Column(Modifier.fillMaxWidth().clickable { pick(p) }.padding(vertical = 10.dp, horizontal = 4.dp)) {
@@ -288,7 +293,7 @@ private fun TripForm(vm: MainViewModel, trip: TripModel, findMe: () -> Unit) {
         SectionTitle("Recent")
         TripCard {
             trip.recents.forEach { p ->
-                Row(Modifier.fillMaxWidth().clickable { trip.destination = p }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clickable { trip.choose(p, isStart = false) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.History, null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                     Text(p.name, Modifier.padding(start = 14.dp), style = MaterialTheme.typography.bodyLarge, maxLines = 1)
                 }
@@ -304,7 +309,7 @@ private fun TripForm(vm: MainViewModel, trip: TripModel, findMe: () -> Unit) {
         enabled = !trip.loading && trip.destination != null,
     ) { focus.clearFocus(); editing = 0; trip.make(soc, vm.chargePrices.packKwh, vm.drivingEfficiency()) }
     Small(
-        if (trip.hasGoogleKey) "Your start and destination go to Google for the route and chargers, and to Open-Meteo for hills and weather. Address suggestions come from OpenStreetMap."
+        if (trip.hasGoogleKey) "What you type, and your start and destination, go to Google. Open-Meteo gets points along the route for hills and weather."
         else "What you type, and your start and destination, go to free OpenStreetMap, Open-Meteo and US charger services. Address data © OpenStreetMap contributors.",
         Modifier.padding(top = 10.dp, start = 6.dp),
     )

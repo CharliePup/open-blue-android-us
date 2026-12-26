@@ -80,8 +80,57 @@ class TripModel(
         }
         typing = scope.launch {
             delay(400)
+            val key = store.googleKey
+            if (key != null) {
+                try {
+                    val token = session ?: java.util.UUID.randomUUID().toString().also { session = it }
+                    suggestions = GoogleTrip(key, identity).suggest(asked, here, token)
+                        .map { MainViewModel.Place(it.name, it.detail, Double.NaN, Double.NaN, it.placeId, asked) }
+                    suggestionError = null
+                    return@launch
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Say why, and carry on with the free suggestions.
+                    suggestionError = (e as? ApiException)?.message
+                }
+            }
             val found = attempt { TripServices().suggest(asked, here) }.orEmpty()
             suggestions = found.map { MainViewModel.Place(it.name, it.detail, it.lat, it.lon) }
+        }
+    }
+
+    private var session: String? = null
+    var suggestionError by mutableStateOf<String?>(null)
+        private set
+
+    /** Makes [p] the start or destination, first asking Google where it is if need be. */
+    fun choose(p: MainViewModel.Place, isStart: Boolean) {
+        fun set(place: MainViewModel.Place) {
+            if (isStart) start = place else destination = place
+        }
+        suggestions = emptyList()
+        val id = p.placeId
+        val key = store.googleKey
+        if (!p.lat.isNaN()) return set(p)
+        if (id == null || key == null) {
+            error = "Add your Google key again to use that place."
+            return
+        }
+        val token = session
+        session = null
+        error = null
+        scope.launch {
+            try {
+                val at = GoogleTrip(key, identity).locate(id, token)
+                set(p.copy(lat = at.first, lon = at.second))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiException) {
+                error = e.message
+            } catch (e: Exception) {
+                error = "Couldn't reach Google. Check your connection and try again."
+            }
         }
     }
 
@@ -163,16 +212,25 @@ class TripModel(
         null
     }
 
+    /**
+     * A Google place is kept as its id and what the user typed, since Google's terms don't allow
+     * keeping its names; it is located afresh when picked again.
+     */
     private fun remember(p: MainViewModel.Place) {
-        val list = (listOf(p) + recents.filter { it.name != p.name }).take(3)
+        val label = (if (p.placeId != null) p.typed ?: return else p.name).replace('\t', ' ').replace('\n', ' ')
+        val kept = if (p.placeId != null) MainViewModel.Place(label, null, Double.NaN, Double.NaN, p.placeId, label) else p.copy(name = label)
+        val list = (listOf(kept) + recents.filter { it.name != label && (p.placeId == null || it.placeId != p.placeId) }).take(3)
         recents = list
-        store.tripRecents = list.joinToString("\n") { "${it.name.replace('\t', ' ').replace('\n', ' ')}\t${it.lat}\t${it.lon}" }
+        store.tripRecents = list.joinToString("\n") { "${it.name}\t${it.lat}\t${it.lon}\t${it.placeId.orEmpty()}" }
     }
 
     private fun readRecents(): List<MainViewModel.Place> = store.tripRecents?.lines()?.mapNotNull { line ->
         val f = line.split('\t')
-        if (f.size != 3) return@mapNotNull null
-        MainViewModel.Place(f[0], null, f[1].toDoubleOrNull() ?: return@mapNotNull null, f[2].toDoubleOrNull() ?: return@mapNotNull null)
+        if (f.size < 3) return@mapNotNull null
+        val id = f.getOrNull(3)?.ifEmpty { null }
+        val lat = f[1].toDoubleOrNull() ?: return@mapNotNull null
+        val lon = f[2].toDoubleOrNull() ?: return@mapNotNull null
+        MainViewModel.Place(f[0], null, lat, lon, id, f[0].takeIf { id != null })
     }.orEmpty()
 
     /** Screenshots and tests: a finished plan without any service. */

@@ -949,7 +949,16 @@ class MainViewModel(
     // ------------------------------------------------- trip planning (iac/rp)
 
     /** A place to drive to, from the phone's geocoder. */
-    data class Place(val name: String, val detail: String?, val lat: Double, val lon: Double)
+    data class Place(
+        val name: String,
+        val detail: String?,
+        val lat: Double,
+        val lon: Double,
+        /** Google's id, for a place Google suggested. */
+        val placeId: String? = null,
+        /** What the user typed to find it: theirs to keep, where Google's own name for it isn't. */
+        val typed: String? = null,
+    )
 
     /** The US trip planner. */
     val planner by lazy { TripModel(store, viewModelScope, io.github.alamo3.openblue.api.GoogleTrip.identity(getApplication())) }

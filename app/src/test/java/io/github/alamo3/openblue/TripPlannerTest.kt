@@ -96,4 +96,13 @@ class TripPlannerTest {
         assertNull(GoogleTrip.networkIn("Florence Town Hall Charger"))
         assertEquals("FLO", GoogleTrip.networkIn("FLO Charging Station"))
     }
+
+    @Test fun readsGoogleSuggestions() {
+        val found = GoogleTrip.parsePredictions(
+            Json.parseToJsonElement(
+                """{"suggestions":[{"placePrediction":{"placeId":"abc","structuredFormat":{"mainText":{"text":"100 Example Street"},"secondaryText":{"text":"Denver, CO, USA"}}}},{"queryPrediction":{}}]}""",
+            ) as JsonObject,
+        )
+        assertEquals(listOf(GoogleTrip.Prediction("abc", "100 Example Street", "Denver, CO, USA")), found)
+    }
 }

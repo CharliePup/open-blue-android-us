@@ -67,6 +67,48 @@ class GoogleTrip(private val key: String, private val app: AppIdentity?) {
         )
     }
 
+    /** A suggestion for a half-typed address; its position is asked for only once it's picked. */
+    data class Prediction(val placeId: String, val name: String, val detail: String?)
+
+    /** Google's address suggestions. [session] ties one spell of typing to the pick that ends it. */
+    suspend fun suggest(query: String, near: Pair<Double, Double>?, session: String): List<Prediction> = parsePredictions(
+        post(
+            "https://places.googleapis.com/v1/places:autocomplete",
+            "suggestions.placePrediction.placeId,suggestions.placePrediction.structuredFormat",
+            buildJsonObject {
+                put("input", query)
+                put("sessionToken", session)
+                near?.let { p ->
+                    putJsonObject("locationBias") {
+                        putJsonObject("circle") {
+                            putJsonObject("center") { put("latitude", p.first); put("longitude", p.second) }
+                            put("radius", 50_000.0)
+                        }
+                    }
+                }
+            },
+        ),
+    )
+
+    /** Where a picked place is. */
+    suspend fun locate(placeId: String, session: String?): Pair<Double, Double> = withContext(Dispatchers.IO) {
+        val url = "https://places.googleapis.com/v1/places/$placeId" + session?.let { "?sessionToken=$it" }.orEmpty()
+        val request = Request.Builder().url(url)
+            .header("X-Goog-Api-Key", key)
+            .header("X-Goog-FieldMask", "location")
+            .apply { app?.let { header("X-Android-Package", it.packageName); header("X-Android-Cert", it.sha1) } }
+            .build()
+        http.newCall(request).execute().use { r ->
+            val json = runCatching { Json.parseToJsonElement(r.body?.string().orEmpty()) as JsonObject }.getOrNull()
+            if (!r.isSuccessful) throw ApiException(null, errorText(r.code, json))
+            val at = json?.get("location") as? JsonObject
+            val lat = (at?.get("latitude") as? JsonPrimitive)?.doubleOrNull
+            val lon = (at?.get("longitude") as? JsonPrimitive)?.doubleOrNull
+            if (lat == null || lon == null) throw ApiException(null, "Google didn't say where that place is.")
+            lat to lon
+        }
+    }
+
     /**
      * Fast chargers along the route. Google returns at most 20 a page and 60 a search, so a long
      * road is searched a stretch at a time, two pages each, to cover all of it.
@@ -125,6 +167,18 @@ class GoogleTrip(private val key: String, private val app: AppIdentity?) {
                 minutes = (route["duration"] as JsonPrimitive).content.removeSuffix("s").toDouble() / 60,
             )
         }
+
+        fun parsePredictions(root: JsonObject): List<Prediction> =
+            (root["suggestions"] as? JsonArray).orEmpty().mapNotNull { s ->
+                val p = (s as? JsonObject)?.get("placePrediction") as? JsonObject ?: return@mapNotNull null
+                val format = p["structuredFormat"] as? JsonObject
+                fun text(k: String) = ((format?.get(k) as? JsonObject)?.get("text") as? JsonPrimitive)?.contentOrNull
+                Prediction(
+                    placeId = (p["placeId"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null,
+                    name = text("mainText") ?: return@mapNotNull null,
+                    detail = text("secondaryText"),
+                )
+            }
 
         fun parseChargers(root: JsonObject): List<Station> =
             (root["places"] as? JsonArray).orEmpty().mapNotNull { station(it) }
