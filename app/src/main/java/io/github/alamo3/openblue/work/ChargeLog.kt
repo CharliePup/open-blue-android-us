@@ -27,6 +27,8 @@ data class ChargeSession(
     val public: Boolean = false,
     /** What a public charge cost in total, with taxes and fees, typed in by hand. */
     val paid: Double? = null,
+    /** The levels were corrected by hand, so later reports mustn't pull them back. */
+    val fixed: Boolean = false,
 ) {
     val place: ChargePlace get() = when {
         home -> ChargePlace.HOME
@@ -89,14 +91,19 @@ object ChargeLog {
         val plugged = now.plugged || last.plugged || now.charging || last.charging
         // A resting battery can read a percent higher by itself; without a cable that isn't a charge.
         if (gain < 1 || (!plugged && gain < 3)) return state.copy(last = now)
+        // A rise already covered by a hand-corrected charge isn't a second charge.
+        val corrected = state.sessions.lastOrNull()?.takeIf { it.fixed && it.end == last.at }
+        if (corrected != null && now.battery <= corrected.to) {
+            return ChargeLogState(now, state.sessions.dropLast(1) + corrected.copy(end = if (last.plugged) now.at else corrected.end))
+        }
         val open = state.sessions.lastOrNull()?.takeIf { it.end == last.at && last.plugged }
         val session = if (open != null) {
-            open.copy(end = now.at, to = now.battery, dc = open.dc || now.dc, kw = listOfNotNull(open.kw, now.kw, last.kw).maxOrNull())
+            open.copy(end = now.at, to = if (open.fixed) maxOf(open.to, now.battery) else now.battery, dc = open.dc || now.dc, kw = listOfNotNull(open.kw, now.kw, last.kw).maxOrNull())
         } else {
             // Where it charged: the car was at the place it reported while plugged in.
             val at = if (now.plugged || now.charging) now else last
             val rate = if (at.home) prices.home else if (at.public) null else prices.away
-            ChargeSession(last.at, now.at, last.battery, now.battery, at.home, now.dc || last.dc, prices.packKwh, rate, kw = listOfNotNull(now.kw, last.kw).maxOrNull(), public = !at.home && at.public)
+            ChargeSession(last.at, now.at, maxOf(last.battery, corrected?.to ?: 0), now.battery, at.home, now.dc || last.dc, prices.packKwh, rate, kw = listOfNotNull(now.kw, last.kw).maxOrNull(), public = !at.home && at.public)
         }
         val sessions = (if (open != null) state.sessions.dropLast(1) else state.sessions) + session
         return ChargeLogState(now, sessions.takeLast(KEEP))
