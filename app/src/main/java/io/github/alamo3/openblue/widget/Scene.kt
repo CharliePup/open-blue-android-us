@@ -50,10 +50,24 @@ internal fun carScene(context: Context, still: Int, width: Float, height: Float,
     glow(x(915f), y(182f), x(48f), 0xE6FFF8E6.toInt())
     paint.color = 0xFFFFFFFF.toInt()
     canvas.drawRoundRect(RectF(x(885f), y(176f), x(928f), y(189f)), x(5f), x(5f), paint)
-    // Taillight.
-    glow(x(45f), y(141f), x(70f), 0xD9FF2A1F.toInt())
+    // Taillight: the lamp's own slanted outline, filled with rows of lit pixels like the car's.
+    val lamp = Path().apply {
+        moveTo(x(33f), y(133f)); lineTo(x(68f), y(133f)); lineTo(x(74f), y(149.5f)); lineTo(x(32f), y(149.5f)); close()
+    }
+    glow(x(48f), y(141f), x(38f), 0x99FF2A1F.toInt())
+    paint.color = 0xFF8E1410.toInt()
+    canvas.drawPath(lamp, paint)
+    canvas.save()
+    canvas.clipPath(lamp)
     paint.color = 0xFFFF4B3E.toInt()
-    canvas.drawRoundRect(RectF(x(34f), y(134f), x(70f), y(147f)), x(4f), x(4f), paint)
+    for (row in floatArrayOf(134.5f, 142.5f)) {
+        var px = 34.5f
+        while (px < 74f) {
+            canvas.drawRect(x(px), y(row), x(px + 6.5f), y(row + 5.5f), paint)
+            px += 8.5f
+        }
+    }
+    canvas.restore()
     return bmp
 }
 
@@ -81,7 +95,10 @@ private fun daySky(canvas: Canvas, w: Float, h: Float, sx: Float, dp: Float, sky
         canvas.drawLine(sx + cx * 18 * dp, sy + cy * 18 * dp, sx + cx * 25 * dp, sy + cy * 25 * dp, paint)
     }
 
-    /** A cloud [size] dp wide with its flat base at [y]; drawn solid, then faded as one shape. */
+    /**
+     * A cloud [size] dp wide with its flat base at [y]; drawn solid, then faded as one shape. It
+     * stands 0.46 x [size] above its base, so [y] must be at least that to stay in the picture.
+     */
     fun cloud(x: Float, y: Float, size: Float, alpha: Int) {
         val u = size * dp / 100f
         val layer = canvas.saveLayerAlpha(0f, 0f, w, h, alpha)
@@ -92,8 +109,8 @@ private fun daySky(canvas: Canvas, w: Float, h: Float, sx: Float, dp: Float, sky
         canvas.drawRoundRect(RectF(x, y - 22 * u, x + 100 * u, y), 11 * u, 11 * u, paint)
         canvas.restoreToCount(layer)
     }
-    cloud(4 * dp, 36 * dp, 86f, if (low) 190 else 215)
-    cloud(w * 0.40f, 28 * dp, 62f, if (low) 150 else 180)
+    cloud(4 * dp, 44 * dp, 86f, if (low) 190 else 215)
+    cloud(w * 0.40f, 34 * dp, 62f, if (low) 150 else 180)
 }
 
 /**
