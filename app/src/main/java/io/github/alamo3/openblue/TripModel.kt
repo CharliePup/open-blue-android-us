@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.alamo3.openblue.api.AfdcClient
 import io.github.alamo3.openblue.api.ApiException
+import io.github.alamo3.openblue.api.GoogleTrip
 import io.github.alamo3.openblue.api.RoutePlan
 import io.github.alamo3.openblue.api.Station
 import io.github.alamo3.openblue.api.TripChoices
@@ -18,7 +19,23 @@ import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 
 /** The US trip planner's state: what was asked, the choices that are remembered, and the plan. */
-class TripModel(private val store: SecureStore, private val scope: CoroutineScope) {
+class TripModel(
+    private val store: SecureStore,
+    private val scope: CoroutineScope,
+    /** This app's name and signature, sent so the Google key can be limited to it. */
+    val identity: GoogleTrip.AppIdentity? = null,
+) {
+    var hasGoogleKey by mutableStateOf(store.googleKey != null)
+        private set
+    /** Whether the plan on screen came from Google. */
+    var fromGoogle by mutableStateOf(false)
+        private set
+
+    fun saveGoogleKey(key: String?) {
+        store.googleKey = key
+        hasGoogleKey = store.googleKey != null
+        edit()
+    }
     /** A null start means wherever the phone is now. */
     var start by mutableStateOf<MainViewModel.Place?>(null)
     var destination by mutableStateOf<MainViewModel.Place?>(null)
@@ -106,7 +123,8 @@ class TripModel(private val store: SecureStore, private val scope: CoroutineScop
         job = scope.launch {
             try {
                 val services = TripServices()
-                val road = services.road(origin, to.lat to to.lon)
+                val google = store.googleKey?.let { GoogleTrip(it, identity) }
+                val road = google?.road(origin, to.lat to to.lon) ?: services.road(origin, to.lat to to.lon)
                 if (road.miles < 0.2) throw ApiException(null, "Start and destination are the same place.")
                 if (road.miles > 3000) throw ApiException(null, "That's too far to plan in one go. Try it in two parts.")
                 val marks = TripMath.sample(road, 100)
@@ -114,12 +132,13 @@ class TripModel(private val store: SecureStore, private val scope: CoroutineScop
                     ?.let { h -> marks.map { it.first }.zip(h) }.orEmpty()
                 val temp = attempt { services.temperature(TripMath.sample(road, 5).map { it.second }) }
                 val key = store.stationKey
-                val stations: List<Station> = if (key == null) emptyList() else {
+                val stations: List<Station> = if (google != null) google.chargers(road, asked.minKw) else if (key == null) emptyList() else {
                     val every = maxOf(1, road.points.size / 600)
                     AfdcClient().alongRoute(key, road.points.filterIndexed { i, _ -> i % every == 0 || i == road.points.lastIndex }, 3)
                 }
-                noKey = key == null
-                seenNetworks = stations.filter { it.isDc }.mapNotNull { it.network }.distinct()
+                noKey = google == null && key == null
+                fromGoogle = google != null
+                seenNetworks = stations.filter { google == null && it.isDc }.mapNotNull { it.network }.distinct()
                 from = start?.let { origin }
                 plan = TripMath.plan(road, heights, TripMath.place(road, stations), startCharge, asked, packKwh, milesPerKwh, temp)
             } catch (e: CancellationException) {
@@ -157,7 +176,8 @@ class TripModel(private val store: SecureStore, private val scope: CoroutineScop
     }.orEmpty()
 
     /** Screenshots and tests: a finished plan without any service. */
-    fun show(result: RoutePlan, to: MainViewModel.Place, origin: Pair<Double, Double>) {
+    fun show(result: RoutePlan, to: MainViewModel.Place, origin: Pair<Double, Double>, google: Boolean = false) {
+        fromGoogle = google
         here = origin
         destination = to
         plan = result

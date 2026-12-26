@@ -37,7 +37,7 @@ class SecureStore(private val prefs: SharedPreferences) {
         /** Also removed on sign-out, so nothing reaches or shows the car without a login. */
         private val CAR_ACCESS_KEYS = listOf("vehicle", "caps", "cachedStatus", "usDetails", "serverPresetsCache", "widgetPending", "widgetNote", "activeSession", "payCardId")
         /** Belong to this phone, not to an account. */
-        private val SHARED_KEYS = listOf(KEY_DEVICE, "brand", "localPresets", "coolPreset", "warmPreset", "stationKey")
+        private val SHARED_KEYS = listOf(KEY_DEVICE, "brand", "localPresets", "coolPreset", "warmPreset", "stationKey", "googleKey")
 
         /**
          * Left out of backups besides the login: this install's own state, and the two unlock
@@ -45,7 +45,7 @@ class SecureStore(private val prefs: SharedPreferences) {
          */
         private val NOT_BACKED_UP = setOf(
             KEY_DEVICE, "brand", "dataAccount", "dataCar", "lastLocation", "statusLocation", "askedCost", "watchMemory",
-            "askedNotifications", "weatherPreview", "confirmUnlock", "watchUnlock", "developerMode",
+            "askedNotifications", "weatherPreview", "confirmUnlock", "watchUnlock", "developerMode", "googleKey",
         )
 
         private fun encryptedPrefs(context: Context): SharedPreferences {
@@ -256,6 +256,11 @@ class SecureStore(private val prefs: SharedPreferences) {
     var tripRecents: String?
         get() = read("tripRecents")
         set(v) = write("tripRecents", v)
+
+    /** The driver's own Google Maps Platform key, for the trip planner. Left out of backups: it's tied to billing. */
+    var googleKey: String?
+        get() = read("googleKey")
+        set(v) = write("googleKey", v?.trim()?.takeIf { it.isNotEmpty() })
 
     var stationKey: String?
         get() = read("stationKey")

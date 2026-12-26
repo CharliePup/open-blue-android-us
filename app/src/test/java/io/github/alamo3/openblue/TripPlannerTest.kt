@@ -1,9 +1,11 @@
 package io.github.alamo3.openblue
 
+import io.github.alamo3.openblue.api.GoogleTrip
 import io.github.alamo3.openblue.api.TripChoices
 import io.github.alamo3.openblue.api.TripMath
 import io.github.alamo3.openblue.api.TripServices
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -69,5 +71,29 @@ class TripPlannerTest {
         assertEquals("100 Example Street", found[0].name)
         assertEquals("Denver, Colorado", found[0].detail)
         assertEquals(39.7, found[0].lat, 0.0)
+    }
+
+    @Test fun polylinesRoundTrip() {
+        // Google's own documented example.
+        val points = listOf(38.5 to -120.2, 40.7 to -120.95, 43.252 to -126.453)
+        assertEquals("_p~iF~ps|U_ulLnnqC_mqNvxq`@", GoogleTrip.encode(points))
+        assertEquals(points, GoogleTrip.decode("_p~iF~ps|U_ulLnnqC_mqNvxq`@"))
+    }
+
+    @Test fun readsGoogleChargers() {
+        val found = GoogleTrip.parseChargers(
+            Json.parseToJsonElement(
+                """{"places":[{"id":"a","displayName":{"text":"Electrify America Charging Station"},"location":{"latitude":39.6,"longitude":-106.0},
+                "evChargeOptions":{"connectorAggregation":[{"type":"EV_CONNECTOR_TYPE_CCS_COMBO_1","maxChargeRateKw":350,"count":4,"availableCount":3}]}},
+                {"id":"b","displayName":{"text":"Plug only for J1772"},"location":{"latitude":39.6,"longitude":-106.0},
+                "evChargeOptions":{"connectorAggregation":[{"type":"EV_CONNECTOR_TYPE_J1772","maxChargeRateKw":7,"count":2}]}}]}""",
+            ) as JsonObject,
+        )
+        assertEquals(1, found.size)
+        assertEquals("Electrify America", found[0].network)
+        assertEquals(3, found[0].available)
+        assertEquals(350.0, found[0].maxKw!!, 0.0)
+        assertNull(GoogleTrip.networkIn("Florence Town Hall Charger"))
+        assertEquals("FLO", GoogleTrip.networkIn("FLO Charging Station"))
     }
 }

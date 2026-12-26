@@ -952,7 +952,7 @@ class MainViewModel(
     data class Place(val name: String, val detail: String?, val lat: Double, val lon: Double)
 
     /** The US trip planner. */
-    val planner by lazy { TripModel(store, viewModelScope) }
+    val planner by lazy { TripModel(store, viewModelScope, io.github.alamo3.openblue.api.GoogleTrip.identity(getApplication())) }
 
     /** Miles per kWh from the last 30 days of driving, or a typical figure until there's enough. */
     fun drivingEfficiency(): Double {
