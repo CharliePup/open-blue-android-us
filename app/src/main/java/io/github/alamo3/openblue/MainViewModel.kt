@@ -320,6 +320,7 @@ class MainViewModel(
             val app = getApplication<Application>()
             viewModelScope.launch(Dispatchers.IO) { runCatching { io.github.alamo3.openblue.work.ReportArchive.makeDue(app) } }
             io.github.alamo3.openblue.work.LeaveBy.schedule(getApplication(), store)
+            io.github.alamo3.openblue.widget.WeatherWorker.sync(getApplication(), store)
         }
     }
 
@@ -2017,6 +2018,25 @@ class MainViewModel(
         val w = if (set) location ?: return else null
         store.workLocation = w
         work = w
+    }
+
+    var weatherAnimations by mutableStateOf(store.weatherAnimations)
+        private set
+    var weatherPreview by mutableStateOf(store.weatherPreview)
+        private set
+
+    fun changeWeatherAnimations(on: Boolean) {
+        store.weatherAnimations = on
+        weatherAnimations = on
+        if (!on) changeWeatherPreview(null)
+        if (online) io.github.alamo3.openblue.widget.WeatherWorker.sync(getApplication(), store, now = true)
+        updateWidgets()
+    }
+
+    fun changeWeatherPreview(name: String?) {
+        store.weatherPreview = name
+        weatherPreview = name
+        updateWidgets()
     }
 
     var widgetAskClimate by mutableStateOf(store.widgetAskClimate)

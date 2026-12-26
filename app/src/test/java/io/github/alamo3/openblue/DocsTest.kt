@@ -33,6 +33,8 @@ import io.github.alamo3.openblue.api.VehicleInfo
 import io.github.alamo3.openblue.data.SecureStore
 import io.github.alamo3.openblue.ui.*
 import io.github.alamo3.openblue.widget.Content
+import io.github.alamo3.openblue.widget.Daylight
+import io.github.alamo3.openblue.widget.Precip
 import io.github.alamo3.openblue.widget.Detail
 import io.github.alamo3.openblue.widget.WidgetData
 import io.github.alamo3.openblue.work.detail
@@ -272,6 +274,10 @@ class DocsTest {
     @Test fun widgetlarge() = widget(380, 305)
     @Test fun widgetev6() = widget(380, 305, widgetData.copy(name = "My EV6", still = CarBody.EV6.sideIn(CarPaint.YACHT_BLUE), lamps = false))
     @Test fun widgetday() = widget(380, 305, widgetData.copy(night = false, charging = false, power = null, battery = 73))
+    @Test fun widgetevening() = widget(380, 305, widgetData.copy(night = false, sky = Daylight.Sky.EVENING))
+    @Test fun widgetrain() = widget(380, 305, widgetData.copy(night = false, precip = Precip.RAIN))
+    @Test fun widgetsnow() = widget(380, 305, widgetData.copy(night = false, precip = Precip.SNOW))
+    @Test fun widgetsleet() = widget(380, 305, widgetData.copy(precip = Precip.SLEET))
 }
 
 /** Minimal in-memory SharedPreferences for tests. */
