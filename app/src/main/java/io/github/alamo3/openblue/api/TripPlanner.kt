@@ -81,7 +81,7 @@ object TripMath {
 
     /** Whether a charger is one the driver will stop at. */
     fun allowed(s: Station, c: TripChoices): Boolean {
-        if (!s.dc) return false
+        if (!s.isDc) return false
         if (networkKey(s.network) in c.skip) return false
         if (c.minKw > 0 && (s.maxKw ?: 0.0) < c.minKw) return false
         val plugs = s.chargers.flatMap { it.connectors }.flatMap { it.types }

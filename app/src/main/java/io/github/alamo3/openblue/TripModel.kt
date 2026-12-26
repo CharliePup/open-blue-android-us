@@ -98,7 +98,7 @@ class TripModel(private val store: SecureStore, private val scope: CoroutineScop
                     AfdcClient().alongRoute(key, road.points.filterIndexed { i, _ -> i % every == 0 || i == road.points.lastIndex }, 3)
                 }
                 noKey = key == null
-                seenNetworks = stations.filter { it.dc }.mapNotNull { it.network }.distinct()
+                seenNetworks = stations.filter { it.isDc }.mapNotNull { it.network }.distinct()
                 from = start?.let { origin }
                 plan = TripMath.plan(road, heights, TripMath.place(road, stations), startCharge, asked, packKwh, milesPerKwh, temp)
             } catch (e: CancellationException) {
