@@ -159,7 +159,7 @@ private fun TripForm(vm: MainViewModel, trip: TripModel, findMe: () -> Unit) {
     var query by remember { mutableStateOf("") }
 
     fun pick(p: MainViewModel.Place) {
-        if (editing == 1) trip.start = p else trip.destination = p
+        trip.choose(p, isStart = editing == 1)
         editing = 0
         query = ""
         vm.clearPlaces()
@@ -213,9 +213,14 @@ private fun TripForm(vm: MainViewModel, trip: TripModel, findMe: () -> Unit) {
             leadingIcon = { Icon(Icons.Rounded.Search, null) },
             trailingIcon = { if (vm.placeSearching) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); trip.suggest(""); vm.searchPlaces(query) }),
+            // With a Google key the suggestions are the search; otherwise the phone's own lookup helps out.
+            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); if (!trip.hasGoogleKey) { trip.suggest(""); vm.searchPlaces(query) } }),
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
         )
+        trip.suggestionError?.let { Small(it, Modifier.padding(top = 8.dp), color = app.warn) }
+        if (trip.hasGoogleKey && trip.suggestionError == null && trip.suggestions.isNotEmpty()) {
+            Text("Google Maps", Modifier.fillMaxWidth().padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        }
         // Suggestions as you type; the keyboard's Search button asks the phone's own lookup instead.
         vm.placeResults.ifEmpty { trip.suggestions }.forEach { p ->
             Column(Modifier.fillMaxWidth().clickable { pick(p) }.padding(vertical = 10.dp, horizontal = 4.dp)) {
@@ -288,7 +293,7 @@ private fun TripForm(vm: MainViewModel, trip: TripModel, findMe: () -> Unit) {
         SectionTitle("Recent")
         TripCard {
             trip.recents.forEach { p ->
-                Row(Modifier.fillMaxWidth().clickable { trip.destination = p }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clickable { trip.choose(p, isStart = false) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.History, null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                     Text(p.name, Modifier.padding(start = 14.dp), style = MaterialTheme.typography.bodyLarge, maxLines = 1)
                 }
@@ -303,7 +308,62 @@ private fun TripForm(vm: MainViewModel, trip: TripModel, findMe: () -> Unit) {
         scheme.primary, scheme.onPrimary,
         enabled = !trip.loading && trip.destination != null,
     ) { focus.clearFocus(); editing = 0; trip.make(soc, vm.chargePrices.packKwh, vm.drivingEfficiency()) }
-    Small("What you type, and your start and destination, go to free OpenStreetMap, Open-Meteo and US charger services. Address data © OpenStreetMap contributors.", Modifier.padding(top = 10.dp, start = 6.dp))
+    Small(
+        if (trip.hasGoogleKey) "What you type, and your start and destination, go to Google. Open-Meteo gets points along the route for hills and weather."
+        else "What you type, and your start and destination, go to free OpenStreetMap, Open-Meteo and US charger services. Address data © OpenStreetMap contributors.",
+        Modifier.padding(top = 10.dp, start = 6.dp),
+    )
+    GoogleKeyCard(trip)
+}
+
+/** Where the driver puts their own Google key; without one the free services are used. */
+@Composable
+private fun GoogleKeyCard(trip: TripModel) {
+    val context = LocalContext.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    var open by remember { mutableStateOf(false) }
+    var key by remember { mutableStateOf("") }
+    var copied by remember { mutableStateOf(false) }
+    fun visit(url: String) = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    SectionTitle("Google")
+    TripCard {
+        Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(if (trip.hasGoogleKey) "Using your Google key" else "Add your Google key", style = MaterialTheme.typography.titleSmall)
+                Small(if (trip.hasGoogleKey) "Routes with traffic and chargers from Google" else "For Google's routes, traffic and chargers")
+            }
+            Text(if (open) "Close" else if (trip.hasGoogleKey) "Change" else "Add", style = MaterialTheme.typography.labelLarge)
+        }
+        if (open) {
+            Small("In Google Cloud, turn on Places API (New) and Routes API, and set a daily limit for each.")
+            OutlinedTextField(
+                value = key,
+                onValueChange = { key = it },
+                label = { Text("API key") },
+                singleLine = true,
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
+            Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OptionPill("Save", key.isNotBlank(), { if (key.isNotBlank()) { trip.saveGoogleKey(key); key = ""; open = false } })
+                if (trip.hasGoogleKey) OptionPill("Remove", false, { trip.saveGoogleKey(null); open = false })
+                OptionPill("Open Google Cloud", false, { visit("https://console.cloud.google.com/google/maps-apis/credentials") })
+            }
+            trip.identity?.let { id ->
+                Small("Optional: limit the key to this app. In Google Cloud choose Android apps and enter these.")
+                Small("${id.packageName}\nSHA-1 ${id.sha1}", Modifier.padding(vertical = 4.dp))
+                OptionPill(if (copied) "Copied" else "Copy SHA-1", false, {
+                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(id.sha1))
+                    copied = true
+                })
+            }
+            Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Small("Google terms", Modifier.clickable { visit("https://cloud.google.com/maps-platform/terms") })
+                Small("Google privacy", Modifier.clickable { visit("https://policies.google.com/privacy") })
+                Small("This app's privacy note", Modifier.clickable { visit("https://github.com/CharliePup/open-blue-android-us/blob/main/docs/PRIVACY.md") })
+            }
+        }
+    }
 }
 
 /** A network the planner may use (filled) or skips (outlined and struck). */
@@ -347,15 +407,18 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
     val to = trip.destination ?: return
     fun distance(mi: Double) = if (miles) "${mi.roundToInt()} mi" else "${(mi * 1.609344).roundToInt()} km"
 
-    val points = plan.road.points
-    val every = maxOf(1, points.size / 800)
-    val line = points.filterIndexed { i, _ -> i % every == 0 || i == points.lastIndex }
-    val pins = remember(plan) {
-        listOf(MapPin("start", points.first().first, points.first().second, 2), MapPin("end", points.last().first, points.last().second, 3)) +
-            plan.stops.map { MapPin(it.charger.station.id, it.charger.station.lat, it.charger.station.lon, 0) }
-    }
-    Box(Modifier.fillMaxWidth().height(210.dp).clip(MaterialTheme.shapes.extraLarge)) {
-        CarMap(car = null, modifier = Modifier.fillMaxSize(), pins = pins, fitKey = plan.road, line = listOf(1 to line))
+    // Google's terms only allow its routes and places on a Google map, so this map is left off for them.
+    if (!trip.fromGoogle) {
+        val points = plan.road.points
+        val every = maxOf(1, points.size / 800)
+        val line = points.filterIndexed { i, _ -> i % every == 0 || i == points.lastIndex }
+        val pins = remember(plan) {
+            listOf(MapPin("start", points.first().first, points.first().second, 2), MapPin("end", points.last().first, points.last().second, 3)) +
+                plan.stops.map { MapPin(it.charger.station.id, it.charger.station.lat, it.charger.station.lon, 0) }
+        }
+        Box(Modifier.fillMaxWidth().height(210.dp).clip(MaterialTheme.shapes.extraLarge)) {
+            CarMap(car = null, modifier = Modifier.fillMaxSize(), pins = pins, fitKey = plan.road, line = listOf(1 to line))
+        }
     }
 
     plan.problem?.let {
@@ -410,6 +473,15 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
 
     SectionTitle("Stops")
     TripCard {
+        if (trip.fromGoogle) {
+            // Google's attribution, as its policy words it.
+            Text(
+                "Google Maps",
+                Modifier.fillMaxWidth().padding(top = 6.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            )
+        }
         StopRow({ Marker(true) }, trip.start?.name ?: if (trip.hereIsCar) "Where the car is" else "Current location", "Leave with ${plan.battery.firstOrNull()?.soc?.roundToInt() ?: 0}%")
         plan.stops.forEach { s ->
             val st = s.charger.station
@@ -420,6 +492,7 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
                     "${distance(s.charger.mile)} in · arrive ${s.arrive}%, charge to ${s.leave}%",
                     listOfNotNull("About ${s.minutes} min", st.network?.let { TripMath.networkLabel(it) }, st.maxKw?.let { "up to ${it.roundToInt()} kW" }).joinToString(" · "),
                     st.address,
+                    st.available?.let { free -> st.total?.let { "$free of $it plugs free when planned" } },
                     "Check that this Tesla site takes other cars.".takeIf { TripMath.networkKey(st.network) == "tesla" },
                 ).joinToString("\n"),
             )
@@ -453,7 +526,8 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
     mapsButton()
     BigButton("Change trip", scheme.surfaceContainer, scheme.onSurface) { trip.edit() }
     Small(
-        "Estimates, not a guarantee. Times leave out traffic and any wait at a charger. Check a charger is working before you rely on it. Route © OpenStreetMap contributors, weather and elevation by Open-Meteo, chargers from the US Department of Energy.",
+        if (trip.fromGoogle) "Estimates, not a guarantee. Drive time uses traffic when planned and leaves out waits at chargers. Route and chargers from Google Maps, weather and elevation by Open-Meteo."
+        else "Estimates, not a guarantee. Times leave out traffic and any wait at a charger. Check a charger is working before you rely on it. Route © OpenStreetMap contributors, weather and elevation by Open-Meteo, chargers from the US Department of Energy.",
         Modifier.padding(top = 10.dp, start = 6.dp, end = 6.dp),
     )
 }
