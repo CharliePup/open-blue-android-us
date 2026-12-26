@@ -163,11 +163,13 @@ private fun TripForm(vm: MainViewModel, trip: TripModel, findMe: () -> Unit) {
         editing = 0
         query = ""
         vm.clearPlaces()
+        trip.suggest("")
     }
     fun open(end: Int) {
         editing = if (editing == end) 0 else end
         query = ""
         vm.clearPlaces()
+        trip.suggest("")
     }
 
     val here = when {
@@ -205,16 +207,17 @@ private fun TripForm(vm: MainViewModel, trip: TripModel, findMe: () -> Unit) {
     if (editing != 0) {
         OutlinedTextField(
             value = query,
-            onValueChange = { query = it },
+            onValueChange = { query = it; vm.clearPlaces(); trip.suggest(it) },
             label = { Text(if (editing == 1) "Starting from" else "Where to?") },
             singleLine = true,
             leadingIcon = { Icon(Icons.Rounded.Search, null) },
             trailingIcon = { if (vm.placeSearching) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); vm.searchPlaces(query) }),
+            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); trip.suggest(""); vm.searchPlaces(query) }),
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
         )
-        vm.placeResults.forEach { p ->
+        // Suggestions as you type; the keyboard's Search button asks the phone's own lookup instead.
+        vm.placeResults.ifEmpty { trip.suggestions }.forEach { p ->
             Column(Modifier.fillMaxWidth().clickable { pick(p) }.padding(vertical = 10.dp, horizontal = 4.dp)) {
                 Text(p.name, style = MaterialTheme.typography.titleSmall)
                 p.detail?.let { Small(it) }
@@ -300,7 +303,7 @@ private fun TripForm(vm: MainViewModel, trip: TripModel, findMe: () -> Unit) {
         scheme.primary, scheme.onPrimary,
         enabled = !trip.loading && trip.destination != null,
     ) { focus.clearFocus(); editing = 0; trip.make(soc, vm.chargePrices.packKwh, vm.drivingEfficiency()) }
-    Small("Start and destination are sent to free OpenStreetMap, Open-Meteo and US charger services.", Modifier.padding(top = 10.dp, start = 6.dp))
+    Small("What you type, and your start and destination, go to free OpenStreetMap, Open-Meteo and US charger services. Address data © OpenStreetMap contributors.", Modifier.padding(top = 10.dp, start = 6.dp))
 }
 
 /** A network the planner may use (filled) or skips (outlined and struck). */
@@ -363,10 +366,17 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
         )
     }
 
-    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Stat("Drive", driveTime(plan.road.minutes), Modifier.weight(1f))
-        Stat("Distance", distance(plan.road.miles), Modifier.weight(1f))
-        Stat("Arrive with", "${plan.arrive}%", Modifier.weight(1f), if (plan.arrive >= trip.choices.reserve) app.charge else app.alert)
+    val charging = plan.stops.sumOf { it.minutes }
+    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Stat("Total time", driveTime(plan.road.minutes + charging), Modifier.weight(1f))
+            Stat("Driving", driveTime(plan.road.minutes), Modifier.weight(1f))
+            Stat("Charging", if (plan.stops.isEmpty()) "None" else driveTime(charging.toDouble()), Modifier.weight(1f), if (plan.stops.isEmpty()) scheme.onSurface else app.heat)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Stat("Distance", distance(plan.road.miles), Modifier.weight(1f))
+            Stat("Arrive with", "${plan.arrive}%", Modifier.weight(1f), if (plan.arrive >= trip.choices.reserve) app.charge else app.alert)
+        }
     }
 
     TripCard {
@@ -443,7 +453,7 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
     mapsButton()
     BigButton("Change trip", scheme.surfaceContainer, scheme.onSurface) { trip.edit() }
     Small(
-        "Estimates, not a guarantee. Check a charger is working before you rely on it. Route © OpenStreetMap contributors, weather and elevation by Open-Meteo, chargers from the US Department of Energy.",
+        "Estimates, not a guarantee. Times leave out traffic and any wait at a charger. Check a charger is working before you rely on it. Route © OpenStreetMap contributors, weather and elevation by Open-Meteo, chargers from the US Department of Energy.",
         Modifier.padding(top = 10.dp, start = 6.dp, end = 6.dp),
     )
 }

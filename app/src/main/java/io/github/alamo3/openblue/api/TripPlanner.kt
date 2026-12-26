@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
@@ -310,6 +311,9 @@ object TripMath {
     }
 }
 
+/** A place offered while an address is being typed. */
+data class Suggestion(val name: String, val detail: String?, val lat: Double, val lon: Double)
+
 /** The free public services behind the estimate: the road, its heights and the temperature. */
 class TripServices {
     private val http = OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS).build()
@@ -350,7 +354,40 @@ class TripServices {
         return if (temps.isEmpty()) null else temps.average()
     }
 
+    /** Places matching a half-typed name or address, nearest to [near] first (Photon, OpenStreetMap data). */
+    suspend fun suggest(query: String, near: Pair<Double, Double>?): List<Suggestion> = parseSuggestions(
+        get(
+            "https://photon.komoot.io/api/".toHttpUrl().newBuilder()
+                .addQueryParameter("q", query)
+                .addQueryParameter("limit", "6")
+                .addQueryParameter("lang", "en")
+                .apply {
+                    near?.let {
+                        // Rounded: the search only needs to know roughly where you are.
+                        addQueryParameter("lat", "%.2f".format(java.util.Locale.US, it.first))
+                        addQueryParameter("lon", "%.2f".format(java.util.Locale.US, it.second))
+                    }
+                }
+                .build().toString(),
+        ),
+    )
+
     companion object {
+        fun parseSuggestions(root: JsonElement): List<Suggestion> =
+            ((root as? JsonObject)?.get("features") as? JsonArray).orEmpty().mapNotNull { f ->
+                val o = f as? JsonObject ?: return@mapNotNull null
+                val at = (o["geometry"] as? JsonObject)?.get("coordinates") as? JsonArray ?: return@mapNotNull null
+                val lon = (at.getOrNull(0) as? JsonPrimitive)?.doubleOrNull ?: return@mapNotNull null
+                val lat = (at.getOrNull(1) as? JsonPrimitive)?.doubleOrNull ?: return@mapNotNull null
+                val p = o["properties"] as? JsonObject ?: return@mapNotNull null
+                fun text(k: String) = (p[k] as? JsonPrimitive)?.content?.trim()?.takeIf { it.isNotEmpty() }
+                val street = listOfNotNull(text("housenumber"), text("street")).joinToString(" ").takeIf { text("street") != null }
+                val name = text("name") ?: street ?: text("city") ?: return@mapNotNull null
+                val detail = listOfNotNull(street, text("city"), text("state"), text("country").takeIf { text("countrycode") != "US" })
+                    .distinct().filter { it != name }.joinToString(", ").takeIf { it.isNotEmpty() }
+                Suggestion(name, detail, lat, lon)
+            }.distinctBy { it.name to it.detail }
+
         fun parseRoad(root: JsonElement): Road {
             val route = ((root as? JsonObject)?.get("routes") as? JsonArray)?.firstOrNull() as? JsonObject
                 ?: throw ApiException(null, "No driving route was found between those places.")

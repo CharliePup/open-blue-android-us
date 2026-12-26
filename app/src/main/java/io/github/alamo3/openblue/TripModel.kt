@@ -13,6 +13,7 @@ import io.github.alamo3.openblue.api.TripServices
 import io.github.alamo3.openblue.data.SecureStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -46,6 +47,26 @@ class TripModel(private val store: SecureStore, private val scope: CoroutineScop
     var from: Pair<Double, Double>? = null
         private set
     private var job: Job? = null
+
+    /** What's offered for the address being typed. */
+    var suggestions by mutableStateOf<List<MainViewModel.Place>>(emptyList())
+        private set
+    private var typing: Job? = null
+
+    /** Looks for matches once typing pauses; fewer than three letters offers nothing. */
+    fun suggest(query: String) {
+        typing?.cancel()
+        val asked = query.trim()
+        if (asked.length < 3) {
+            suggestions = emptyList()
+            return
+        }
+        typing = scope.launch {
+            delay(400)
+            val found = attempt { TripServices().suggest(asked, here) }.orEmpty()
+            suggestions = found.map { MainViewModel.Place(it.name, it.detail, it.lat, it.lon) }
+        }
+    }
 
     fun change(next: TripChoices) {
         choices = next
