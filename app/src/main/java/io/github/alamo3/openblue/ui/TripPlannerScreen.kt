@@ -258,9 +258,9 @@ private fun TripForm(vm: MainViewModel, trip: TripModel, findMe: () -> Unit) {
     // Chargers
     SectionTitle("Chargers")
     TripCard {
-        Text("Slowest I'll stop at", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
+        Text("Slowest charger (kW)", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(0 to "Any fast", 100 to "100 kW", 150 to "150 kW", 250 to "250 kW").forEach { (kw, label) ->
+            listOf(0 to "Any", 100 to "100+", 150 to "150+", 250 to "250+").forEach { (kw, label) ->
                 OptionPill(label, choices.minKw == kw, { trip.change(choices.copy(minKw = kw)) }, Modifier.weight(1f))
             }
         }

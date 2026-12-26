@@ -166,6 +166,7 @@ class ScreenshotTest(private val night: Boolean) {
         if (result) planner.show(TripDemo.plan(), to, 39.74 to -104.99) else {
             planner.destination = to
             planner.here = 39.74 to -104.99
+            planner.startSoc = 72
         }
     }
     @Test fun tripForm() {
