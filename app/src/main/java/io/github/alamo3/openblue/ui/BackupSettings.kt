@@ -45,7 +45,6 @@ internal fun BackupSettings() {
     }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { chosen = it }
 
-    SectionTitle("Backup")
     ClickRow(
         "Back up my data", "Saves your charging log, history, service records, photos and settings to a file. No password or PIN.",
         enabled = working == null,

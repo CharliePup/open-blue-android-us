@@ -2,7 +2,7 @@
 <!-- Made by tools/weather/frames.py -->
 <ViewFlipper xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:autoStart="true" android:flipInterval="80">
+    android:autoStart="true" android:flipInterval="140">
     <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
         android:scaleType="fitXY" android:src="@drawable/wx_rain_0" android:importantForAccessibility="no" />
     <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
@@ -13,4 +13,14 @@
         android:scaleType="fitXY" android:src="@drawable/wx_rain_3" android:importantForAccessibility="no" />
     <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
         android:scaleType="fitXY" android:src="@drawable/wx_rain_4" android:importantForAccessibility="no" />
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitXY" android:src="@drawable/wx_rain_5" android:importantForAccessibility="no" />
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitXY" android:src="@drawable/wx_rain_6" android:importantForAccessibility="no" />
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitXY" android:src="@drawable/wx_rain_7" android:importantForAccessibility="no" />
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitXY" android:src="@drawable/wx_rain_8" android:importantForAccessibility="no" />
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitXY" android:src="@drawable/wx_rain_9" android:importantForAccessibility="no" />
 </ViewFlipper>
