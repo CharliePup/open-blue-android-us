@@ -16,7 +16,7 @@ import android.graphics.Shader
  * With [lights], its lamps are lit and the headlight throws a beam across that room.
  * Lamp positions are pixels in the 960 x 356 side renders.
  */
-internal fun carScene(context: Context, still: Int, width: Float, height: Float, textRoom: Float, sky: Daylight.Sky, lights: Boolean): Bitmap {
+internal fun carScene(context: Context, still: Int, width: Float, height: Float, textRoom: Float, sky: Daylight.Sky, lights: Boolean, wet: Boolean = false): Bitmap {
     val scale = 2f
     val w = width.coerceIn(150f, 900f) * scale
     val h = height.coerceIn(60f, 400f) * scale
@@ -29,7 +29,11 @@ internal fun carScene(context: Context, still: Int, width: Float, height: Float,
     val top = h - car.height * fit
     // Sun and moon sit just left of the text, so they don't get behind it.
     val orbX = w - (textRoom + 12) * scale
-    if (sky == Daylight.Sky.NIGHT) nightSky(canvas, w, h, orbX, scale) else daySky(canvas, w, h, orbX, scale, sky)
+    when {
+        wet -> overcast(canvas, w, h, scale, sky == Daylight.Sky.NIGHT)
+        sky == Daylight.Sky.NIGHT -> nightSky(canvas, w, h, orbX, scale)
+        else -> daySky(canvas, w, h, orbX, scale, sky)
+    }
     canvas.drawBitmap(car, null, RectF(0f, top, car.width * fit, top + car.height * fit), paint)
     if (!lights) return bmp
 
@@ -95,22 +99,33 @@ private fun daySky(canvas: Canvas, w: Float, h: Float, sx: Float, dp: Float, sky
         canvas.drawLine(sx + cx * 18 * dp, sy + cy * 18 * dp, sx + cx * 25 * dp, sy + cy * 25 * dp, paint)
     }
 
-    /**
-     * A cloud [size] dp wide with its flat base at [y]; drawn solid, then faded as one shape. It
-     * stands 0.46 x [size] above its base, so [y] must be at least that to stay in the picture.
-     */
-    fun cloud(x: Float, y: Float, size: Float, alpha: Int) {
-        val u = size * dp / 100f
-        val layer = canvas.saveLayerAlpha(0f, 0f, w, h, alpha)
-        paint.color = 0xFFFFFFFF.toInt()
-        canvas.drawCircle(x + 24 * u, y - 14 * u, 14 * u, paint)
-        canvas.drawCircle(x + 46 * u, y - 24 * u, 22 * u, paint)
-        canvas.drawCircle(x + 70 * u, y - 17 * u, 17 * u, paint)
-        canvas.drawRoundRect(RectF(x, y - 22 * u, x + 100 * u, y), 11 * u, 11 * u, paint)
-        canvas.restoreToCount(layer)
-    }
-    cloud(4 * dp, 44 * dp, 86f, if (low) 190 else 215)
-    cloud(w * 0.40f, 34 * dp, 62f, if (low) 150 else 180)
+    cloud(canvas, w, h, 4 * dp, 44 * dp, 86f * dp, 0xFFFFFFFF.toInt(), if (low) 190 else 215)
+    cloud(canvas, w, h, w * 0.40f, 34 * dp, 62f * dp, 0xFFFFFFFF.toInt(), if (low) 150 else 180)
+}
+
+/**
+ * A cloud [width] pixels across with its flat base at [y]; drawn solid, then faded as one shape.
+ * It stands 0.46 x [width] above its base, so [y] must be at least that to stay in the picture.
+ */
+private fun cloud(canvas: Canvas, w: Float, h: Float, x: Float, y: Float, width: Float, color: Int, alpha: Int) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val u = width / 100f
+    val layer = canvas.saveLayerAlpha(0f, 0f, w, h, alpha)
+    paint.color = color
+    canvas.drawCircle(x + 24 * u, y - 14 * u, 14 * u, paint)
+    canvas.drawCircle(x + 46 * u, y - 24 * u, 22 * u, paint)
+    canvas.drawCircle(x + 70 * u, y - 17 * u, 17 * u, paint)
+    canvas.drawRoundRect(RectF(x, y - 22 * u, x + 100 * u, y), 11 * u, 11 * u, paint)
+    canvas.restoreToCount(layer)
+}
+
+/** Heavy clouds in place of the sun or moon while something is falling. */
+private fun overcast(canvas: Canvas, w: Float, h: Float, dp: Float, night: Boolean) {
+    val dark = (if (night) 0xFF2B3444 else 0xFF66758A).toInt()
+    val light = (if (night) 0xFF3A4558 else 0xFFDCE3EA).toInt()
+    cloud(canvas, w, h, w * 0.18f, 36 * dp, 70f * dp, dark, 190)
+    cloud(canvas, w, h, 4 * dp, 44 * dp, 86f * dp, light, 215)
+    cloud(canvas, w, h, w * 0.42f, 40 * dp, 78f * dp, light, 180)
 }
 
 /**
@@ -119,7 +134,7 @@ private fun daySky(canvas: Canvas, w: Float, h: Float, sx: Float, dp: Float, sky
  * [horizon] dp down (the car's wheels), so the battery bar, details and buttons sit on a calm dark
  * colour. Night runs from near black to deep navy.
  */
-internal fun skyBackdrop(width: Float, height: Float, sky: Daylight.Sky, horizon: Float): Bitmap {
+internal fun skyBackdrop(width: Float, height: Float, sky: Daylight.Sky, horizon: Float, wet: Boolean = false): Bitmap {
     val w = width.coerceIn(100f, 900f)
     val h = height.coerceIn(60f, 900f)
     val bmp = Bitmap.createBitmap(w.toInt(), h.toInt(), Bitmap.Config.ARGB_8888)
@@ -132,10 +147,14 @@ internal fun skyBackdrop(width: Float, height: Float, sky: Daylight.Sky, horizon
         return bmp
     }
     // Top, middle of the sky, pale band behind the car's body, blue at the wheels, navy, and deepest navy at the bottom.
-    val colors = when (sky) {
+    val colors = when {
+        // Grey while something falls: dull enough for white drops, light enough for dark text.
+        wet -> longArrayOf(0xFF7C8DA3, 0xFF9AAABD, 0xFFC0CAD5, 0xFF5A6E8C, 0xFF1B2B45, 0xFF111C32)
+        else -> when (sky) {
         Daylight.Sky.MORNING -> longArrayOf(0xFF86B2E6, 0xFFB9D2EE, 0xFFF3DCCB, 0xFF5F7FB8, 0xFF1B2B52, 0xFF111C38)
         Daylight.Sky.EVENING -> longArrayOf(0xFF5C78C4, 0xFFA693C6, 0xFFF0B996, 0xFF6A5F9E, 0xFF2A2350, 0xFF19162F)
         else -> longArrayOf(0xFF3F86D6, 0xFF7FB2E6, 0xFFCFE3F5, 0xFF4F86C6, 0xFF123058, 0xFF0B2140)
+    }
     }.map { it.toInt() }.toIntArray()
     val ground = horizon.coerceIn(h * 0.2f, h * 0.9f)
     val stops = floatArrayOf(0f, ground * 0.45f, ground * 0.78f, ground, minOf(ground + 26f, h - 1f), h).map { it / h }.toFloatArray()

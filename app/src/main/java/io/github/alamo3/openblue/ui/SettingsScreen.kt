@@ -445,6 +445,19 @@ private fun AppearanceSettings(vm: MainViewModel) {
     OrderedChoice("Home buttons", HomeButton.entries, vm.homeButtons, { it.label }) { vm.changeHomeButtons(it) }
     OrderedChoice("Home tiles", HomeTile.entries, vm.homeTiles, { it.label }) { vm.changeHomeTiles(it) }
     OrderedChoice("Widget buttons", WidgetButton.entries, vm.widgetButtons, { it.label }) { vm.changeWidgetButtons(it) }
+    SectionTitle("Widget weather")
+    SettingSwitch(
+        "Weather animations",
+        "Rain, snow or sleet moves across the large widget when it's falling where the car is. Uses a little more battery.",
+        vm.weatherAnimations,
+    ) { vm.changeWeatherAnimations(it) }
+    if (vm.weatherAnimations) {
+        val effects = listOf<io.github.alamo3.openblue.widget.Precip?>(null) + io.github.alamo3.openblue.widget.Precip.entries
+        Picker(
+            label = "Preview on the widget", options = effects, selected = effects.firstOrNull { it?.name == vm.weatherPreview },
+            optionLabel = { it?.label ?: "Off (real weather)" }, onSelect = { vm.changeWeatherPreview(it?.name) }, modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
 /** A switch for each item; the ones that are on can be moved up. */

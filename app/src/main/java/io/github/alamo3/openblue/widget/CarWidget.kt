@@ -14,6 +14,9 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
+import android.widget.RemoteViews
+import androidx.glance.LocalContext
+import androidx.glance.appwidget.AndroidRemoteViews
 import android.text.format.DateUtils
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -121,6 +124,8 @@ data class WidgetData(
     val sky: Daylight.Sky = if (night) Daylight.Sky.NIGHT else Daylight.Sky.MIDDAY,
     /** The picture is the IONIQ 5 side view, whose lamp positions are known. */
     val lamps: Boolean = true,
+    /** Rain, snow or sleet to animate; null when it's dry or animations are off. */
+    val precip: Precip? = null,
 ) {
     companion object {
         /** A command still waiting after this long is shown as done; the notification says how it went. */
@@ -205,6 +210,11 @@ data class WidgetData(
                 night = store.lastLocation.let { !Daylight.isDay(it?.lat, it?.lon, now) },
                 sky = store.lastLocation.let { Daylight.sky(it?.lat, it?.lon, now) },
                 lamps = body == CarBody.IONIQ5,
+                precip = if (!store.weatherAnimations) null else {
+                    Precip.entries.firstOrNull { it.name == store.weatherPreview }
+                        // Showers pass quickly, so only a fairly fresh reading counts.
+                        ?: Precip.of(store.lastWeather?.takeIf { now - it.fetchedAt < 75 * 60_000L }?.code)
+                },
                 updated = st?.updatedAt?.let {
                     if (DateUtils.isToday(it.time)) DateFormat.getTimeInstance(DateFormat.SHORT).format(it)
                     else DateUtils.formatDateTime(context, it.time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_ALL)
@@ -236,6 +246,7 @@ class CarWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val first = withContext(Dispatchers.IO) { WidgetData.load(context) }
         Daylight.schedule(context, androidx.work.ExistingWorkPolicy.KEEP)
+        WeatherWorker.sync(context)
         provideContent {
             // Glance keeps this composition alive for a while, and updating the widget then only
             // recomposes it: it doesn't run provideGlance again. So the data has to be read again
@@ -297,7 +308,7 @@ internal fun Content(context: Context, d: WidgetData) {
     ) {
         if (!d.signedIn) {
             Column(GlanceModifier.fillMaxSize().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(io.github.alamo3.openblue.ui.AppIcon.name(androidx.glance.LocalContext.current), style = TextStyle(color = c.onSurface, fontWeight = FontWeight.Bold, fontSize = 16.sp))
+                Text(io.github.alamo3.openblue.ui.AppIcon.name(LocalContext.current), style = TextStyle(color = c.onSurface, fontWeight = FontWeight.Bold, fontSize = 16.sp))
                 Text("Sign in to see your car here", style = TextStyle(color = c.onSurfaceVariant, fontSize = 13.sp))
             }
             return@Box
@@ -483,14 +494,17 @@ private fun Hero(context: Context, d: WidgetData, width: Float, height: Float) {
     val top = height - 2 * HERO_PAD - CAR_GAP - BAR_HEIGHT - 8 - 34 - gap - 48
     Column(
         GlanceModifier.fillMaxSize()
-            .background(ImageProvider(skyBackdrop(width, height, d.sky, HERO_PAD + top)), ContentScale.FillBounds)
+            .background(ImageProvider(skyBackdrop(width, height, d.sky, HERO_PAD + top, wet = d.precip != null)), ContentScale.FillBounds)
             .padding(HERO_PAD.dp),
     ) {
         Box(GlanceModifier.fillMaxWidth().defaultWeight(), contentAlignment = Alignment.CenterEnd) {
             Image(
-                ImageProvider(carScene(context, d.still, width, top, TEXT_ROOM, sky = d.sky, lights = d.sky == Daylight.Sky.NIGHT && d.lamps)),
+                ImageProvider(carScene(context, d.still, width, top, TEXT_ROOM, sky = d.sky, lights = d.sky == Daylight.Sky.NIGHT && d.lamps, wet = d.precip != null)),
                 d.name, GlanceModifier.fillMaxSize(), contentScale = ContentScale.Fit,
             )
+            d.precip?.let {
+                AndroidRemoteViews(RemoteViews(LocalContext.current.packageName, it.layout), GlanceModifier.fillMaxSize())
+            }
             Column(horizontalAlignment = Alignment.End) {
                 Text(d.name, style = TextStyle(color = look.skyMuted, fontWeight = FontWeight.Medium, fontSize = 14.sp), maxLines = 1)
                 Text(d.place, style = TextStyle(color = look.skyText, fontSize = 13.sp), maxLines = 1)

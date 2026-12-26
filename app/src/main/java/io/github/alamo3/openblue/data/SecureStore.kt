@@ -45,7 +45,7 @@ class SecureStore(private val prefs: SharedPreferences) {
          */
         private val NOT_BACKED_UP = setOf(
             KEY_DEVICE, "brand", "dataAccount", "dataCar", "lastLocation", "statusLocation", "askedCost", "watchMemory",
-            "askedNotifications", "confirmUnlock", "watchUnlock", "developerMode",
+            "askedNotifications", "weatherPreview", "confirmUnlock", "watchUnlock", "developerMode",
         )
 
         private fun encryptedPrefs(context: Context): SharedPreferences {
@@ -303,6 +303,15 @@ class SecureStore(private val prefs: SharedPreferences) {
     var widgetAskClimate: Boolean
         get() = prefs.getBoolean("widgetAskClimate", false)
         set(v) = prefs.edit().putBoolean("widgetAskClimate", v).apply()
+
+    /** Rain, snow and sleet moving on the large widget. */
+    var weatherAnimations: Boolean
+        get() = prefs.getBoolean("weatherAnimations", false)
+        set(v) = prefs.edit().putBoolean("weatherAnimations", v).apply()
+    /** An effect picked in Settings to see how it looks; null follows the real weather. */
+    var weatherPreview: String?
+        get() = read("weatherPreview")
+        set(v) = write("weatherPreview", v)
 
     /** When the car last confirmed a climate start sent from the widget (0 after a stop). */
     var climateStartedAt: Long
