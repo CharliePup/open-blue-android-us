@@ -239,6 +239,24 @@ class SecureStore(private val prefs: SharedPreferences) {
 
     /** The last weather the app fetched (for the home-screen widget and the seat check). */
     /** The user's own free key for the US government's charger list. */
+    /** Trip planner choices: charge to keep on arrival, charge target, slowest charger and skipped networks. */
+    var tripReserve: Int
+        get() = prefs.getInt("tripReserve", 20)
+        set(v) = prefs.edit().putInt("tripReserve", v).apply()
+    var tripTo80: Boolean
+        get() = prefs.getBoolean("tripTo80", false)
+        set(v) = prefs.edit().putBoolean("tripTo80", v).apply()
+    var tripMinKw: Int
+        get() = prefs.getInt("tripMinKw", 0)
+        set(v) = prefs.edit().putInt("tripMinKw", v).apply()
+    var tripSkip: Set<String>
+        get() = read("tripSkip")?.split(',')?.filter { it.isNotEmpty() }?.toSet().orEmpty()
+        set(v) = write("tripSkip", v.joinToString(",").ifEmpty { null })
+    /** Recent destinations, one per line: name, latitude, longitude, separated by tabs. */
+    var tripRecents: String?
+        get() = read("tripRecents")
+        set(v) = write("tripRecents", v)
+
     var stationKey: String?
         get() = read("stationKey")
         set(v) = write("stationKey", v?.trim()?.takeIf { it.isNotEmpty() })

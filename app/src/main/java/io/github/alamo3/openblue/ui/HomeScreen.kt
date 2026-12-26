@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Sync
@@ -190,6 +191,11 @@ fun HomeScreen(vm: MainViewModel, open: (Route) -> Unit, onUnlock: () -> Unit) {
                     }
                 },
                 onClick = { open(Route.LeaveBy) },
+            )
+            if (isEv) HomeLink(
+                Icons.Rounded.Route, "Plan a trip",
+                if (vm.isUs) "Range, charging stops and Google Maps" else "A route with charging stops",
+                onClick = { open(Route.Trip) },
             )
             // Schedules use the Canadian service; for US accounts the screen could only show an error.
             if (!vm.isUs) HomeLink(Icons.Rounded.Schedule, "Schedules", if (isEv) "Climate starts and a charging window" else "Climate starts", onClick = { open(Route.Schedules) })

@@ -951,6 +951,16 @@ class MainViewModel(
     /** A place to drive to, from the phone's geocoder. */
     data class Place(val name: String, val detail: String?, val lat: Double, val lon: Double)
 
+    /** The US trip planner. */
+    val planner by lazy { TripModel(store, viewModelScope) }
+
+    /** Miles per kWh from the last 30 days of driving, or a typical figure until there's enough. */
+    fun drivingEfficiency(): Double {
+        val recent = history.filter { System.currentTimeMillis() - it.at <= 30L * 24 * 3600_000 }
+        return io.github.alamo3.openblue.work.History.efficiency(io.github.alamo3.openblue.work.History.drives(recent, chargePrices.packKwh))
+            ?.coerceIn(1.8, 5.0) ?: 3.1
+    }
+
     /** Route option for trip planning: 22 Recommended, 21 Fastest, 23 Economical (no tolls). Remembered. */
     var routeStyle by mutableStateOf(store.routeStyle)
         private set

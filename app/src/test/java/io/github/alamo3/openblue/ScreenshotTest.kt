@@ -161,6 +161,24 @@ class ScreenshotTest(private val night: Boolean) {
         vm.planTrip(15, 30, listOf(22, 0, 1))
         shot { TripScreen(vm, onBack = {}) }
     }
+    private fun plannerVm(result: Boolean) = demoVm().apply {
+        val to = MainViewModel.Place("Glenwood Springs", "Colorado", 39.55, -107.32)
+        if (result) planner.show(TripDemo.plan(), to, 39.74 to -104.99) else {
+            planner.destination = to
+            planner.here = 39.74 to -104.99
+            planner.startSoc = 72
+        }
+    }
+    @Test fun tripForm() {
+        tall(3200)
+        val vm = plannerVm(false)
+        shot { io.github.alamo3.openblue.ui.TripPlannerScreen(vm, onBack = {}, onChargers = {}) }
+    }
+    @Test fun tripResult() {
+        tall(4200)
+        val vm = plannerVm(true)
+        shot { io.github.alamo3.openblue.ui.TripPlannerScreen(vm, onBack = {}, onChargers = {}) }
+    }
     @Test fun chargeHistory() = demoVm().let { vm -> vm.showDemoCharging(); shot { ChargeHistoryScreen(vm, onBack = {}) } }
     /** Bluelink Store when the token comes back without an address (the case Hyundai hides the store for). */
     @Test fun storeWithoutAddress() = demoVm().let { vm -> vm.showDemoStoreWithoutAddress(); shot { io.github.alamo3.openblue.ui.StoreScreen(vm, onBack = {}) } }

@@ -42,6 +42,29 @@ class AfdcClient {
         }
     }
 
+    /** Public fast chargers within [miles] of a driven route. Posted as a form, as long routes don't fit in an address. */
+    suspend fun alongRoute(key: String, route: List<Pair<Double, Double>>, miles: Int): List<Station> = withContext(Dispatchers.IO) {
+        val line = route.joinToString(",", "LINESTRING(", ")") { "%.4f %.4f".format(java.util.Locale.US, it.second, it.first) }
+        val form = okhttp3.FormBody.Builder()
+            .add("route", line)
+            .add("distance", miles.toString())
+            .add("fuel_type", "ELEC")
+            .add("status", "E")
+            .add("access", "public")
+            .add("ev_charging_level", "dc_fast")
+            .add("limit", "all")
+            .build()
+        val url = "https://developer.nlr.gov/api/alt-fuel-stations/v1/nearby-route.json"
+        http.newCall(Request.Builder().url(url).header("X-Api-Key", key).post(form).build()).execute().use { r ->
+            when {
+                r.code == 401 || r.code == 403 -> throw ApiException(null, "The charger list refused your key. Check it and try again.")
+                r.code == 429 -> throw ApiException(null, "Too many searches with this key for now. Try again in an hour.")
+                !r.isSuccessful -> throw ApiException(null, "The charger list returned error ${r.code}.")
+                else -> parse(r.body?.string().orEmpty())
+            }
+        }
+    }
+
     companion object {
         private const val KM_PER_MILE = 1.609344
 

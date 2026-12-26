@@ -11,7 +11,7 @@ W, H = 360, 170
 RES = 'app/src/main/res'
 # name: (frames, milliseconds each, repeat distance, particles per repeat)
 # Gentle on purpose: rain falls about 60 units a second, sleet 55 and snow 19.
-EFFECTS = {'rain': (10, 140, 85, 26), 'snow': (10, 220, 42.5, 11), 'sleet': (10, 155, 85, 22)}
+EFFECTS = {'rain': (20, 70, 85, 26), 'snow': (20, 110, 42.5, 11), 'sleet': (20, 78, 85, 22)}
 
 
 def streak(x, y, length, alpha):

@@ -1,0 +1,61 @@
+package io.github.alamo3.openblue
+
+import io.github.alamo3.openblue.api.TripChoices
+import io.github.alamo3.openblue.api.TripMath
+import io.github.alamo3.openblue.api.TripServices
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TripPlannerTest {
+    @Test fun stopsWhenTheBatteryWouldRunShort() {
+        val plan = TripDemo.plan()
+        assertEquals(1, plan.stops.size)
+        assertNull(plan.problem)
+        assertTrue(plan.arrive >= 20)
+        val stop = plan.stops.single()
+        assertTrue(stop.arrive >= 10 && stop.leave > stop.arrive && stop.minutes > 0)
+    }
+
+    @Test fun noStopWithPlentyOfCharge() {
+        assertTrue(TripDemo.plan(start = 100).stops.isEmpty())
+    }
+
+    @Test fun fillsToEightyWhenAsked() {
+        assertEquals(80, TripDemo.plan(choices = TripChoices(to80 = true)).stops.single().leave)
+    }
+
+    @Test fun skippedNetworksAndSlowChargersAreNotUsed() {
+        val skipped = TripDemo.plan(choices = TripChoices(skip = setOf("electrifyamerica")))
+        assertTrue(skipped.stops.isEmpty())
+        assertNotNull(skipped.problem)
+        val slow = listOf(TripDemo.station("Slow", "Blink Network", 60.0, 39.63, -106.07))
+        assertTrue(TripDemo.plan(choices = TripChoices(minKw = 150), list = slow).stops.isEmpty())
+        assertEquals(1, TripDemo.plan(list = slow).stops.size)
+    }
+
+    @Test fun networksAreMatchedHoweverTheyAreWritten() {
+        assertEquals(TripMath.networkKey("Shell Recharge"), TripMath.networkKey("SHELL_RECHARGE"))
+        assertEquals("evgo", TripMath.networkKey("eVgo Network"))
+        assertEquals(TripMath.INDEPENDENT, TripMath.networkKey(null))
+    }
+
+    @Test fun climbingColdAndSpeedCostEnergy() {
+        val plan = TripDemo.plan(start = 100)
+        assertTrue(plan.weatherPct > 0 && plan.highwayPct > 0 && plan.climbPct > 0)
+        assertTrue(plan.energyKwh > 157 / 3.2)
+    }
+
+    @Test fun readsARouteAndBuildsTheMapsLink() {
+        val road = TripServices.parseRoad(
+            Json.parseToJsonElement("""{"routes":[{"distance":16093.44,"duration":1200,"geometry":{"coordinates":[[-105.0,39.7],[-105.1,39.8]]}}]}"""),
+        )
+        assertEquals(10.0, road.miles, 0.001)
+        assertEquals(39.7 to -105.0, road.points.first())
+        val url = TripMath.mapsUrl(null, 39.55 to -107.32, TripDemo.plan().stops)
+        assertTrue("origin" !in url && "destination=39.55,-107.32" in url && "waypoints=39.63,-106.07" in url)
+    }
+}
