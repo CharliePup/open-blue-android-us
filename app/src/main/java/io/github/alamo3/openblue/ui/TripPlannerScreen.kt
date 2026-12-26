@@ -366,10 +366,17 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
         )
     }
 
-    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Stat("Drive", driveTime(plan.road.minutes), Modifier.weight(1f))
-        Stat("Distance", distance(plan.road.miles), Modifier.weight(1f))
-        Stat("Arrive with", "${plan.arrive}%", Modifier.weight(1f), if (plan.arrive >= trip.choices.reserve) app.charge else app.alert)
+    val charging = plan.stops.sumOf { it.minutes }
+    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Stat("Total time", driveTime(plan.road.minutes + charging), Modifier.weight(1f))
+            Stat("Driving", driveTime(plan.road.minutes), Modifier.weight(1f))
+            Stat("Charging", if (plan.stops.isEmpty()) "None" else driveTime(charging.toDouble()), Modifier.weight(1f), if (plan.stops.isEmpty()) scheme.onSurface else app.heat)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Stat("Distance", distance(plan.road.miles), Modifier.weight(1f))
+            Stat("Arrive with", "${plan.arrive}%", Modifier.weight(1f), if (plan.arrive >= trip.choices.reserve) app.charge else app.alert)
+        }
     }
 
     TripCard {
@@ -446,7 +453,7 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
     mapsButton()
     BigButton("Change trip", scheme.surfaceContainer, scheme.onSurface) { trip.edit() }
     Small(
-        "Estimates, not a guarantee. Check a charger is working before you rely on it. Route © OpenStreetMap contributors, weather and elevation by Open-Meteo, chargers from the US Department of Energy.",
+        "Estimates, not a guarantee. Times leave out traffic and any wait at a charger. Check a charger is working before you rely on it. Route © OpenStreetMap contributors, weather and elevation by Open-Meteo, chargers from the US Department of Energy.",
         Modifier.padding(top = 10.dp, start = 6.dp, end = 6.dp),
     )
 }
