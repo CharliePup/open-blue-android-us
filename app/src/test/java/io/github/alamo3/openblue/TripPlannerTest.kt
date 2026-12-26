@@ -58,4 +58,16 @@ class TripPlannerTest {
         val url = TripMath.mapsUrl(null, 39.55 to -107.32, TripDemo.plan().stops)
         assertTrue("origin" !in url && "destination=39.55,-107.32" in url && "waypoints=39.63,-106.07" in url)
     }
+
+    @Test fun readsAddressSuggestions() {
+        val found = TripServices.parseSuggestions(
+            Json.parseToJsonElement(
+                """{"features":[{"geometry":{"type":"Point","coordinates":[-105.0,39.7]},"properties":{"housenumber":"100","street":"Example Street","city":"Denver","state":"Colorado","countrycode":"US"}},{"properties":{"name":"No position"}}]}""",
+            ),
+        )
+        assertEquals(1, found.size)
+        assertEquals("100 Example Street", found[0].name)
+        assertEquals("Denver, Colorado", found[0].detail)
+        assertEquals(39.7, found[0].lat, 0.0)
+    }
 }
