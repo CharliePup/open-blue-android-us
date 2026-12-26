@@ -1,0 +1,365 @@
+package io.github.alamo3.openblue.api
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.concurrent.TimeUnit
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** A driven route: its line as (latitude, longitude), length and driving time. */
+data class Road(val points: List<Pair<Double, Double>>, val miles: Double, val minutes: Double)
+
+/** A fast charger placed along the route. */
+data class RouteCharger(val station: Station, val mile: Double, val offMiles: Double)
+
+data class PlannedStop(val charger: RouteCharger, val arrive: Int, val leave: Int, val minutes: Int)
+
+/** A point of the battery graph. */
+data class Level(val mile: Double, val soc: Double)
+
+data class RoutePlan(
+    val road: Road,
+    val stops: List<PlannedStop>,
+    val battery: List<Level>,
+    /** (mile, feet above sea level), empty when heights couldn't be fetched. */
+    val elevation: List<Pair<Double, Double>>,
+    val arrive: Int,
+    val energyKwh: Double,
+    val climbFt: Int,
+    val dropFt: Int,
+    val climbPct: Int,
+    val tempF: Double?,
+    val weatherPct: Int,
+    val highwayPct: Int,
+    val milesPerKwh: Double,
+    /** Why the plan can't keep the minimum, if it can't. */
+    val problem: String? = null,
+)
+
+data class TripChoices(
+    val reserve: Int = 20,
+    val to80: Boolean = false,
+    val minKw: Int = 0,
+    val skip: Set<String> = emptySet(),
+)
+
+/**
+ * The app's own trip estimate: energy from the driver's recent efficiency, adjusted for speed,
+ * hills and temperature, and charging stops picked from the government's charger list.
+ */
+object TripMath {
+    /** Lowest charge to arrive at a charger with. */
+    private const val CHARGER_FLOOR = 10.0
+
+    /** Networks offered in the filter even before a route has been searched. */
+    val COMMON_NETWORKS = listOf(
+        "Tesla", "Electrify America", "ChargePoint Network", "eVgo Network", "Blink Network",
+        "Shell Recharge", "EV Connect", "FLO", "Rivian Adventure", "IONNA",
+    )
+    const val INDEPENDENT = "independent"
+
+    /** One spelling for a network however the list writes it ("SHELL_RECHARGE", "Shell Recharge"). */
+    fun networkKey(name: String?): String =
+        name?.lowercase()?.filter { it.isLetterOrDigit() }?.removeSuffix("network")?.ifEmpty { null } ?: INDEPENDENT
+
+    fun networkLabel(name: String?): String {
+        if (name == null) return "Independent"
+        val plain = name.replace('_', ' ').removeSuffix(" Network").trim()
+        return if (plain.length > 5 && plain == plain.uppercase()) plain.lowercase().split(' ').joinToString(" ") { it.replaceFirstChar(Char::uppercase) } else plain
+    }
+
+    /** Whether a charger is one the driver will stop at. */
+    fun allowed(s: Station, c: TripChoices): Boolean {
+        if (!s.dc) return false
+        if (networkKey(s.network) in c.skip) return false
+        if (c.minKw > 0 && (s.maxKw ?: 0.0) < c.minKw) return false
+        val plugs = s.chargers.flatMap { it.connectors }.flatMap { it.types }
+        return plugs.isEmpty() || plugs.any { it == "CCS" || it.startsWith("Tesla") }
+    }
+
+    fun milesBetween(a: Pair<Double, Double>, b: Pair<Double, Double>): Double {
+        val dLat = (b.first - a.first) * 69.0
+        val dLon = (b.second - a.second) * 69.17 * cos(Math.toRadians((a.first + b.first) / 2))
+        return hypot(dLat, dLon)
+    }
+
+    /** Distance along the line at each of its points, scaled to the road's own length. */
+    fun marks(road: Road): DoubleArray {
+        val out = DoubleArray(road.points.size)
+        for (i in 1 until out.size) out[i] = out[i - 1] + milesBetween(road.points[i - 1], road.points[i])
+        val total = out.lastOrNull() ?: 0.0
+        if (total > 0) for (i in out.indices) out[i] *= road.miles / total
+        return out
+    }
+
+    /** [count] points spread evenly along the route, with their mileposts. */
+    fun sample(road: Road, count: Int): List<Pair<Double, Pair<Double, Double>>> {
+        if (road.points.size < 2) return road.points.map { 0.0 to it }
+        val m = marks(road)
+        var j = 1
+        return (0 until count).map { k ->
+            val at = road.miles * k / (count - 1)
+            while (j < m.size - 1 && m[j] < at) j++
+            val span = m[j] - m[j - 1]
+            val t = if (span <= 0) 0.0 else ((at - m[j - 1]) / span).coerceIn(0.0, 1.0)
+            val a = road.points[j - 1]
+            val b = road.points[j]
+            at to (a.first + (b.first - a.first) * t to a.second + (b.second - a.second) * t)
+        }
+    }
+
+    /** Where each station sits along the route and how far off it is, in road order. */
+    fun place(road: Road, stations: List<Station>): List<RouteCharger> {
+        if (road.points.size < 2) return emptyList()
+        val dense = sample(road, (road.miles / 0.3).toInt().coerceIn(2, 4000))
+        return stations.map { s ->
+            var best = dense.first()
+            var off = Double.MAX_VALUE
+            for (p in dense) {
+                val d = milesBetween(p.second, s.lat to s.lon)
+                if (d < off) { off = d; best = p }
+            }
+            RouteCharger(s, best.first, off)
+        }.sortedBy { it.mile }
+    }
+
+    /** Extra use at highway speed, against a recent average that is mostly slower driving. */
+    fun highwayPct(road: Road): Int {
+        if (road.minutes <= 0) return 0
+        val mph = road.miles / (road.minutes / 60)
+        return ((mph - 45).coerceAtLeast(0.0) * 0.8).roundToInt().coerceAtMost(25)
+    }
+
+    fun weatherPct(tempF: Double?): Int = when {
+        tempF == null -> 0
+        tempF < 65 -> ((65 - tempF) * 0.35).roundToInt().coerceAtMost(30)
+        tempF > 85 -> ((tempF - 85) * 0.35).roundToInt().coerceAtMost(12)
+        else -> 0
+    }
+
+    /** kWh to lift (or regained lowering) a 2.1-tonne car by [feet]. */
+    private fun hillKwh(feet: Double): Double {
+        val kwh = 2100 * 9.81 * feet * 0.3048 / 3_600_000
+        return if (feet >= 0) kwh / 0.9 else kwh * 0.7
+    }
+
+    /** What the car takes at this state of charge from a charger of this size. */
+    fun chargeKw(soc: Double, stationKw: Double, network: String?): Double {
+        val car = when {
+            soc < 50 -> 230.0
+            soc < 80 -> 160.0
+            else -> 55.0
+        }
+        // Tesla's 400 V stalls charge this 800 V car more slowly.
+        val cap = if (networkKey(network) == "tesla") 100.0 else car
+        return min(min(car, cap), stationKw * 0.92).coerceAtLeast(1.0)
+    }
+
+    fun chargeMinutes(from: Int, to: Int, packKwh: Double, stationKw: Double?, network: String?): Int {
+        var minutes = 0.0
+        for (s in from until to) minutes += packKwh / 100 / chargeKw(s.toDouble(), stationKw ?: 50.0, network) * 60
+        return minutes.roundToInt()
+    }
+
+    /**
+     * Builds the plan. [heights] are (mile, feet) along the route and may be empty;
+     * [chargers] must already be placed on the route.
+     */
+    fun plan(
+        road: Road,
+        heights: List<Pair<Double, Double>>,
+        chargers: List<RouteCharger>,
+        startSoc: Int,
+        choices: TripChoices,
+        packKwh: Double,
+        milesPerKwh: Double,
+        tempF: Double?,
+    ): RoutePlan {
+        val highway = highwayPct(road)
+        val weather = weatherPct(tempF)
+        val perMile = (1 + highway / 100.0) * (1 + weather / 100.0) / milesPerKwh
+
+        // Cumulative energy and height at a fine step along the route.
+        val n = 400
+        fun height(mile: Double): Double {
+            if (heights.isEmpty()) return 0.0
+            val i = heights.indexOfFirst { it.first >= mile }
+            if (i <= 0) return if (i == 0) heights.first().second else heights.last().second
+            val (m0, h0) = heights[i - 1]
+            val (m1, h1) = heights[i]
+            return if (m1 <= m0) h1 else h0 + (h1 - h0) * (mile - m0) / (m1 - m0)
+        }
+        val step = road.miles / n
+        val used = DoubleArray(n + 1)
+        var up = 0.0
+        var down = 0.0
+        var hill = 0.0
+        for (i in 1..n) {
+            val rise = height(i * step) - height((i - 1) * step)
+            if (rise > 0) up += rise else down -= rise
+            hill += hillKwh(rise)
+            used[i] = used[i - 1] + step * perMile + hillKwh(rise)
+        }
+        fun kwhAt(mile: Double): Double {
+            val x = (mile / road.miles * n).coerceIn(0.0, n.toDouble())
+            val i = x.toInt().coerceAtMost(n - 1)
+            return used[i] + (used[i + 1] - used[i]) * (x - i)
+        }
+        fun pct(kwh: Double) = kwh / packKwh * 100
+        /** Charge spent from [a] to [b], including getting to and from a charger off the route. */
+        fun spend(a: Double, b: Double, offA: Double = 0.0, offB: Double = 0.0) =
+            pct(kwhAt(b) - kwhAt(a) + (offA + offB) * 1.3 * perMile)
+        /** The most charge needed, from [mile], to reach the end: a summit can need more than the finish does. */
+        fun needToEnd(mile: Double, off: Double): Double = spend(mile, road.miles, off)
+
+        val usable = chargers.filter { allowed(it.station, choices) && it.mile > 1 && it.mile < road.miles - 1 }
+        val stops = mutableListOf<PlannedStop>()
+        val battery = mutableListOf<Level>()
+        var mile = 0.0
+        var off = 0.0
+        var soc = startSoc.toDouble()
+        var problem: String? = null
+
+        fun trace(to: Double, endSoc: Double) {
+            val k0 = kwhAt(mile)
+            val drop = soc - endSoc
+            val span = kwhAt(to) - k0
+            val points = max(2, ((to - mile) / road.miles * 60).toInt())
+            for (i in 0..points) {
+                val m = mile + (to - mile) * i / points
+                val part = if (span > 0.01) (kwhAt(m) - k0) / span else i.toDouble() / points
+                battery += Level(m, soc - drop * part)
+            }
+        }
+
+        while (true) {
+            val atEnd = soc - needToEnd(mile, off)
+            if (atEnd >= choices.reserve) break
+            val reach = usable.filter { it.mile > mile + 5 && soc - spend(mile, it.mile, off, it.offMiles) >= CHARGER_FLOOR }
+            if (reach.isEmpty() || stops.size >= 12) {
+                problem = if (atEnd >= 0) {
+                    "You'd arrive below your ${choices.reserve}% minimum, and no charger matching your filters helps."
+                } else {
+                    "You can't reach the end with the chargers that match your filters. Try a lower speed or more networks."
+                }
+                break
+            }
+            // Far along, quick, and close to the road.
+            val furthest = reach.maxOf { it.mile }
+            val next = reach.filter { it.mile >= furthest - max(25.0, (furthest - mile) * 0.25) }
+                .maxBy { it.mile - mile + min(it.station.maxKw ?: 50.0, 250.0) / 8 - it.offMiles * 6 }
+            val arrive = soc - spend(mile, next.mile, off, next.offMiles)
+            val finish = needToEnd(next.mile, next.offMiles) + choices.reserve + 3
+            val onward = usable.any { it.mile > next.mile + 5 }
+            val leave = when {
+                finish <= 80 && !choices.to80 -> max(finish, arrive + 10)
+                finish <= 80 -> 80.0
+                onward -> 80.0
+                else -> min(finish, 100.0)
+            }.coerceIn(min(arrive + 1, 100.0), 100.0)
+            trace(next.mile, arrive)
+            val from = arrive.roundToInt().coerceAtLeast(0)
+            val to = leave.roundToInt()
+            stops += PlannedStop(next, from, to, chargeMinutes(from, to, packKwh, next.station.maxKw, next.station.network))
+            mile = next.mile
+            off = next.offMiles
+            soc = leave
+        }
+        val last = soc - needToEnd(mile, off)
+        trace(road.miles, last)
+
+        val energy = used[n] + stops.sumOf { it.charger.offMiles * 2.6 * perMile }
+        val flat = road.miles * perMile
+        return RoutePlan(
+            road = road,
+            stops = stops,
+            battery = battery,
+            elevation = heights,
+            arrive = last.roundToInt().coerceAtLeast(0),
+            energyKwh = energy,
+            climbFt = up.roundToInt(),
+            dropFt = down.roundToInt(),
+            climbPct = if (flat > 0) (hill / flat * 100).roundToInt() else 0,
+            tempF = tempF,
+            weatherPct = weather,
+            highwayPct = highway,
+            milesPerKwh = milesPerKwh,
+            problem = problem,
+        )
+    }
+
+    /** Google Maps' own link for directions, with the charging stops on the way. */
+    fun mapsUrl(from: Pair<Double, Double>?, to: Pair<Double, Double>, stops: List<PlannedStop>): String = buildString {
+        append("https://www.google.com/maps/dir/?api=1&travelmode=driving")
+        from?.let { append("&origin=${it.first},${it.second}") }
+        append("&destination=${to.first},${to.second}")
+        if (stops.isNotEmpty()) {
+            append("&waypoints=" + stops.take(9).joinToString("%7C") { "${it.charger.station.lat},${it.charger.station.lon}" })
+        }
+    }
+}
+
+/** The free public services behind the estimate: the road, its heights and the temperature. */
+class TripServices {
+    private val http = OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS).build()
+
+    private suspend fun get(url: String): JsonElement = withContext(Dispatchers.IO) {
+        http.newCall(Request.Builder().url(url).header("User-Agent", "OpenBlue trip planner (personal app)").build()).execute().use { r ->
+            if (!r.isSuccessful) throw ApiException(null, if (r.code == 429) "Too many route searches for now. Try again in a minute." else "The route service returned error ${r.code}.")
+            Json.parseToJsonElement(r.body?.string().orEmpty())
+        }
+    }
+
+    /** OpenStreetMap routing (routing.openstreetmap.de). */
+    suspend fun road(from: Pair<Double, Double>, to: Pair<Double, Double>): Road = parseRoad(
+        get(
+            "https://routing.openstreetmap.de/routed-car/route/v1/driving/" +
+                "${from.second},${from.first};${to.second},${to.first}?overview=full&geometries=geojson&steps=false",
+        ),
+    )
+
+    /** Heights in feet for up to 100 points (Open-Meteo, Copernicus terrain). */
+    suspend fun heights(points: List<Pair<Double, Double>>): List<Double> {
+        val root = get(
+            "https://api.open-meteo.com/v1/elevation?latitude=${points.joinToString(",") { "%.5f".format(java.util.Locale.US, it.first) }}" +
+                "&longitude=${points.joinToString(",") { "%.5f".format(java.util.Locale.US, it.second) }}",
+        ) as JsonObject
+        return (root["elevation"] as JsonArray).map { ((it as JsonPrimitive).doubleOrNull ?: 0.0) * 3.28084 }
+    }
+
+    /** Average temperature now, in Fahrenheit, at a few points along the way. */
+    suspend fun temperature(points: List<Pair<Double, Double>>): Double? {
+        val root = get(
+            "https://api.open-meteo.com/v1/forecast?current=temperature_2m&temperature_unit=fahrenheit" +
+                "&latitude=${points.joinToString(",") { "%.3f".format(java.util.Locale.US, it.first) }}" +
+                "&longitude=${points.joinToString(",") { "%.3f".format(java.util.Locale.US, it.second) }}",
+        )
+        val places = if (root is JsonArray) root.toList() else listOf(root)
+        val temps = places.mapNotNull { p -> (((p as? JsonObject)?.get("current") as? JsonObject)?.get("temperature_2m") as? JsonPrimitive)?.doubleOrNull }
+        return if (temps.isEmpty()) null else temps.average()
+    }
+
+    companion object {
+        fun parseRoad(root: JsonElement): Road {
+            val route = ((root as? JsonObject)?.get("routes") as? JsonArray)?.firstOrNull() as? JsonObject
+                ?: throw ApiException(null, "No driving route was found between those places.")
+            val line = (route["geometry"] as JsonObject)["coordinates"] as JsonArray
+            return Road(
+                points = line.map { val p = it as JsonArray; (p[1] as JsonPrimitive).doubleOrNull!! to (p[0] as JsonPrimitive).doubleOrNull!! },
+                miles = (route["distance"] as JsonPrimitive).doubleOrNull!! / 1609.344,
+                minutes = (route["duration"] as JsonPrimitive).doubleOrNull!! / 60,
+            )
+        }
+    }
+}

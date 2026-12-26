@@ -250,7 +250,7 @@ private fun PublicCharging(vm: MainViewModel, open: (Route) -> Unit) {
         else -> Text("Loading…", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
     }
     NavRow(Icons.Rounded.Map, "Find chargers", "Nearby stations with live availability and prices", onClick = { open(Route.Chargers) })
-    NavRow(Icons.Rounded.Route, "Plan a trip", "Route with charging stops, from Hyundai's EV route planner", onClick = { open(Route.Trip) })
+    NavRow(Icons.Rounded.Route, "Plan a trip", if (vm.isUs) "Range, charging stops and Google Maps" else "Route with charging stops, from Hyundai's EV route planner", onClick = { open(Route.Trip) })
     NavRow(Icons.Rounded.ReceiptLong, "Charging history", "Sessions paid through the app, with receipts", onClick = { open(Route.ChargeHistory) })
 }
 

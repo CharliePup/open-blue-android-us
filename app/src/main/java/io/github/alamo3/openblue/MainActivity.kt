@@ -236,7 +236,11 @@ private fun App(vm: MainViewModel = viewModel(), climateRequest: Int = 0, report
                         Route.Charging -> ChargingScreen(vm, onBack = ::back, open = ::open)
                         Route.Chargers -> ChargersScreen(vm, onBack = ::back)
                         Route.ChargeHistory -> ChargeHistoryScreen(vm, onBack = ::back)
-                        Route.Trip -> TripScreen(vm, onBack = ::back)
+                        Route.Trip -> if (vm.isUs) {
+                            io.github.alamo3.openblue.ui.TripPlannerScreen(vm, onBack = ::back, onChargers = { open(Route.Chargers) })
+                        } else {
+                            TripScreen(vm, onBack = ::back)
+                        }
                         Route.Location -> LocationScreen(vm, onBack = ::back)
                         Route.FindCar -> LocationScreen(vm, onBack = ::back, find = true)
                         Route.Camera -> CameraScreen(vm, onBack = ::back, onOpen3d = { shot -> vm.surround3d.openSurround3d(shot); open(Route.Surround3D) })
