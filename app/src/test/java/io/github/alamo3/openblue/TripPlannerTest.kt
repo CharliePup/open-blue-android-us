@@ -105,4 +105,13 @@ class TripPlannerTest {
         )
         assertEquals(listOf(GoogleTrip.Prediction("abc", "100 Example Street", "Denver, CO, USA")), found)
     }
+
+    @Test fun keepsLevel2ForTheChargerList() {
+        val reply = Json.parseToJsonElement(
+            """{"places":[{"id":"a","displayName":{"text":"Example Garage"},"location":{"latitude":39.0,"longitude":-105.0},"evChargeOptions":{"connectorAggregation":[{"type":"EV_CONNECTOR_TYPE_J1772","maxChargeRateKw":7,"count":2}]}}]}""",
+        ) as JsonObject
+        assertEquals(0, GoogleTrip.parseChargers(reply).size)
+        val station = GoogleTrip.parseChargers(reply, fastOnly = false).single()
+        assertEquals(false, station.isDc)
+    }
 }

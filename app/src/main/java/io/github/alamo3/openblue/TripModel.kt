@@ -27,6 +27,9 @@ class TripModel(
 ) {
     var hasGoogleKey by mutableStateOf(store.googleKey != null)
         private set
+    /** The key itself, for Google's map. */
+    val googleKey: String? get() = if (hasGoogleKey) store.googleKey else null
+
     /** Whether the plan on screen came from Google. */
     var fromGoogle by mutableStateOf(false)
         private set

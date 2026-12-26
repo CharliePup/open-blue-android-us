@@ -71,6 +71,8 @@ private enum class SpeedFilter(val label: String, val keep: (Station) -> Boolean
 @Composable
 fun ChargersScreen(vm: MainViewModel, onBack: () -> Unit) {
     val us = vm.isUs
+    val googleKey = if (us) vm.planner.googleKey else null
+    val google = googleKey != null
     val miles = vm.units.miles
     val within = if (us) "10 miles" else "15 km"
     LaunchedEffect(Unit) { if (!us) vm.loadChargeService() }
@@ -88,12 +90,18 @@ fun ChargersScreen(vm: MainViewModel, onBack: () -> Unit) {
         if (loc == null) vm.locate()
         else if (vm.stationsCenter == null) vm.searchStations(loc.lat, loc.lon)
     }
+    // Adding or removing the Google key switches lists, so search again.
+    LaunchedEffect(google) {
+        val c = vm.stationsCenter
+        if (c != null && vm.stationsFromGoogle != google) vm.searchStations(c.first, c.second)
+    }
     fun search() {
         val c = mapCentre ?: vm.stationsCenter ?: loc?.let { it.lat to it.lon } ?: return
         mapCentre = null
         vm.searchStations(c.first, c.second)
     }
-    val shown = vm.stations.filter(filter.keep)
+    // Never show one source's chargers on the other's map while a new search is under way.
+    val shown = if (vm.stationsFromGoogle != google && us) emptyList() else vm.stations.filter(filter.keep)
     val movedFar = mapCentre?.let { m -> vm.stationsCenter?.let { distanceKm(m, it) > 2.0 } } == true
 
     LaunchedEffect(selected) {
@@ -103,21 +111,37 @@ fun ChargersScreen(vm: MainViewModel, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(if (us) "Find a charger" else "Find chargers", onBack)
-        if (us && !vm.stationKeySet) {
+        if (us && !vm.stationKeySet && !google) {
             StationKeyForm(vm)
             return@Column
         }
         Box(Modifier.fillMaxWidth().height(320.dp)) {
-            CarMap(
-                car = loc?.let { MapCar(it.lat, it.lon, it.heading) },
-                modifier = Modifier.fillMaxSize(),
-                // With no free/busy to show, US pins are coloured by speed instead.
-                pins = shown.map { MapPin(it.id, it.lat, it.lon, if (us) (if (it.isDc) 0 else 2) else it.state) },
-                selected = selected,
-                fitKey = vm.stationsSearch to filter,
-                onPin = { selected = it; detail = it; vm.loadStation(it) },
-                onMoved = { la, lo -> mapCentre = la to lo },
-            )
+            // With no free/busy to show, US pins are coloured by speed instead.
+            val pins = shown.map { MapPin(it.id, it.lat, it.lon, if (us) (if (it.isDc) 0 else 2) else it.state) }
+            val car = loc?.let { MapCar(it.lat, it.lon, it.heading) }
+            val tapped: (String) -> Unit = { selected = it; detail = it; vm.loadStation(it) }
+            if (googleKey != null) {
+                GoogleMapView(
+                    googleKey,
+                    Modifier.fillMaxSize(),
+                    pins = pins,
+                    car = car,
+                    selected = selected,
+                    fitKey = vm.stationsSearch to filter,
+                    onPin = tapped,
+                    onMoved = { la, lo -> mapCentre = la to lo },
+                )
+            } else {
+                CarMap(
+                    car = car,
+                    modifier = Modifier.fillMaxSize(),
+                    pins = pins,
+                    selected = selected,
+                    fitKey = vm.stationsSearch to filter,
+                    onPin = tapped,
+                    onMoved = { la, lo -> mapCentre = la to lo },
+                )
+            }
             androidx.compose.animation.AnimatedVisibility(
                 visible = movedFar && !vm.stationsLoading,
                 enter = fadeIn(),
@@ -173,7 +197,23 @@ fun ChargersScreen(vm: MainViewModel, onBack: () -> Unit) {
                     vm.loadStation(s.id)
                 }
             }
-            if (us) item {
+            if (google && shown.isNotEmpty()) item {
+                Text(
+                    "Google Maps",
+                    Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                )
+            }
+            if (google) item {
+                Text(
+                    "Chargers within 10 miles from Google, using your key. To go back to the government list, remove the key in Plan a trip.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+            }
+            if (us && !google) item {
                 var changing by remember { mutableStateOf(false) }
                 Text(
                     "Station data: US Department of Energy. It doesn't show whether a charger is free. Tap to change your key.",
@@ -334,6 +374,7 @@ private fun StationDetail(vm: MainViewModel, s: Station, miles: Boolean, onStart
             .padding(bottom = 32.dp),
     ) {
         Text(s.name, style = MaterialTheme.typography.headlineSmall)
+        if (vm.isUs && vm.stationsFromGoogle) Text("Google Maps", style = MaterialTheme.typography.bodyMedium)
         listOfNotNull(s.network, s.address).forEach {
             Text(it, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
         }

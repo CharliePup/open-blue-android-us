@@ -733,7 +733,9 @@ class MainViewModel(
     fun searchStations(lat: Double, lon: Double, speeds: String? = null, radiusKm: Int = 15) {
         val v = vehicle ?: return
         if (!online) return
-        val key = if (isUs) store.stationKey ?: return else null
+        // A driver's own Google key takes over from the government list.
+        val google = if (isUs) store.googleKey else null
+        val key = if (isUs && google == null) store.stationKey ?: return else store.stationKey.takeIf { isUs }
         stationsLoading = true
         stationsError = null
         stationsCenter = lat to lon
@@ -741,16 +743,23 @@ class MainViewModel(
             stationsError = if (isUs && e is IOException) "Couldn't reach the charger list. Check your connection and try again." else describe(e)
         }
         launchSafely(onDone = { stationsLoading = false }, onError = failed) {
-            stations = if (key != null) {
+            stations = if (google != null) {
+                io.github.alamo3.openblue.api.GoogleTrip(google, planner.identity).nearby(lat, lon)
+            } else if (key != null) {
                 afdc.nearest(key, lat, lon, US_STATION_MILES)
             } else {
                 api.iacStations(v.id, lat, lon, radiusKm, speeds)
                     .mapNotNull { Station.from(it) }
                     .sortedBy { it.distanceKm ?: Double.MAX_VALUE }
             }
+            stationsFromGoogle = google != null
             stationsSearch++
         }
     }
+
+    /** Whether [stations] came from Google, which may only be mapped on Google's own map. */
+    var stationsFromGoogle by mutableStateOf(false)
+        private set
 
     /** Full details for one station (chargers and connectors), merged into the list. */
     fun loadStation(id: String) {
