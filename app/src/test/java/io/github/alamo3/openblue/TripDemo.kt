@@ -27,6 +27,6 @@ object TripDemo {
 
     val stations = listOf(station("Silverthorne", "Electrify America", 350.0, 39.63, -106.07))
 
-    fun plan(start: Int = 50, choices: TripChoices = TripChoices(), list: List<Station> = stations): RoutePlan =
+    fun plan(start: Int = 72, choices: TripChoices = TripChoices(), list: List<Station> = stations): RoutePlan =
         TripMath.plan(road, heights, TripMath.place(road, list), start, choices, 84.0, 3.2, 28.0)
 }
