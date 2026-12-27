@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.alamo3.openblue.api.AfdcClient
 import io.github.alamo3.openblue.api.ApiException
+import io.github.alamo3.openblue.api.Eatery
+import io.github.alamo3.openblue.api.FoodMath
 import io.github.alamo3.openblue.api.GoogleTrip
 import io.github.alamo3.openblue.api.Road
 import io.github.alamo3.openblue.api.RoutePlan
@@ -31,8 +33,23 @@ class TripModel(
 ) {
     var hasGoogleKey by mutableStateOf(store.googleKey != null)
         private set
+    var useGoogle by mutableStateOf(store.useGoogle)
+        private set
+    /** A key is saved and the driver wants it used. */
+    val usingGoogle: Boolean get() = hasGoogleKey && useGoogle
     /** The key itself, for Google's map. */
-    val googleKey: String? get() = if (hasGoogleKey) store.googleKey else null
+    val googleKey: String? get() = if (usingGoogle) store.googleKey else null
+
+    fun changeUseGoogle(on: Boolean) {
+        store.useGoogle = on
+        useGoogle = on
+        suggestions = emptyList()
+        suggestionError = null
+        session = null
+        fetched = null
+        preview = null
+        edit()
+    }
 
     /** Whether the plan on screen came from Google. */
     var fromGoogle by mutableStateOf(false)
@@ -68,12 +85,12 @@ class TripModel(
 
     /** To about a hundred metres, so a wandering position doesn't count as a new trip. */
     private fun routeKey(a: Pair<Double, Double>, b: Pair<Double, Double>) =
-        "%.3f,%.3f,%.3f,%.3f,%b".format(java.util.Locale.US, a.first, a.second, b.first, b.second, store.googleKey != null)
+        "%.3f,%.3f,%.3f,%.3f,%b".format(java.util.Locale.US, a.first, a.second, b.first, b.second, store.activeGoogleKey != null)
 
     private suspend fun route(a: Pair<Double, Double>, b: Pair<Double, Double>): Road {
         val key = routeKey(a, b)
         fetched?.let { (k, at, road) -> if (k == key && System.currentTimeMillis() - at < ROUTE_FRESH_MS) return road }
-        val road = store.googleKey?.let { GoogleTrip(it, identity) }?.road(a, b) ?: TripServices().road(a, b)
+        val road = store.activeGoogleKey?.let { GoogleTrip(it, identity) }?.road(a, b) ?: TripServices().road(a, b)
         fetched = Triple(key, System.currentTimeMillis(), road)
         return road
     }
@@ -113,8 +130,38 @@ class TripModel(
         }
     }
 
-    var choices by mutableStateOf(TripChoices(store.tripReserve, store.tripTo80, store.tripMinKw, store.tripSkip, store.tripBackup, store.tripBackupSaves))
+    var choices by mutableStateOf(
+        TripChoices(store.tripReserve, store.tripTo80, store.tripMinKw, store.tripSkip, store.tripBackup, store.tripBackupSaves, store.tripFoodFirst, store.tripFoodExtra),
+    )
         private set
+
+    var favorites by mutableStateOf(store.tripFavorites)
+        private set
+    /** Whether the list of favorites is on screen. */
+    var editingFavorites by mutableStateOf(false)
+
+    fun addFavorite(name: String) {
+        val clean = name.replace('\n', ' ').trim().take(40)
+        if (clean.isEmpty() || favorites.any { it.equals(clean, ignoreCase = true) }) return
+        favorites = favorites + clean
+        store.tripFavorites = favorites
+    }
+
+    fun removeFavorite(name: String) {
+        favorites = favorites - name
+        store.tripFavorites = favorites
+    }
+
+    /** When to leave, if not now. */
+    var departAt by mutableStateOf<Long?>(null)
+    /** When the plan on screen sets off. */
+    var departs by mutableStateOf(0L)
+        private set
+    /** Why the food couldn't be looked up, if it couldn't. */
+    var foodError by mutableStateOf<String?>(null)
+        private set
+    /** What Google listed near each charger, so planning again doesn't ask twice. Never saved. */
+    private val eateries = HashMap<String, List<Eatery>>()
     var plan by mutableStateOf<RoutePlan?>(null)
         private set
     var loading by mutableStateOf(false)
@@ -146,7 +193,7 @@ class TripModel(
         }
         typing = scope.launch {
             delay(400)
-            val key = store.googleKey
+            val key = store.activeGoogleKey
             if (key != null) {
                 try {
                     val token = session ?: java.util.UUID.randomUUID().toString().also { session = it }
@@ -177,7 +224,7 @@ class TripModel(
         }
         suggestions = emptyList()
         val id = p.placeId
-        val key = store.googleKey
+        val key = store.activeGoogleKey
         if (!p.lat.isNaN()) return set(p)
         if (id == null || key == null) {
             error = "Add your Google key again to use that place."
@@ -208,6 +255,8 @@ class TripModel(
         store.tripSkip = next.skip
         store.tripBackup = next.backup
         store.tripBackupSaves = next.backupSaves
+        store.tripFoodFirst = next.foodFirst
+        store.tripFoodExtra = next.foodExtra
     }
 
     fun swap() {
@@ -239,7 +288,7 @@ class TripModel(
         job = scope.launch {
             try {
                 val services = TripServices()
-                val google = store.googleKey?.let { GoogleTrip(it, identity) }
+                val google = store.activeGoogleKey?.let { GoogleTrip(it, identity) }
                 val road = route(origin, to.lat to to.lon)
                 if (road.miles < 0.2) throw ApiException(null, "Start and destination are the same place.")
                 if (road.miles > 3000) throw ApiException(null, "That's too far to plan in one go. Try it in two parts.")
@@ -256,7 +305,28 @@ class TripModel(
                 fromGoogle = google != null
                 seenNetworks = stations.filter { google == null && it.isDc }.mapNotNull { it.network }.distinct()
                 from = start?.let { origin }
-                plan = TripMath.plan(road, heights, TripMath.place(road, stations), startCharge, asked, packKwh, milesPerKwh, temp)
+                val placed = TripMath.place(road, stations)
+                var made = TripMath.plan(road, heights, placed, startCharge, asked, packKwh, milesPerKwh, temp)
+                foodError = null
+                // Food comes from Google, or else from OpenStreetMap: a search for each charger looked at.
+                val favorite = favorites
+                suspend fun eats(s: Station) = FoodMath.near(
+                    s,
+                    eateries.getOrPut("${google != null} ${s.id}") { google?.eateries(s.lat, s.lon) ?: services.eateries(s.lat, s.lon) },
+                    favorite,
+                )
+                try {
+                    if (asked.foodFirst) {
+                        made = TripMath.preferFood(made, placed, heights, startCharge, asked, packKwh, milesPerKwh, temp, favorite.isNotEmpty()) { eats(it) }
+                    }
+                    made = made.copy(food = made.stops.associate { it.charger.station.id to eats(it.charger.station) })
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    foodError = "Couldn't look up food near the stops. ${(e as? ApiException)?.message.orEmpty()}".trim()
+                }
+                departs = departAt?.takeIf { it > System.currentTimeMillis() } ?: System.currentTimeMillis()
+                plan = made
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiException) {
@@ -280,7 +350,8 @@ class TripModel(
     }
 
     /** Screenshots and tests: a finished plan without any service. */
-    fun show(result: RoutePlan, to: MainViewModel.Place, origin: Pair<Double, Double>, google: Boolean = false) {
+    fun show(result: RoutePlan, to: MainViewModel.Place, origin: Pair<Double, Double>, google: Boolean = false, leaving: Long = System.currentTimeMillis()) {
+        departs = leaving
         fromGoogle = google
         here = origin
         destination = to
