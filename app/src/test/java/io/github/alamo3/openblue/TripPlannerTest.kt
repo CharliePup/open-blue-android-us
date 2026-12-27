@@ -114,4 +114,21 @@ class TripPlannerTest {
         val station = GoogleTrip.parseChargers(reply, fastOnly = false).single()
         assertEquals(false, station.isDc)
     }
+
+    @Test fun aBackupNetworkIsUsedOnlyWhenNeededOrWorthIt() {
+        val choices = TripChoices(backup = setOf("tesla"))
+        val tesla = TripDemo.station("T", "Tesla", 250.0, 39.63, -106.07)
+        // Nothing else to stop at.
+        val needed = TripDemo.plan(choices = choices, list = listOf(tesla))
+        assertEquals("T", needed.stops.single().charger.station.id)
+        assertNotNull(needed.backupNote)
+        // An equally placed charger on a preferred network wins.
+        val other = TripDemo.station("E", "Electrify America", 350.0, 39.63, -106.07)
+        val spared = TripDemo.plan(choices = choices, list = listOf(other, tesla))
+        assertEquals("E", spared.stops.single().charger.station.id)
+        assertEquals(null, spared.backupNote)
+        // A much slower preferred charger is worth leaving out.
+        val slow = TripDemo.station("S", "Blink Network", 20.0, 39.63, -106.07)
+        assertEquals("T", TripDemo.plan(start = 55, choices = choices.copy(to80 = true), list = listOf(slow, tesla)).stops.single().charger.station.id)
+    }
 }

@@ -113,7 +113,7 @@ class TripModel(
         }
     }
 
-    var choices by mutableStateOf(TripChoices(store.tripReserve, store.tripTo80, store.tripMinKw, store.tripSkip))
+    var choices by mutableStateOf(TripChoices(store.tripReserve, store.tripTo80, store.tripMinKw, store.tripSkip, store.tripBackup, store.tripBackupSaves))
         private set
     var plan by mutableStateOf<RoutePlan?>(null)
         private set
@@ -206,6 +206,8 @@ class TripModel(
         store.tripTo80 = next.to80
         store.tripMinKw = next.minKw
         store.tripSkip = next.skip
+        store.tripBackup = next.backup
+        store.tripBackupSaves = next.backupSaves
     }
 
     fun swap() {
