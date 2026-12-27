@@ -116,7 +116,13 @@ private class GoogleMapHolder(
     onMoved: (Double, Double) -> Unit,
     onProblem: (String?) -> Unit,
 ) {
-    val view = WebView(context)
+    // Without an explicit size the page is given no height, and the map draws nothing.
+    val view = WebView(context).apply {
+        layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+    }
+    private var drawn = false
+    private var failed = false
+    private var lastError: String? = null
     private var ready = false
     private var wanted: String? = null
     private var shown: String? = null
@@ -135,14 +141,16 @@ private class GoogleMapHolder(
                 }
                 @JavascriptInterface fun pin(id: String) { view.post { onPin(id) } }
                 @JavascriptInterface fun moved(lat: Double, lng: Double) { view.post { onMoved(lat, lng) } }
-                @JavascriptInterface fun failed(why: String) { view.post { onProblem(explain(why)) } }
+                @JavascriptInterface fun failed(why: String) { view.post { this@GoogleMapHolder.failed = true; onProblem(explain(why)) } }
+                @JavascriptInterface fun drawn() { view.post { this@GoogleMapHolder.drawn = true; if (!this@GoogleMapHolder.failed) onProblem(null) } }
             },
             "App",
         )
         view.webChromeClient = object : WebChromeClient() {
             // Google names what's wrong with a key only in the console ("...MapError").
             override fun onConsoleMessage(message: ConsoleMessage): Boolean {
-                Regex("[A-Za-z]+MapError").find(message.message())?.let { onProblem(explain(it.value)) }
+                if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) lastError = message.message().take(160)
+                Regex("[A-Za-z]+MapError").find(message.message())?.let { failed = true; onProblem(explain(it.value)) }
                 return true
             }
         }
@@ -153,6 +161,10 @@ private class GoogleMapHolder(
             }
         }
         view.loadDataWithBaseURL("https://appassets.androidplatform.net/", page(Uri.encode(apiKey), dark), "text/html", "utf-8", null)
+        // Say something rather than leave an empty box.
+        view.postDelayed({
+            if (!drawn && !failed) onProblem("Google's map hasn't drawn." + lastError?.let { " It reported: ${it.replace(apiKey, "(key)")}" }.orEmpty())
+        }, 15_000)
     }
 
     fun show(data: String) {
@@ -201,6 +213,7 @@ function start(){
   map.addListener('idle', function(){
     if (dragged) { dragged = false; var c = map.getCenter(); App.moved(c.lat(), c.lng()); }
   });
+  google.maps.event.addListenerOnce(map, 'tilesloaded', function(){ App.drawn(); });
   App.ready();
 }
 function dot(at, color, size, id, z){
