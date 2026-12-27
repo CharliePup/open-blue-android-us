@@ -35,6 +35,14 @@ class FoodTest {
         assertEquals(listOf("Culver's", "Near Burger"), near.map { it.name })
     }
 
+    @Test fun chainsAsYouType() {
+        assertEquals(listOf("Culver's"), FoodMath.chains("Culva"))
+        assertEquals(listOf("Chick-fil-A"), FoodMath.chains("chick fil"))
+        assertTrue("McDonald's" in FoodMath.chains("mcd"))
+        assertTrue("Taco Bell" in FoodMath.chains("bell"))
+        assertTrue(FoodMath.chains("c").isEmpty())
+    }
+
     @Test fun openStreetMapPlaces() {
         val reply = kotlinx.serialization.json.Json.parseToJsonElement(
             """{"elements":[{"type":"node","lat":39.1,"lon":-105.1,"tags":{"amenity":"fast_food","name":"Example Burger"}},

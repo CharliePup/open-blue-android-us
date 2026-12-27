@@ -147,6 +147,37 @@ class TripModel(
         store.tripFavorites = favorites
     }
 
+    /** What's offered for the favorite being typed. */
+    var favoriteSuggestions by mutableStateOf<List<String>>(emptyList())
+        private set
+    /** Whether any of those came from Google, which has to be said. */
+    var favoriteFromGoogle by mutableStateOf(false)
+        private set
+    private var favoriteTyping: Job? = null
+
+    /** Known chains at once; other restaurants from a search once typing pauses. */
+    fun suggestFavorite(query: String) {
+        favoriteTyping?.cancel()
+        val asked = query.trim()
+        fun fresh(names: List<String>) = names
+            .distinctBy { it.lowercase().filter(Char::isLetterOrDigit) }
+            .filterNot { n -> favorites.any { it.equals(n, ignoreCase = true) } }
+            .take(5)
+        val known = FoodMath.chains(asked)
+        favoriteSuggestions = fresh(known)
+        favoriteFromGoogle = false
+        // A short list of known chains is enough; don't spend a search on it.
+        if (asked.length < 3 || known.size >= 3) return
+        favoriteTyping = scope.launch {
+            delay(400)
+            val key = store.activeGoogleKey
+            val google = key?.let { attempt { GoogleTrip(it, identity).restaurantNames(asked, here) } }
+            val found = google ?: attempt { TripServices().restaurantNames(asked, here) }.orEmpty()
+            favoriteSuggestions = fresh(known + found)
+            favoriteFromGoogle = google != null && favoriteSuggestions.any { it !in known }
+        }
+    }
+
     fun removeFavorite(name: String) {
         favorites = favorites - name
         store.tripFavorites = favorites

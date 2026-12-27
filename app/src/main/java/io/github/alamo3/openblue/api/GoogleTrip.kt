@@ -90,6 +90,26 @@ class GoogleTrip(private val key: String, private val app: AppIdentity?) {
         ),
     )
 
+    /** Names of restaurants like a half-typed one, for the list of favorites. */
+    suspend fun restaurantNames(query: String, near: Pair<Double, Double>?): List<String> = parsePredictions(
+        post(
+            "https://places.googleapis.com/v1/places:autocomplete",
+            "suggestions.placePrediction.placeId,suggestions.placePrediction.structuredFormat",
+            buildJsonObject {
+                put("input", query)
+                put("includedPrimaryTypes", JsonArray(listOf("restaurant", "fast_food_restaurant", "hamburger_restaurant", "sandwich_shop", "coffee_shop").map(::JsonPrimitive)))
+                near?.let { p ->
+                    putJsonObject("locationBias") {
+                        putJsonObject("circle") {
+                            putJsonObject("center") { put("latitude", p.first); put("longitude", p.second) }
+                            put("radius", 50_000.0)
+                        }
+                    }
+                }
+            },
+        ),
+    ).map { it.name }
+
     /** Where a picked place is. */
     suspend fun locate(placeId: String, session: String?): Pair<Double, Double> = withContext(Dispatchers.IO) {
         val url = "https://places.googleapis.com/v1/places/$placeId" + session?.let { "?sessionToken=$it" }.orEmpty()
