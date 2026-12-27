@@ -115,8 +115,6 @@ class TripModel(
 
     var choices by mutableStateOf(TripChoices(store.tripReserve, store.tripTo80, store.tripMinKw, store.tripSkip))
         private set
-    var recents by mutableStateOf(readRecents())
-        private set
     var plan by mutableStateOf<RoutePlan?>(null)
         private set
     var loading by mutableStateOf(false)
@@ -235,7 +233,6 @@ class TripModel(
         job?.cancel()
         loading = true
         error = null
-        remember(to)
         val asked = choices
         job = scope.launch {
             try {
@@ -279,27 +276,6 @@ class TripModel(
     } catch (e: Exception) {
         null
     }
-
-    /**
-     * A Google place is kept as its id and what the user typed, since Google's terms don't allow
-     * keeping its names; it is located afresh when picked again.
-     */
-    private fun remember(p: MainViewModel.Place) {
-        val label = (if (p.placeId != null) p.typed ?: return else p.name).replace('\t', ' ').replace('\n', ' ')
-        val kept = if (p.placeId != null) MainViewModel.Place(label, null, Double.NaN, Double.NaN, p.placeId, label) else p.copy(name = label)
-        val list = (listOf(kept) + recents.filter { it.name != label && (p.placeId == null || it.placeId != p.placeId) }).take(3)
-        recents = list
-        store.tripRecents = list.joinToString("\n") { "${it.name}\t${it.lat}\t${it.lon}\t${it.placeId.orEmpty()}" }
-    }
-
-    private fun readRecents(): List<MainViewModel.Place> = store.tripRecents?.lines()?.mapNotNull { line ->
-        val f = line.split('\t')
-        if (f.size < 3) return@mapNotNull null
-        val id = f.getOrNull(3)?.ifEmpty { null }
-        val lat = f[1].toDoubleOrNull() ?: return@mapNotNull null
-        val lon = f[2].toDoubleOrNull() ?: return@mapNotNull null
-        MainViewModel.Place(f[0], null, lat, lon, id, f[0].takeIf { id != null })
-    }.orEmpty()
 
     /** Screenshots and tests: a finished plan without any service. */
     fun show(result: RoutePlan, to: MainViewModel.Place, origin: Pair<Double, Double>, google: Boolean = false) {

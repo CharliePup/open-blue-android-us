@@ -253,9 +253,6 @@ class SecureStore(private val prefs: SharedPreferences) {
         get() = read("tripSkip")?.split(',')?.filter { it.isNotEmpty() }?.toSet().orEmpty()
         set(v) = write("tripSkip", v.joinToString(",").ifEmpty { null })
     /** Recent destinations, one per line: name, latitude, longitude, separated by tabs. */
-    var tripRecents: String?
-        get() = read("tripRecents")
-        set(v) = write("tripRecents", v)
 
     /** The driver's own Google Maps Platform key, for the trip planner. Left out of backups: it's tied to billing. */
     var googleKey: String?

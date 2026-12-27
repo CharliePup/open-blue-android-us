@@ -34,7 +34,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Remove
@@ -259,18 +258,6 @@ private fun TripForm(vm: MainViewModel, trip: TripModel, findMe: () -> Unit) {
     Spacer(Modifier.height(16.dp))
     BigButton("Next: charging options", scheme.primary, scheme.onPrimary, enabled = trip.destination != null) {
         focus.clearFocus(); editing = 0; trip.choosing = true
-    }
-
-    if (trip.recents.isNotEmpty()) {
-        SectionTitle("Recent")
-        TripCard {
-            trip.recents.forEach { p ->
-                Row(Modifier.fillMaxWidth().clickable { if (editing == 0) editing = 2; focus.clearFocus(); pick(p) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.History, null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                    Text(p.name, Modifier.padding(start = 14.dp), style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-                }
-            }
-        }
     }
 
     Small(
