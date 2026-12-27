@@ -320,7 +320,7 @@ private fun TripOptions(vm: MainViewModel, trip: TripModel) {
             }
         }
         Text("Networks", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 4.dp))
-        Small("Tap one to skip it.")
+        Small("Tap to switch: use, backup, skip.")
         val networks = (TripMath.COMMON_NETWORKS + trip.seenNetworks).distinctBy { TripMath.networkKey(it) }
             .map { TripMath.networkKey(it) to TripMath.networkLabel(it) } + (TripMath.INDEPENDENT to "Independent")
         FlowRow(
@@ -329,10 +329,27 @@ private fun TripOptions(vm: MainViewModel, trip: TripModel) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             networks.forEach { (key, label) ->
-                NetworkChip(label, key !in choices.skip) {
-                    trip.change(choices.copy(skip = if (key in choices.skip) choices.skip - key else choices.skip + key))
+                val skipped = key in choices.skip
+                val backup = !skipped && key in choices.backup
+                NetworkChip(label, !skipped, backup) {
+                    trip.change(
+                        when {
+                            skipped -> choices.copy(skip = choices.skip - key, backup = choices.backup - key)
+                            backup -> choices.copy(skip = choices.skip + key, backup = choices.backup - key)
+                            else -> choices.copy(backup = choices.backup + key)
+                        },
+                    )
                 }
             }
+        }
+        if (choices.backup.any { it !in choices.skip }) {
+            Text("Use a backup when each stop saves", style = MaterialTheme.typography.bodyLarge)
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(10, 20, 30).forEach { min ->
+                    OptionPill("$min min", choices.backupSaves == min, { trip.change(choices.copy(backupSaves = min)) }, Modifier.weight(1f))
+                }
+            }
+            Small("Backups are also used when nothing else gets you there.", Modifier.padding(bottom = 8.dp))
         }
     }
 
@@ -414,20 +431,21 @@ private fun GoogleKeyCard(trip: TripModel) {
 
 /** A network the planner may use (filled) or skips (outlined and struck). */
 @Composable
-private fun NetworkChip(label: String, used: Boolean, onClick: () -> Unit) {
+private fun NetworkChip(label: String, used: Boolean, backup: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val filled = used && !backup
     Text(
-        label,
+        if (backup) "$label · backup" else label,
         Modifier
             .clip(CircleShape)
-            .background(if (used) scheme.primary else Color.Transparent)
+            .background(if (filled) scheme.primary else Color.Transparent)
             .border(1.dp, if (used) scheme.primary else scheme.outlineVariant, CircleShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         style = MaterialTheme.typography.labelLarge.copy(
             textDecoration = if (used) null else androidx.compose.ui.text.style.TextDecoration.LineThrough,
         ),
-        color = if (used) scheme.onPrimary else scheme.onSurfaceVariant,
+        color = if (filled) scheme.onPrimary else if (used) scheme.primary else scheme.onSurfaceVariant,
     )
 }
 
@@ -472,6 +490,7 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
         }
     }
 
+    plan.backupNote?.let { Small(it, Modifier.padding(top = 10.dp, start = 6.dp)) }
     plan.problem?.let {
         Text(
             it,

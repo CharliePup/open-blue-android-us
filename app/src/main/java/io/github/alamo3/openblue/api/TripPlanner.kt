@@ -46,6 +46,8 @@ data class RoutePlan(
     val milesPerKwh: Double,
     /** Why the plan can't keep the minimum, if it can't. */
     val problem: String? = null,
+    /** Why a backup network is among the stops. */
+    val backupNote: String? = null,
 )
 
 data class TripChoices(
@@ -53,6 +55,10 @@ data class TripChoices(
     val to80: Boolean = false,
     val minKw: Int = 0,
     val skip: Set<String> = emptySet(),
+    /** Networks to stop at only when they're needed, or worth it. */
+    val backup: Set<String> = emptySet(),
+    /** Minutes each stop on a backup network has to save to be worth it. */
+    val backupSaves: Int = 20,
 )
 
 /**
@@ -62,11 +68,16 @@ data class TripChoices(
 object TripMath {
     /** Lowest charge to arrive at a charger with. */
     private const val CHARGER_FLOOR = 10.0
+    /** Minutes lost pulling in and plugging in, and for each mile off the route and back. */
+    private const val STOP_MINUTES = 5
+    private const val OFF_MILE_MINUTES = 4.0
 
     /** Networks offered in the filter even before a route has been searched. */
     val COMMON_NETWORKS = listOf(
         "Tesla", "Electrify America", "ChargePoint Network", "eVgo Network", "Blink Network",
         "Shell Recharge", "EV Connect", "FLO", "Rivian Adventure", "IONNA",
+        // Last, so a station that names its own network and the store it stands at keeps the network.
+        "Walmart",
     )
     const val INDEPENDENT = "independent"
 
@@ -174,10 +185,47 @@ object TripMath {
     }
 
     /**
-     * Builds the plan. [heights] are (mile, feet) along the route and may be empty;
-     * [chargers] must already be placed on the route.
+     * Builds the plan, keeping off backup networks unless the trip can't be made without them or
+     * each stop on one saves [TripChoices.backupSaves] minutes.
      */
     fun plan(
+        road: Road,
+        heights: List<Pair<Double, Double>>,
+        chargers: List<RouteCharger>,
+        startSoc: Int,
+        choices: TripChoices,
+        packKwh: Double,
+        milesPerKwh: Double,
+        tempF: Double?,
+    ): RoutePlan {
+        fun run(list: List<RouteCharger>, skip: Set<String>) =
+            planWith(road, heights, list, startSoc, choices.copy(skip = skip), packKwh, milesPerKwh, tempF)
+        val backup = choices.backup - choices.skip
+        if (backup.isEmpty()) return run(chargers, choices.skip)
+
+        fun isBackup(c: RouteCharger) = networkKey(c.station.network) in backup
+        fun minutes(p: RoutePlan) = p.stops.sumOf { it.minutes + STOP_MINUTES + (it.charger.offMiles * OFF_MILE_MINUTES).roundToInt() }
+        val without = run(chargers, choices.skip + backup)
+        val every = run(chargers, choices.skip)
+        // Also try letting in just one backup charger at a time: one may be worth it where several aren't.
+        val others = chargers.filterNot(::isBackup)
+        val tries = listOf(every) + every.stops.map { it.charger }.filter(::isBackup)
+            .map { one -> run((others + one).sortedBy { it.mile }, choices.skip) }
+        val using = tries.filter { p -> p.problem == null && p.stops.any { isBackup(it.charger) } }
+
+        if (without.problem != null) {
+            val best = using.minByOrNull { minutes(it) + choices.backupSaves * it.stops.count { s -> isBackup(s.charger) } }
+            return best?.copy(backupNote = "A backup network is included: your other networks can't complete this trip.")
+                ?: if (every.arrive > without.arrive) every else without
+        }
+        val best = using.minByOrNull { minutes(it) + choices.backupSaves * it.stops.count { s -> isBackup(s.charger) } }
+            ?: return without
+        val saved = minutes(without) - minutes(best)
+        val needed = choices.backupSaves * best.stops.count { isBackup(it.charger) }
+        return if (saved >= needed) best.copy(backupNote = "A backup network is included: it saves about $saved min.") else without
+    }
+
+    private fun planWith(
         road: Road,
         heights: List<Pair<Double, Double>>,
         chargers: List<RouteCharger>,
