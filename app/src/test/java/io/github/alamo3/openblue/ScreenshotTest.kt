@@ -198,6 +198,12 @@ class ScreenshotTest(private val night: Boolean) {
         vm.planner.editingFavorites = true
         shot { io.github.alamo3.openblue.ui.TripPlannerScreen(vm, onBack = {}, onChargers = {}) }
     }
+    @Test fun tripFavoriteTyping() {
+        val vm = plannerVm(false)
+        vm.planner.suggestFavorite("Cu")
+        vm.planner.editingFavorites = true
+        shot { io.github.alamo3.openblue.ui.TripPlannerScreen(vm, onBack = {}, onChargers = {}) }
+    }
     @Test fun tripFoodOptions() {
         tall(3600)
         val vm = plannerVm(false)

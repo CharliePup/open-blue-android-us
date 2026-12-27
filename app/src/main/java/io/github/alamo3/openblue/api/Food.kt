@@ -45,6 +45,45 @@ object FoodMath {
         .map { it.first }
         .sortedWith(compareBy<Food> { !it.favorite }.thenBy { it.miles })
 
+    /** Chains offered as soon as a couple of letters are typed, with no search. */
+    private val CHAINS = listOf(
+        "A&W", "Arby's", "Bojangles", "Burger King", "Captain D's", "Carl's Jr.", "Checkers", "Chick-fil-A", "Chipotle",
+        "Church's Chicken", "Cook Out", "Culver's", "Dairy Queen", "Del Taco", "Domino's", "Dunkin'", "El Pollo Loco",
+        "Firehouse Subs", "Five Guys", "Freddy's", "Hardee's", "In-N-Out Burger", "Jack in the Box", "Jersey Mike's",
+        "Jimmy John's", "KFC", "Krystal", "Little Caesars", "Long John Silver's", "McDonald's", "Moe's", "Panda Express",
+        "Panera Bread", "Pizza Hut", "Popeyes", "Qdoba", "Raising Cane's", "Shake Shack", "Sheetz", "Sonic Drive-In",
+        "Starbucks", "Steak 'n Shake", "Subway", "Taco Bell", "Tim Hortons", "Wawa", "Wendy's", "Whataburger",
+        "White Castle", "Wingstop", "Zaxby's",
+    )
+
+    /** Chains whose name starts, in whole or in one of its words, like [typed]; a slip of one letter is forgiven. */
+    fun chains(typed: String): List<String> {
+        val q = plain(typed).replace(" ", "")
+        if (q.length < 2) return emptyList()
+        fun starts(name: String): Boolean {
+            val words = plain(name).split(" ")
+            return words.indices.any { words.drop(it).joinToString("").startsWith(q) }
+        }
+        val exact = CHAINS.filter(::starts)
+        if (exact.isNotEmpty() || q.length < 4) return exact.take(5)
+        return CHAINS.filter { name ->
+            val joined = plain(name).replace(" ", "")
+            (q.length - 1..q.length + 1).any { slips(q, joined.take(it)) <= 1 }
+        }.take(5)
+    }
+
+    /** Letters to add, drop or change to turn [a] into [b]. */
+    private fun slips(a: String, b: String): Int {
+        var row = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val next = IntArray(b.length + 1)
+            next[0] = i
+            for (j in 1..b.length) next[j] = minOf(row[j] + 1, next[j - 1] + 1, row[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+            row = next
+        }
+        return row[b.length]
+    }
+
     /** 2 for a favorite, 1 for other fast food, 0 for none. */
     fun score(food: List<Food>): Int = when {
         food.any { it.favorite } -> 2

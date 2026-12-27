@@ -554,19 +554,32 @@ private fun FoodOptions(trip: TripModel) {
 @Composable
 private fun Favorites(trip: TripModel) {
     var name by remember { mutableStateOf("") }
-    fun add() {
-        trip.addFavorite(name)
+    fun add(pick: String = name) {
+        trip.addFavorite(pick)
         name = ""
+        trip.suggestFavorite("")
     }
+    // A half-typed name's suggestions don't outlast the screen.
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { trip.suggestFavorite("") } }
     OutlinedTextField(
         value = name,
-        onValueChange = { name = it },
+        onValueChange = { name = it; trip.suggestFavorite(it) },
         label = { Text("Add a restaurant") },
         singleLine = true,
         keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { add() }),
         modifier = Modifier.fillMaxWidth(),
     )
+    if (trip.favoriteSuggestions.isNotEmpty()) {
+        TripCard(Modifier.padding(top = 8.dp)) {
+            trip.favoriteSuggestions.forEach {
+                Text(it, Modifier.fillMaxWidth().clickable { add(it) }.padding(vertical = 12.dp), style = MaterialTheme.typography.bodyLarge)
+            }
+            if (trip.favoriteFromGoogle) {
+                Text("Google Maps", Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+            }
+        }
+    }
     Spacer(Modifier.height(10.dp))
     BigButton("Add", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, enabled = name.isNotBlank()) { add() }
     SectionTitle("Your favorites")

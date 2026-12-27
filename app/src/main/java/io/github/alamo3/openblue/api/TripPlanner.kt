@@ -512,6 +512,26 @@ class TripServices {
         return parseEateries(reply)
     }
 
+    /** Names of places to eat like a half-typed one (Photon, OpenStreetMap data). */
+    suspend fun restaurantNames(query: String, near: Pair<Double, Double>?): List<String> = parseSuggestions(
+        get(
+            "https://photon.komoot.io/api/".toHttpUrl().newBuilder()
+                .addQueryParameter("q", query)
+                .addQueryParameter("limit", "10")
+                .addQueryParameter("lang", "en")
+                .addQueryParameter("osm_tag", "amenity:fast_food")
+                .addQueryParameter("osm_tag", "amenity:restaurant")
+                .addQueryParameter("osm_tag", "amenity:cafe")
+                .apply {
+                    near?.let {
+                        addQueryParameter("lat", "%.2f".format(java.util.Locale.US, it.first))
+                        addQueryParameter("lon", "%.2f".format(java.util.Locale.US, it.second))
+                    }
+                }
+                .build().toString(),
+        ),
+    ).map { it.name }
+
     /** Places matching a half-typed name or address, nearest to [near] first (Photon, OpenStreetMap data). */
     suspend fun suggest(query: String, near: Pair<Double, Double>?): List<Suggestion> = parseSuggestions(
         get(
