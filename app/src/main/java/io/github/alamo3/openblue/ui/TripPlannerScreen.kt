@@ -229,11 +229,11 @@ private fun TripForm(vm: MainViewModel, trip: TripModel, findMe: () -> Unit) {
             trailingIcon = { if (vm.placeSearching) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             // With a Google key the suggestions are the search; otherwise the phone's own lookup helps out.
-            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); if (!trip.hasGoogleKey) { trip.suggest(""); vm.searchPlaces(query) } }),
+            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); if (!trip.usingGoogle) { trip.suggest(""); vm.searchPlaces(query) } }),
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
         )
         trip.suggestionError?.let { Small(it, Modifier.padding(top = 8.dp), color = app.warn) }
-        if (trip.hasGoogleKey && trip.suggestionError == null && trip.suggestions.isNotEmpty()) {
+        if (trip.usingGoogle && trip.suggestionError == null && trip.suggestions.isNotEmpty()) {
             Text("Google Maps", Modifier.fillMaxWidth().padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.End)
         }
         // Suggestions as you type; the keyboard's Search button asks the phone's own lookup instead.
@@ -264,7 +264,7 @@ private fun TripForm(vm: MainViewModel, trip: TripModel, findMe: () -> Unit) {
     }
 
     Small(
-        if (trip.hasGoogleKey) "What you type, and your start and destination, go to Google. Open-Meteo gets points along the route for hills and weather."
+        if (trip.usingGoogle) "What you type, and your start and destination, go to Google. Open-Meteo gets points along the route for hills and weather."
         else "What you type, and your start and destination, go to free OpenStreetMap, Open-Meteo and US charger services. Address data © OpenStreetMap contributors.",
         Modifier.padding(top = 10.dp, start = 6.dp),
     )
@@ -401,10 +401,19 @@ private fun GoogleKeyCard(trip: TripModel) {
     fun visit(url: String) = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     SectionTitle("Google")
     TripCard {
+        if (trip.hasGoogleKey) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("Use Google", style = MaterialTheme.typography.titleSmall)
+                    Small(if (trip.useGoogle) "Google's map, traffic, chargers and food" else "Free map and services; your key stays saved")
+                }
+                androidx.compose.material3.Switch(trip.useGoogle, { trip.changeUseGoogle(it) })
+            }
+        }
         Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(if (trip.hasGoogleKey) "Using your Google key" else "Add your Google key", style = MaterialTheme.typography.titleSmall)
-                Small(if (trip.hasGoogleKey) "Routes with traffic and chargers from Google" else "For Google's routes, traffic and chargers")
+                Text(if (trip.hasGoogleKey) "Your Google key is saved" else "Add your Google key", style = MaterialTheme.typography.titleSmall)
+                Small(if (trip.hasGoogleKey) "Tap to change or remove it" else "For Google's routes, traffic and chargers")
             }
             Text(if (open) "Close" else if (trip.hasGoogleKey) "Change" else "Add", style = MaterialTheme.typography.labelLarge)
         }
@@ -499,10 +508,6 @@ private fun FoodOptions(trip: TripModel) {
     val choices = trip.choices
     SectionTitle("Food")
     TripCard {
-        if (!trip.hasGoogleKey) {
-            Small("Add your Google key on the first screen to see fast food near each stop.", Modifier.padding(vertical = 8.dp))
-            return@TripCard
-        }
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
                 Text("Prefer food nearby", style = MaterialTheme.typography.bodyLarge)
@@ -718,6 +723,7 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
             }
         }
         StopRow({ Marker(false) }, to.name, "Arrive with ${plan.arrive}%", "Arrive ${at(driving + charging)}")
+        if (!trip.fromGoogle && plan.food.values.any { it.isNotEmpty() }) Small("Food \u00a9 OpenStreetMap contributors", Modifier.padding(bottom = 6.dp))
     }
 
     if (trip.noKey) {
@@ -781,7 +787,9 @@ private fun StopFood(food: List<io.github.alamo3.openblue.api.Food>, miles: Bool
             val far = if (miles) "%.2f mi".format(f.miles) else "${(f.miles * 1609.344).roundToInt()} m"
             Row(
                 Modifier.fillMaxWidth().clickable {
-                    val url = "https://www.google.com/maps/search/?api=1&query=${Uri.encode(f.name)}&query_place_id=${f.placeId}"
+                    // A search link, so it works with or without a Google key.
+                    val url = if (f.placeId.isNotEmpty()) "https://www.google.com/maps/search/?api=1&query=${Uri.encode(f.name)}&query_place_id=${f.placeId}"
+                    else "https://www.google.com/maps/search/${Uri.encode(f.name)}/@${f.lat},${f.lon},18z"
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                 }.padding(vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,

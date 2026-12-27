@@ -37,7 +37,7 @@ class SecureStore(private val prefs: SharedPreferences) {
         /** Also removed on sign-out, so nothing reaches or shows the car without a login. */
         private val CAR_ACCESS_KEYS = listOf("vehicle", "caps", "cachedStatus", "usDetails", "serverPresetsCache", "widgetPending", "widgetNote", "activeSession", "payCardId")
         /** Belong to this phone, not to an account. */
-        private val SHARED_KEYS = listOf(KEY_DEVICE, "brand", "localPresets", "coolPreset", "warmPreset", "stationKey", "googleKey")
+        private val SHARED_KEYS = listOf(KEY_DEVICE, "brand", "localPresets", "coolPreset", "warmPreset", "stationKey", "googleKey", "useGoogle")
 
         /**
          * Left out of backups besides the login: this install's own state, and the two unlock
@@ -271,6 +271,12 @@ class SecureStore(private val prefs: SharedPreferences) {
     /** Recent destinations, one per line: name, latitude, longitude, separated by tabs. */
 
     /** The driver's own Google Maps Platform key, for the trip planner. Left out of backups: it's tied to billing. */
+    /** Off: the free map and services are used even though a Google key is saved. */
+    var useGoogle: Boolean
+        get() = prefs.getBoolean("useGoogle", true)
+        set(v) = prefs.edit().putBoolean("useGoogle", v).apply()
+    /** The key to use right now, if Google is to be used at all. */
+    val activeGoogleKey: String? get() = if (useGoogle) googleKey else null
     var googleKey: String?
         get() = read("googleKey")
         set(v) = write("googleKey", v?.trim()?.takeIf { it.isNotEmpty() })

@@ -35,6 +35,17 @@ class FoodTest {
         assertEquals(listOf("Culver's", "Near Burger"), near.map { it.name })
     }
 
+    @Test fun openStreetMapPlaces() {
+        val reply = kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"elements":[{"type":"node","lat":39.1,"lon":-105.1,"tags":{"amenity":"fast_food","name":"Example Burger"}},
+                {"type":"way","center":{"lat":39.2,"lon":-105.2},"tags":{"amenity":"restaurant","brand":"Culver's"}},
+                {"type":"node","lat":39.3,"lon":-105.3,"tags":{"amenity":"fast_food"}}]}""",
+        )
+        val found = io.github.alamo3.openblue.api.TripServices.parseEateries(reply)
+        assertEquals(listOf("Example Burger", "Culver's"), found.map { it.name })
+        assertEquals(listOf(true, false), found.map { it.fast })
+    }
+
     private fun prefer(extra: Int, food: Map<String, List<Food>>): Pair<RoutePlan, RoutePlan> {
         val choices = TripChoices(foodFirst = true, foodExtra = extra)
         val list = listOf(silverthorne, frisco)

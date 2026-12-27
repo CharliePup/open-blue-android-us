@@ -492,6 +492,26 @@ class TripServices {
         return if (temps.isEmpty()) null else temps.average()
     }
 
+    /** Places to eat within walking distance of a point (OpenStreetMap data, through Overpass). */
+    suspend fun eateries(lat: Double, lon: Double): List<Eatery> {
+        val around = "(around:${(FoodMath.MAX_MILES * 1609.344).toInt()},${"%.5f,%.5f".format(java.util.Locale.US, lat, lon)})"
+        val url = "https://overpass-api.de/api/interpreter".toHttpUrl().newBuilder()
+            .addQueryParameter("data", "[out:json][timeout:20];nwr[\"amenity\"~\"^(fast_food|restaurant|cafe)$\"]$around;out center 80;")
+            .build().toString()
+        val reply = try {
+            get(url)
+        } catch (e: ApiException) {
+            // The free server asks callers to slow down now and then; one patient retry.
+            kotlinx.coroutines.delay(3000)
+            try {
+                get(url)
+            } catch (again: ApiException) {
+                throw ApiException(null, "The free food search is busy. Plan again in a minute.")
+            }
+        }
+        return parseEateries(reply)
+    }
+
     /** Places matching a half-typed name or address, nearest to [near] first (Photon, OpenStreetMap data). */
     suspend fun suggest(query: String, near: Pair<Double, Double>?): List<Suggestion> = parseSuggestions(
         get(
@@ -525,6 +545,22 @@ class TripServices {
                     .distinct().filter { it != name }.joinToString(", ").takeIf { it.isNotEmpty() }
                 Suggestion(name, detail, lat, lon)
             }.distinctBy { it.name to it.detail }
+
+        fun parseEateries(root: JsonElement): List<Eatery> =
+            ((root as? JsonObject)?.get("elements") as? JsonArray).orEmpty().mapNotNull { e ->
+                val o = e as? JsonObject ?: return@mapNotNull null
+                // Buildings come with a centre; single points carry their own position.
+                val at = o["center"] as? JsonObject ?: o
+                val tags = o["tags"] as? JsonObject ?: return@mapNotNull null
+                fun text(k: String) = (tags[k] as? JsonPrimitive)?.content
+                Eatery(
+                    placeId = "",
+                    name = text("name") ?: text("brand") ?: return@mapNotNull null,
+                    lat = (at["lat"] as? JsonPrimitive)?.doubleOrNull ?: return@mapNotNull null,
+                    lon = (at["lon"] as? JsonPrimitive)?.doubleOrNull ?: return@mapNotNull null,
+                    fast = text("amenity") == "fast_food",
+                )
+            }
 
         fun parseRoad(root: JsonElement): Road {
             val route = ((root as? JsonObject)?.get("routes") as? JsonArray)?.firstOrNull() as? JsonObject

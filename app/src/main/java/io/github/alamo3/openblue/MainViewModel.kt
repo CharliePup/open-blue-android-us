@@ -734,7 +734,7 @@ class MainViewModel(
         val v = vehicle ?: return
         if (!online) return
         // A driver's own Google key takes over from the government list.
-        val google = if (isUs) store.googleKey else null
+        val google = if (isUs) store.activeGoogleKey else null
         val key = if (isUs && google == null) store.stationKey ?: return else store.stationKey.takeIf { isUs }
         stationsLoading = true
         stationsError = null

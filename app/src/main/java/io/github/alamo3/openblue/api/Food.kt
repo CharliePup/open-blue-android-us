@@ -6,7 +6,15 @@ import kotlin.math.ceil
 data class Eatery(val placeId: String, val name: String, val lat: Double, val lon: Double, val fast: Boolean)
 
 /** One worth showing under a charging stop: fast food, or one of the driver's favorites. */
-data class Food(val placeId: String, val name: String, val miles: Double, val favorite: Boolean) {
+data class Food(
+    /** Google's id for the place; empty for one from OpenStreetMap. */
+    val placeId: String,
+    val name: String,
+    val miles: Double,
+    val favorite: Boolean,
+    val lat: Double = 0.0,
+    val lon: Double = 0.0,
+) {
     /** A rough walk: the straight line, a bit longer for corners, at 3 mph. */
     val walkMinutes: Int get() = ceil(miles * 1.3 * 20).toInt().coerceAtLeast(1)
 }
@@ -31,7 +39,7 @@ object FoodMath {
     /** What's within walking distance of [charger], favorites first, then nearest. */
     fun near(charger: Station, places: List<Eatery>, favorites: List<String>): List<Food> = places
         .map { p ->
-            Food(p.placeId, p.name, TripMath.milesBetween(charger.lat to charger.lon, p.lat to p.lon), favorites.any { matches(p.name, it) }) to p.fast
+            Food(p.placeId, p.name, TripMath.milesBetween(charger.lat to charger.lon, p.lat to p.lon), favorites.any { matches(p.name, it) }, p.lat, p.lon) to p.fast
         }
         .filter { (food, fast) -> food.miles <= MAX_MILES && (fast || food.favorite) }
         .map { it.first }
