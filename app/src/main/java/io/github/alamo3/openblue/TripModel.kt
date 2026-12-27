@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import io.github.alamo3.openblue.api.AfdcClient
 import io.github.alamo3.openblue.api.ApiException
 import io.github.alamo3.openblue.api.GoogleTrip
+import io.github.alamo3.openblue.api.Road
 import io.github.alamo3.openblue.api.RoutePlan
 import io.github.alamo3.openblue.api.Station
 import io.github.alamo3.openblue.api.TripChoices
@@ -17,6 +18,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
+
+/** How long a fetched route, with its traffic, is reused. */
+private const val ROUTE_FRESH_MS = 10 * 60_000L
 
 /** The US trip planner's state: what was asked, the choices that are remembered, and the plan. */
 class TripModel(
@@ -37,6 +41,8 @@ class TripModel(
     fun saveGoogleKey(key: String?) {
         store.googleKey = key
         hasGoogleKey = store.googleKey != null
+        fetched = null
+        preview = null
         edit()
     }
     /** A null start means wherever the phone is now. */
@@ -47,6 +53,65 @@ class TripModel(
     var hereIsCar by mutableStateOf(false)
     /** Charge to leave with when typed over; null follows the car. */
     var startSoc by mutableStateOf<Int?>(null)
+
+    /** Whether the charging options, the step after picking the places, are on screen. */
+    var choosing by mutableStateOf(false)
+
+    /** The route shown under the start and destination, before any charging is planned. */
+    var preview by mutableStateOf<Road?>(null)
+        private set
+    var previewError by mutableStateOf<String?>(null)
+        private set
+    private var previewJob: Job? = null
+    /** The last route fetched, so planning straight after doesn't ask for it twice. */
+    private var fetched: Triple<String, Long, Road>? = null
+
+    /** To about a hundred metres, so a wandering position doesn't count as a new trip. */
+    private fun routeKey(a: Pair<Double, Double>, b: Pair<Double, Double>) =
+        "%.3f,%.3f,%.3f,%.3f,%b".format(java.util.Locale.US, a.first, a.second, b.first, b.second, store.googleKey != null)
+
+    private suspend fun route(a: Pair<Double, Double>, b: Pair<Double, Double>): Road {
+        val key = routeKey(a, b)
+        fetched?.let { (k, at, road) -> if (k == key && System.currentTimeMillis() - at < ROUTE_FRESH_MS) return road }
+        val road = store.googleKey?.let { GoogleTrip(it, identity) }?.road(a, b) ?: TripServices().road(a, b)
+        fetched = Triple(key, System.currentTimeMillis(), road)
+        return road
+    }
+
+    /** Where the trip starts, or null until the phone is found. */
+    val origin: Pair<Double, Double>? get() = start?.let { it.lat to it.lon } ?: here
+
+    /** What the preview depends on; it changes when the map should ask for a new route. */
+    val previewKey: String?
+        get() {
+            val a = origin ?: return null
+            val b = destination ?: return null
+            return routeKey(a, b.lat to b.lon)
+        }
+
+    fun showPreview() {
+        previewJob?.cancel()
+        previewError = null
+        val a = origin
+        val b = destination
+        if (a == null || b == null) {
+            preview = null
+            return
+        }
+        previewJob = scope.launch {
+            preview = try {
+                route(a, b.lat to b.lon)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiException) {
+                previewError = e.message
+                null
+            } catch (e: Exception) {
+                previewError = "Couldn't get the route. Check your connection."
+                null
+            }
+        }
+    }
 
     var choices by mutableStateOf(TripChoices(store.tripReserve, store.tripTo80, store.tripMinKw, store.tripSkip))
         private set
@@ -176,7 +241,7 @@ class TripModel(
             try {
                 val services = TripServices()
                 val google = store.googleKey?.let { GoogleTrip(it, identity) }
-                val road = google?.road(origin, to.lat to to.lon) ?: services.road(origin, to.lat to to.lon)
+                val road = route(origin, to.lat to to.lon)
                 if (road.miles < 0.2) throw ApiException(null, "Start and destination are the same place.")
                 if (road.miles > 3000) throw ApiException(null, "That's too far to plan in one go. Try it in two parts.")
                 val marks = TripMath.sample(road, 100)

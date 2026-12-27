@@ -116,15 +116,26 @@ fun TripPlannerScreen(vm: MainViewModel, onBack: () -> Unit, onChargers: () -> U
     }
 
     val plan = trip.plan
-    val back = { if (plan != null) trip.edit() else onBack() }
-    androidx.activity.compose.BackHandler(enabled = plan != null) { trip.edit() }
+    fun goBack() {
+        when {
+            plan != null -> trip.edit()
+            trip.choosing -> { trip.edit(); trip.choosing = false }
+            else -> onBack()
+        }
+    }
+    androidx.activity.compose.BackHandler(enabled = plan != null || trip.choosing) { goBack() }
+    val step = if (plan != null) 2 else if (trip.choosing) 1 else 0
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(if (plan != null) "Your trip" else "Plan a trip", back)
+        ScreenHeader(listOf("Plan a trip", "Charging options", "Your trip")[step], ::goBack)
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 120.dp),
+            Modifier.fillMaxSize().verticalScroll(androidx.compose.runtime.key(step) { rememberScrollState() }).padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 120.dp),
         ) {
-            if (plan == null) TripForm(vm, trip, ::findMe) else TripResult(vm, trip, plan, onChargers)
+            when {
+                plan != null -> TripResult(vm, trip, plan, onChargers)
+                trip.choosing -> TripOptions(vm, trip)
+                else -> TripForm(vm, trip, ::findMe)
+            }
         }
     }
 }
@@ -230,6 +241,51 @@ private fun TripForm(vm: MainViewModel, trip: TripModel, findMe: () -> Unit) {
         }
     }
 
+    // The map, straight under the two places. It's squeezed away rather than removed while typing,
+    // since each new Google map counts against the key.
+    LaunchedEffect(trip.previewKey) { trip.showPreview() }
+    TripMap(trip, Modifier.fillMaxWidth().padding(top = if (editing != 0) 0.dp else 10.dp).height(if (editing != 0) 0.dp else 300.dp).clip(MaterialTheme.shapes.extraLarge))
+    if (editing == 0) {
+        trip.preview?.let { road ->
+            val distance = if (vm.units.miles) "${road.miles.roundToInt()} mi" else "${(road.miles * 1.609344).roundToInt()} km"
+            Small("$distance · ${driveTime(road.minutes)} driving", Modifier.padding(top = 8.dp, start = 6.dp))
+        }
+        trip.previewError?.let { Small(it, Modifier.padding(top = 8.dp, start = 6.dp), color = app.alert) }
+    }
+    trip.error?.let { Small(it, Modifier.padding(top = 12.dp), color = app.alert) }
+    Spacer(Modifier.height(16.dp))
+    BigButton("Next: charging options", scheme.primary, scheme.onPrimary, enabled = trip.destination != null) {
+        focus.clearFocus(); editing = 0; trip.choosing = true
+    }
+
+    if (trip.recents.isNotEmpty()) {
+        SectionTitle("Recent")
+        TripCard {
+            trip.recents.forEach { p ->
+                Row(Modifier.fillMaxWidth().clickable { trip.choose(p, isStart = false) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.History, null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                    Text(p.name, Modifier.padding(start = 14.dp), style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+                }
+            }
+        }
+    }
+
+    Small(
+        if (trip.hasGoogleKey) "What you type, and your start and destination, go to Google. Open-Meteo gets points along the route for hills and weather."
+        else "What you type, and your start and destination, go to free OpenStreetMap, Open-Meteo and US charger services. Address data © OpenStreetMap contributors.",
+        Modifier.padding(top = 10.dp, start = 6.dp),
+    )
+    GoogleKeyCard(trip)
+}
+
+/** The second step: how much charge to keep and which chargers to use. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TripOptions(vm: MainViewModel, trip: TripModel) {
+    val scheme = MaterialTheme.colorScheme
+    val app = AppTheme.colors
+    Small("To ${trip.destination?.name.orEmpty()}", Modifier.padding(start = 6.dp))
+
     // Battery
     val st = vm.status?.let { CarStatus.from(it, vm.tempTable) }
     val soc = trip.startSoc ?: st?.battery ?: 80
@@ -252,10 +308,11 @@ private fun TripForm(vm: MainViewModel, trip: TripModel, findMe: () -> Unit) {
             Text("$soc%", style = MaterialTheme.typography.titleMedium)
             IconButton(onClick = { trip.startSoc = (soc + 5).coerceAtMost(100) }) { Icon(Icons.Rounded.Add, "More") }
         }
-        Text("Arrive with at least", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 4.dp))
+        Text("At your destination, arrive with at least", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 4.dp))
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(10, 20, 30, 40).forEach { OptionPill("$it%", choices.reserve == it, { trip.change(choices.copy(reserve = it)) }, Modifier.weight(1f)) }
         }
+        Small("Charging stops along the way may go as low as 10%.")
         Text("Charge at each stop up to", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 4.dp))
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OptionPill("Just enough", !choices.to80, { trip.change(choices.copy(to80 = false)) }, Modifier.weight(1f))
@@ -289,31 +346,37 @@ private fun TripForm(vm: MainViewModel, trip: TripModel, findMe: () -> Unit) {
         }
     }
 
-    if (trip.recents.isNotEmpty()) {
-        SectionTitle("Recent")
-        TripCard {
-            trip.recents.forEach { p ->
-                Row(Modifier.fillMaxWidth().clickable { trip.choose(p, isStart = false) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.History, null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                    Text(p.name, Modifier.padding(start = 14.dp), style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-                }
-            }
-        }
-    }
-
     trip.error?.let { Small(it, Modifier.padding(top = 12.dp), color = app.alert) }
     Spacer(Modifier.height(16.dp))
     BigButton(
         if (trip.loading) "Planning…" else "Plan route",
         scheme.primary, scheme.onPrimary,
         enabled = !trip.loading && trip.destination != null,
-    ) { focus.clearFocus(); editing = 0; trip.make(soc, vm.chargePrices.packKwh, vm.drivingEfficiency()) }
-    Small(
-        if (trip.hasGoogleKey) "What you type, and your start and destination, go to Google. Open-Meteo gets points along the route for hills and weather."
-        else "What you type, and your start and destination, go to free OpenStreetMap, Open-Meteo and US charger services. Address data © OpenStreetMap contributors.",
-        Modifier.padding(top = 10.dp, start = 6.dp),
+    ) { trip.make(soc, vm.chargePrices.packKwh, vm.drivingEfficiency()) }
+}
+
+/** Google's map with a Google key, the free one without, showing the places and the route between them. */
+@Composable
+private fun TripMap(trip: TripModel, modifier: Modifier) {
+    val a = trip.origin
+    val b = trip.destination
+    val road = trip.preview.takeIf { b != null }
+    val line = remember(road) {
+        road?.points?.let { points ->
+            val every = maxOf(1, points.size / 800)
+            points.filterIndexed { i, _ -> i % every == 0 || i == points.lastIndex }
+        }.orEmpty()
+    }
+    val pins = listOfNotNull(
+        a?.let { MapPin("start", it.first, it.second, 2) },
+        b?.let { MapPin("end", it.lat, it.lon, 3) },
     )
-    GoogleKeyCard(trip)
+    val fit = Triple(trip.previewKey, road != null, a != null)
+    val key = trip.googleKey
+    Box(modifier) {
+        if (key != null) GoogleMapView(key, Modifier.fillMaxSize(), pins = pins, line = line, fitKey = fit)
+        else CarMap(car = null, modifier = Modifier.fillMaxSize(), pins = pins, fitKey = fit, line = if (line.isEmpty()) emptyList() else listOf(1 to line))
+    }
 }
 
 /** Where the driver puts their own Google key; without one the free services are used. */
@@ -577,10 +640,10 @@ private fun BatteryGraph(plan: RoutePlan, reserve: Int, miles: Boolean) {
             label("$p%", Offset(left - 5.dp.toPx(), y(p.toDouble()) - 7.dp.toPx()), axis, 1f)
         }
         drawLine(
-            app.alert, Offset(left, y(reserve.toDouble())), Offset(right, y(reserve.toDouble())), 1.dp.toPx(),
+            app.alert, Offset(right - (right - left) * 0.25f, y(reserve.toDouble())), Offset(right, y(reserve.toDouble())), 1.dp.toPx(),
             pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())),
         )
-        label("Your $reserve% minimum", Offset(right, y(reserve.toDouble()) + 1.dp.toPx()), axis.copy(color = app.alert), 1f)
+        label("Arrive with $reserve%+", Offset(right, y(reserve.toDouble()) + 1.dp.toPx()), axis.copy(color = app.alert), 1f)
 
         val path = Path()
         plan.battery.forEachIndexed { i, l ->
@@ -608,7 +671,12 @@ private fun BatteryGraph(plan: RoutePlan, reserve: Int, miles: Boolean) {
                 tag(m, s.leave.toDouble(), 0f, false)
             }
         }
-        plan.battery.lastOrNull()?.let { dot(it.mile, it.soc); tag(it.mile, it.soc, 1f, false) }
+        plan.battery.lastOrNull()?.let { end ->
+            dot(end.mile, end.soc)
+            // A last stop close to the end would sit where the figure goes, so put it underneath.
+            val crowded = plan.stops.lastOrNull()?.let { x(end.mile) - x(it.charger.mile) < 34.dp.toPx() } == true
+            tag(end.mile, end.soc, 1f, crowded)
+        }
 
         val unit = if (miles) "mi" else "km"
         val scale = if (miles) 1.0 else 1.609344

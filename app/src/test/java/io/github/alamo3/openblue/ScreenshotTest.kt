@@ -174,6 +174,12 @@ class ScreenshotTest(private val night: Boolean) {
         val vm = plannerVm(false)
         shot { io.github.alamo3.openblue.ui.TripPlannerScreen(vm, onBack = {}, onChargers = {}) }
     }
+    @Test fun tripChargingOptions() {
+        tall(3200)
+        val vm = plannerVm(false)
+        vm.planner.choosing = true
+        shot { io.github.alamo3.openblue.ui.TripPlannerScreen(vm, onBack = {}, onChargers = {}) }
+    }
     @Test fun tripResult() {
         tall(4200)
         val vm = plannerVm(true)
