@@ -170,6 +170,26 @@ class GoogleTrip(private val key: String, private val app: AppIdentity?) {
             .sortedBy { it.distanceKm }
     }
 
+    /** Places to eat within walking distance of a point, nearest first. */
+    suspend fun eateries(lat: Double, lon: Double): List<Eatery> = parseEateries(
+        post(
+            "https://places.googleapis.com/v1/places:searchNearby",
+            "places.id,places.displayName,places.location,places.types",
+            buildJsonObject {
+                // Every kind a favorite might be; only fast food and favorites are shown.
+                put("includedTypes", JsonArray(listOf("restaurant", "fast_food_restaurant", "sandwich_shop", "meal_takeaway", "cafe", "coffee_shop").map(::JsonPrimitive)))
+                put("maxResultCount", 20)
+                put("rankPreference", "DISTANCE")
+                putJsonObject("locationRestriction") {
+                    putJsonObject("circle") {
+                        putJsonObject("center") { put("latitude", lat); put("longitude", lon) }
+                        put("radius", FoodMath.MAX_MILES * 1609.344)
+                    }
+                }
+            },
+        ),
+    )
+
     companion object {
         private const val NEARBY_MILES = 10.0
 
@@ -213,6 +233,19 @@ class GoogleTrip(private val key: String, private val app: AppIdentity?) {
                     detail = text("secondaryText"),
                 )
             }
+
+        fun parseEateries(root: JsonObject): List<Eatery> = (root["places"] as? JsonArray).orEmpty().mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val at = o["location"] as? JsonObject ?: return@mapNotNull null
+            val types = (o["types"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+            Eatery(
+                placeId = (o["id"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null,
+                name = (((o["displayName"] as? JsonObject)?.get("text")) as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null,
+                lat = (at["latitude"] as? JsonPrimitive)?.doubleOrNull ?: return@mapNotNull null,
+                lon = (at["longitude"] as? JsonPrimitive)?.doubleOrNull ?: return@mapNotNull null,
+                fast = "fast_food_restaurant" in types || "sandwich_shop" in types,
+            )
+        }
 
         /** [fastOnly] leaves out every plug the car can't fast charge from; otherwise Level 2 counts too. */
         fun parseChargers(root: JsonObject, fastOnly: Boolean = true): List<Station> =

@@ -252,6 +252,16 @@ class SecureStore(private val prefs: SharedPreferences) {
     var tripBackup: Set<String>
         get() = read("tripBackup")?.split(',')?.filter { it.isNotEmpty() }?.toSet().orEmpty()
         set(v) = write("tripBackup", v.joinToString(",").ifEmpty { null })
+    var tripFoodFirst: Boolean
+        get() = prefs.getBoolean("tripFoodFirst", false)
+        set(v) = prefs.edit().putBoolean("tripFoodFirst", v).apply()
+    var tripFoodExtra: Int
+        get() = prefs.getInt("tripFoodExtra", 20)
+        set(v) = prefs.edit().putInt("tripFoodExtra", v).apply()
+    /** Restaurants the driver would like to charge near, as typed. */
+    var tripFavorites: List<String>
+        get() = read("tripFavorites")?.split('\n')?.filter { it.isNotEmpty() }.orEmpty()
+        set(v) = write("tripFavorites", v.joinToString("\n").ifEmpty { null })
     var tripBackupSaves: Int
         get() = prefs.getInt("tripBackupSaves", 20)
         set(v) = prefs.edit().putInt("tripBackupSaves", v).apply()

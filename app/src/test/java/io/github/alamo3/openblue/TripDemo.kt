@@ -2,6 +2,7 @@ package io.github.alamo3.openblue
 
 import io.github.alamo3.openblue.api.Charger
 import io.github.alamo3.openblue.api.Connector
+import io.github.alamo3.openblue.api.Food
 import io.github.alamo3.openblue.api.Road
 import io.github.alamo3.openblue.api.RoutePlan
 import io.github.alamo3.openblue.api.Station
@@ -26,6 +27,13 @@ object TripDemo {
     )
 
     val stations = listOf(station("Silverthorne", "Electrify America", 350.0, 39.63, -106.07))
+
+    /** The same plan with made-up food by its stop. */
+    fun withFood(): RoutePlan = plan().copy(
+        food = mapOf("Silverthorne" to listOf(Food("a", "Culver's", 0.11, true), Food("b", "Example Burger", 0.2, false))),
+        swapped = mapOf("Silverthorne" to "Fast charger Example"),
+        foodAdds = 8,
+    )
 
     fun plan(start: Int = 72, choices: TripChoices = TripChoices(), list: List<Station> = stations): RoutePlan =
         TripMath.plan(road, heights, TripMath.place(road, list), start, choices, 84.0, 3.2, 28.0)

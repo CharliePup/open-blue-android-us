@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.alamo3.openblue.api.AfdcClient
 import io.github.alamo3.openblue.api.ApiException
+import io.github.alamo3.openblue.api.Eatery
+import io.github.alamo3.openblue.api.FoodMath
 import io.github.alamo3.openblue.api.GoogleTrip
 import io.github.alamo3.openblue.api.Road
 import io.github.alamo3.openblue.api.RoutePlan
@@ -113,8 +115,38 @@ class TripModel(
         }
     }
 
-    var choices by mutableStateOf(TripChoices(store.tripReserve, store.tripTo80, store.tripMinKw, store.tripSkip, store.tripBackup, store.tripBackupSaves))
+    var choices by mutableStateOf(
+        TripChoices(store.tripReserve, store.tripTo80, store.tripMinKw, store.tripSkip, store.tripBackup, store.tripBackupSaves, store.tripFoodFirst, store.tripFoodExtra),
+    )
         private set
+
+    var favorites by mutableStateOf(store.tripFavorites)
+        private set
+    /** Whether the list of favorites is on screen. */
+    var editingFavorites by mutableStateOf(false)
+
+    fun addFavorite(name: String) {
+        val clean = name.replace('\n', ' ').trim().take(40)
+        if (clean.isEmpty() || favorites.any { it.equals(clean, ignoreCase = true) }) return
+        favorites = favorites + clean
+        store.tripFavorites = favorites
+    }
+
+    fun removeFavorite(name: String) {
+        favorites = favorites - name
+        store.tripFavorites = favorites
+    }
+
+    /** When to leave, if not now. */
+    var departAt by mutableStateOf<Long?>(null)
+    /** When the plan on screen sets off. */
+    var departs by mutableStateOf(0L)
+        private set
+    /** Why the food couldn't be looked up, if it couldn't. */
+    var foodError by mutableStateOf<String?>(null)
+        private set
+    /** What Google listed near each charger, so planning again doesn't ask twice. Never saved. */
+    private val eateries = HashMap<String, List<Eatery>>()
     var plan by mutableStateOf<RoutePlan?>(null)
         private set
     var loading by mutableStateOf(false)
@@ -208,6 +240,8 @@ class TripModel(
         store.tripSkip = next.skip
         store.tripBackup = next.backup
         store.tripBackupSaves = next.backupSaves
+        store.tripFoodFirst = next.foodFirst
+        store.tripFoodExtra = next.foodExtra
     }
 
     fun swap() {
@@ -256,7 +290,26 @@ class TripModel(
                 fromGoogle = google != null
                 seenNetworks = stations.filter { google == null && it.isDc }.mapNotNull { it.network }.distinct()
                 from = start?.let { origin }
-                plan = TripMath.plan(road, heights, TripMath.place(road, stations), startCharge, asked, packKwh, milesPerKwh, temp)
+                val placed = TripMath.place(road, stations)
+                var made = TripMath.plan(road, heights, placed, startCharge, asked, packKwh, milesPerKwh, temp)
+                foodError = null
+                // Food comes only with Google: it takes a search for each charger looked at.
+                if (google != null) {
+                    val favorite = favorites
+                    suspend fun eats(s: Station) = FoodMath.near(s, eateries.getOrPut(s.id) { google.eateries(s.lat, s.lon) }, favorite)
+                    try {
+                        if (asked.foodFirst) {
+                            made = TripMath.preferFood(made, placed, heights, startCharge, asked, packKwh, milesPerKwh, temp, favorite.isNotEmpty()) { eats(it) }
+                        }
+                        made = made.copy(food = made.stops.associate { it.charger.station.id to eats(it.charger.station) })
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        foodError = "Couldn't look up food near the stops. ${(e as? ApiException)?.message.orEmpty()}".trim()
+                    }
+                }
+                departs = departAt?.takeIf { it > System.currentTimeMillis() } ?: System.currentTimeMillis()
+                plan = made
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiException) {
@@ -280,7 +333,8 @@ class TripModel(
     }
 
     /** Screenshots and tests: a finished plan without any service. */
-    fun show(result: RoutePlan, to: MainViewModel.Place, origin: Pair<Double, Double>, google: Boolean = false) {
+    fun show(result: RoutePlan, to: MainViewModel.Place, origin: Pair<Double, Double>, google: Boolean = false, leaving: Long = System.currentTimeMillis()) {
+        departs = leaving
         fromGoogle = google
         here = origin
         destination = to

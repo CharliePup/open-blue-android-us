@@ -189,7 +189,22 @@ class ScreenshotTest(private val night: Boolean) {
     @Test fun tripGoogle() {
         tall(4200)
         val vm = demoVm()
-        vm.planner.show(TripDemo.plan(), MainViewModel.Place("Glenwood Springs", "Colorado", 39.55, -107.32), 39.74 to -104.99, google = true)
+        vm.planner.show(TripDemo.withFood(), MainViewModel.Place("Glenwood Springs", "Colorado", 39.55, -107.32), 39.74 to -104.99, google = true, leaving = 1_798_383_600_000)
+        shot { io.github.alamo3.openblue.ui.TripPlannerScreen(vm, onBack = {}, onChargers = {}) }
+    }
+    @Test fun tripFavorites() {
+        val vm = plannerVm(false)
+        listOf("Culver's", "Chick-fil-A", "Cook Out").forEach(vm.planner::addFavorite)
+        vm.planner.editingFavorites = true
+        shot { io.github.alamo3.openblue.ui.TripPlannerScreen(vm, onBack = {}, onChargers = {}) }
+    }
+    @Test fun tripFoodOptions() {
+        tall(3600)
+        val vm = plannerVm(false)
+        vm.planner.saveGoogleKey("demo-key")
+        listOf("Culver's", "Chick-fil-A").forEach(vm.planner::addFavorite)
+        vm.planner.change(vm.planner.choices.copy(foodFirst = true))
+        vm.planner.choosing = true
         shot { io.github.alamo3.openblue.ui.TripPlannerScreen(vm, onBack = {}, onChargers = {}) }
     }
     @Test fun chargeHistory() = demoVm().let { vm -> vm.showDemoCharging(); shot { ChargeHistoryScreen(vm, onBack = {}) } }

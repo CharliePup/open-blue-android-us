@@ -48,6 +48,12 @@ data class RoutePlan(
     val problem: String? = null,
     /** Why a backup network is among the stops. */
     val backupNote: String? = null,
+    /** What there is to eat near each stop, by charger; a stop missing here wasn't looked up. */
+    val food: Map<String, List<Food>> = emptyMap(),
+    /** Stops changed for the food: the new charger's id, and the name of the one it replaced. */
+    val swapped: Map<String, String> = emptyMap(),
+    /** Minutes those changes add to the trip. */
+    val foodAdds: Int = 0,
 )
 
 data class TripChoices(
@@ -59,6 +65,10 @@ data class TripChoices(
     val backup: Set<String> = emptySet(),
     /** Minutes each stop on a backup network has to save to be worth it. */
     val backupSaves: Int = 20,
+    /** Pick chargers with food in walking distance, */
+    val foodFirst: Boolean = false,
+    /** when a change of charger adds no more than this many minutes. */
+    val foodExtra: Int = 20,
 )
 
 /**
@@ -184,6 +194,83 @@ object TripMath {
         return minutes.roundToInt()
     }
 
+    /** Minutes the stops add: charging, pulling in and plugging in, and getting off the route and back. */
+    fun stopMinutes(p: RoutePlan) = p.stops.sumOf { it.minutes + STOP_MINUTES + detourMinutes(it) }
+
+    fun detourMinutes(s: PlannedStop) = (s.charger.offMiles * OFF_MILE_MINUTES).roundToInt()
+
+    /** Chargers tried at each stop when looking for better food; each costs a Google search. */
+    private const val FOOD_TRIES = 3
+
+    /**
+     * Changes stops of [base] to chargers with a favorite (or else any fast food) within walking
+     * distance, where the change adds no more than [TripChoices.foodExtra] minutes. A favorite
+     * beats other food. [eats] looks up what's near one charger.
+     */
+    suspend fun preferFood(
+        base: RoutePlan,
+        chargers: List<RouteCharger>,
+        heights: List<Pair<Double, Double>>,
+        startSoc: Int,
+        choices: TripChoices,
+        packKwh: Double,
+        milesPerKwh: Double,
+        tempF: Double?,
+        anyFavorites: Boolean,
+        eats: suspend (Station) -> List<Food>,
+    ): RoutePlan {
+        val backup = choices.backup - choices.skip
+        fun isBackup(c: RouteCharger) = networkKey(c.station.network) in backup
+        val others = chargers.filterNot(::isBackup)
+        // Backup networks the plan already needed stay available; food alone never brings one in.
+        val list = (others + base.stops.map { it.charger }.filter(::isBackup)).sortedBy { it.mile }
+        val best = if (anyFavorites) 2 else 1
+        var current = base
+        val pins = HashMap<Int, RouteCharger>()
+        val swapped = LinkedHashMap<String, String>()
+        var k = 0
+        while (k < current.stops.size) {
+            val stop = current.stops[k].charger
+            val score = FoodMath.score(eats(stop.station))
+            var chosen: Pair<RoutePlan, RouteCharger>? = null
+            var chosenScore = score
+            if (score < best) {
+                val after = if (k == 0) 0.0 else current.stops[k - 1].charger.mile
+                val near = mutableListOf(stop)
+                others.filter { allowed(it.station, choices) && it.mile > after + 5 && it.mile in (stop.mile - 40)..(stop.mile + 25) }
+                    .sortedBy { kotlin.math.abs(it.mile - stop.mile) + it.offMiles * 6 }
+                    .forEach { c ->
+                        // Chargers side by side share their food; don't pay to look twice.
+                        if (near.size <= FOOD_TRIES && near.none { milesBetween(it.station.lat to it.station.lon, c.station.lat to c.station.lon) < 0.2 }) near += c
+                    }
+                for (c in near.drop(1)) {
+                    val found = FoodMath.score(eats(c.station))
+                    if (found <= score || found < chosenScore) continue
+                    val trial = planWith(road = base.road, heights = heights, chargers = list.filterNot { it.station.id == c.station.id } + c,
+                        startSoc = startSoc, choices = choices, packKwh = packKwh, milesPerKwh = milesPerKwh, tempF = tempF, pins = pins + (k to c))
+                    if (trial.stops.getOrNull(k)?.charger?.station?.id != c.station.id) continue
+                    if (trial.problem != null && current.problem == null) continue
+                    if (stopMinutes(trial) - stopMinutes(current) > choices.foodExtra) continue
+                    val so = chosen
+                    if (so == null || found > chosenScore || stopMinutes(trial) < stopMinutes(so.first)) {
+                        chosen = trial to c
+                        chosenScore = found
+                    }
+                }
+            }
+            val change = chosen
+            if (change != null) {
+                current = change.first
+                pins[k] = change.second
+                swapped[change.second.station.id] = stop.station.name
+            } else {
+                pins[k] = stop
+            }
+            k++
+        }
+        return current.copy(backupNote = base.backupNote, swapped = swapped, foodAdds = stopMinutes(current) - stopMinutes(base))
+    }
+
     /**
      * Builds the plan, keeping off backup networks unless the trip can't be made without them or
      * each stop on one saves [TripChoices.backupSaves] minutes.
@@ -204,7 +291,7 @@ object TripMath {
         if (backup.isEmpty()) return run(chargers, choices.skip)
 
         fun isBackup(c: RouteCharger) = networkKey(c.station.network) in backup
-        fun minutes(p: RoutePlan) = p.stops.sumOf { it.minutes + STOP_MINUTES + (it.charger.offMiles * OFF_MILE_MINUTES).roundToInt() }
+        fun minutes(p: RoutePlan) = stopMinutes(p)
         val without = run(chargers, choices.skip + backup)
         val every = run(chargers, choices.skip)
         // Also try letting in just one backup charger at a time: one may be worth it where several aren't.
@@ -234,6 +321,8 @@ object TripMath {
         packKwh: Double,
         milesPerKwh: Double,
         tempF: Double?,
+        /** Chargers to use for particular stops (by stop number), when in reach. */
+        pins: Map<Int, RouteCharger> = emptyMap(),
     ): RoutePlan {
         val highway = highwayPct(road)
         val weather = weatherPct(tempF)
@@ -306,7 +395,8 @@ object TripMath {
             }
             // Far along, quick, and close to the road.
             val furthest = reach.maxOf { it.mile }
-            val next = reach.filter { it.mile >= furthest - max(25.0, (furthest - mile) * 0.25) }
+            val pinned = pins[stops.size]?.let { p -> reach.firstOrNull { it.station.id == p.station.id } }
+            val next = pinned ?: reach.filter { it.mile >= furthest - max(25.0, (furthest - mile) * 0.25) }
                 .maxBy { it.mile - mile + min(it.station.maxKw ?: 50.0, 250.0) / 8 - it.offMiles * 6 }
             val arrive = soc - spend(mile, next.mile, off, next.offMiles)
             val finish = needToEnd(next.mile, next.offMiles) + choices.reserve + 3

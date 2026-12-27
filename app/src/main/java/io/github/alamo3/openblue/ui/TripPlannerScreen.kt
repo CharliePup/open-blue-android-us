@@ -34,6 +34,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Remove
@@ -119,20 +120,22 @@ fun TripPlannerScreen(vm: MainViewModel, onBack: () -> Unit, onChargers: () -> U
     val plan = trip.plan
     fun goBack() {
         when {
+            trip.editingFavorites -> trip.editingFavorites = false
             plan != null -> trip.edit()
             trip.choosing -> { trip.edit(); trip.choosing = false }
             else -> onBack()
         }
     }
-    androidx.activity.compose.BackHandler(enabled = plan != null || trip.choosing) { goBack() }
-    val step = if (plan != null) 2 else if (trip.choosing) 1 else 0
+    androidx.activity.compose.BackHandler(enabled = plan != null || trip.choosing || trip.editingFavorites) { goBack() }
+    val step = if (trip.editingFavorites) 3 else if (plan != null) 2 else if (trip.choosing) 1 else 0
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(listOf("Plan a trip", "Charging options", "Your trip")[step], ::goBack)
+        ScreenHeader(listOf("Plan a trip", "Charging options", "Your trip", "Favorite food")[step], ::goBack)
         Column(
             Modifier.fillMaxSize().verticalScroll(androidx.compose.runtime.key(step) { rememberScrollState() }).padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 120.dp),
         ) {
             when {
+                trip.editingFavorites -> Favorites(trip)
                 plan != null -> TripResult(vm, trip, plan, onChargers)
                 trip.choosing -> TripOptions(vm, trip)
                 else -> TripForm(vm, trip, ::findMe)
@@ -298,6 +301,7 @@ private fun TripOptions(vm: MainViewModel, trip: TripModel) {
             Text("$soc%", style = MaterialTheme.typography.titleMedium)
             IconButton(onClick = { trip.startSoc = (soc + 5).coerceAtMost(100) }) { Icon(Icons.Rounded.Add, "More") }
         }
+        LeaveAt(trip)
         Text("At your destination, arrive with at least", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 4.dp))
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(10, 20, 30, 40).forEach { OptionPill("$it%", choices.reserve == it, { trip.change(choices.copy(reserve = it)) }, Modifier.weight(1f)) }
@@ -352,6 +356,8 @@ private fun TripOptions(vm: MainViewModel, trip: TripModel) {
             Small("Backups are also used when nothing else gets you there.", Modifier.padding(bottom = 8.dp))
         }
     }
+
+    FoodOptions(trip)
 
     trip.error?.let { Small(it, Modifier.padding(top = 12.dp), color = app.alert) }
     Spacer(Modifier.height(16.dp))
@@ -449,6 +455,128 @@ private fun NetworkChip(label: String, used: Boolean, backup: Boolean, onClick: 
     )
 }
 
+/** The time of day, with the weekday when it isn't the day the trip starts. */
+private fun clock(at: Long, from: Long): String {
+    val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(at))
+    val day = java.text.SimpleDateFormat("yyyyDDD", java.util.Locale.US)
+    return if (day.format(java.util.Date(at)) == day.format(java.util.Date(from))) time
+    else "${java.text.SimpleDateFormat("EEE", java.util.Locale.getDefault()).format(java.util.Date(at))} $time"
+}
+
+/** Leave now, or at a time picked here (tomorrow's, if that time has passed today). */
+@Composable
+private fun LeaveAt(trip: TripModel) {
+    val context = LocalContext.current
+    val now = System.currentTimeMillis()
+    val set = trip.departAt?.takeIf { it > now }
+    fun pick() {
+        val c = java.util.Calendar.getInstance().apply { set?.let { timeInMillis = it } }
+        android.app.TimePickerDialog(
+            context,
+            { _, hour, minute ->
+                val t = java.util.Calendar.getInstance().apply {
+                    set(java.util.Calendar.HOUR_OF_DAY, hour)
+                    set(java.util.Calendar.MINUTE, minute)
+                    set(java.util.Calendar.SECOND, 0)
+                    if (timeInMillis < System.currentTimeMillis() - 60_000) add(java.util.Calendar.DAY_OF_YEAR, 1)
+                }
+                trip.departAt = t.timeInMillis
+            },
+            c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE), android.text.format.DateFormat.is24HourFormat(context),
+        ).show()
+    }
+    Text("Leaving at", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 4.dp))
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OptionPill("Now", set == null, { trip.departAt = null }, Modifier.weight(1f))
+        OptionPill(set?.let { clock(it, now) } ?: "Pick a time", set != null, { pick() }, Modifier.weight(1f))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FoodOptions(trip: TripModel) {
+    val scheme = MaterialTheme.colorScheme
+    val choices = trip.choices
+    SectionTitle("Food")
+    TripCard {
+        if (!trip.hasGoogleKey) {
+            Small("Add your Google key on the first screen to see fast food near each stop.", Modifier.padding(vertical = 8.dp))
+            return@TripCard
+        }
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text("Prefer food nearby", style = MaterialTheme.typography.bodyLarge)
+                Small("Choose chargers with fast food within a quarter mile.")
+            }
+            androidx.compose.material3.Switch(choices.foodFirst, { trip.change(choices.copy(foodFirst = it)) })
+        }
+        if (choices.foodFirst) {
+            Text("If it adds no more than", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 4.dp))
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(10, 20, 30).forEach { min ->
+                    OptionPill("$min min", choices.foodExtra == min, { trip.change(choices.copy(foodExtra = min)) }, Modifier.weight(1f))
+                }
+            }
+        }
+        if (trip.favorites.isNotEmpty()) {
+            Text("Your favorites", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 4.dp))
+            FlowRow(
+                Modifier.padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                trip.favorites.forEach {
+                    Text(
+                        "\u2605 $it",
+                        Modifier.clip(CircleShape).background(scheme.primary).padding(horizontal = 14.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.labelLarge, color = scheme.onPrimary,
+                    )
+                }
+            }
+        }
+        Text(
+            "Edit favorites",
+            Modifier.fillMaxWidth().clickable { trip.editingFavorites = true }.padding(vertical = 12.dp),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        if (choices.foodFirst && trip.favorites.isNotEmpty()) {
+            Small("A charger near a favorite is picked first, if it fits your time limit.", Modifier.padding(bottom = 8.dp))
+        }
+    }
+}
+
+/** The restaurants to charge near when possible. */
+@Composable
+private fun Favorites(trip: TripModel) {
+    var name by remember { mutableStateOf("") }
+    fun add() {
+        trip.addFavorite(name)
+        name = ""
+    }
+    OutlinedTextField(
+        value = name,
+        onValueChange = { name = it },
+        label = { Text("Add a restaurant") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { add() }),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Spacer(Modifier.height(10.dp))
+    BigButton("Add", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, enabled = name.isNotBlank()) { add() }
+    SectionTitle("Your favorites")
+    TripCard {
+        if (trip.favorites.isEmpty()) Small("None yet.", Modifier.padding(vertical = 10.dp))
+        trip.favorites.forEach {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("\u2605 $it", Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyLarge)
+                IconButton(onClick = { trip.removeFavorite(it) }) { Icon(Icons.Rounded.Close, "Remove $it") }
+            }
+        }
+    }
+    Small("All favorites count equally. Your list stays on this phone and in your backups.", Modifier.padding(top = 10.dp, start = 6.dp))
+}
+
 private fun driveTime(minutes: Double): String {
     val m = minutes.roundToInt()
     return if (m < 60) "$m min" else "${m / 60} h ${"%02d".format(m % 60)}"
@@ -500,10 +628,12 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
     }
 
     val charging = plan.stops.sumOf { it.minutes }
+    val driving = plan.road.minutes + plan.stops.sumOf { TripMath.detourMinutes(it) }
+    fun at(minutes: Double) = clock(trip.departs + (minutes * 60_000).toLong(), trip.departs)
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Stat("Total time", driveTime(plan.road.minutes + charging), Modifier.weight(1f))
-            Stat("Driving", driveTime(plan.road.minutes), Modifier.weight(1f))
+            Stat("Total time", driveTime(driving + charging), Modifier.weight(1f))
+            Stat("Driving", driveTime(driving), Modifier.weight(1f))
             Stat("Charging", if (plan.stops.isEmpty()) "None" else driveTime(charging.toDouble()), Modifier.weight(1f), if (plan.stops.isEmpty()) scheme.onSurface else app.heat)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -541,6 +671,17 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
     }
     mapsButton()
 
+    if (plan.swapped.isNotEmpty()) {
+        val n = plan.swapped.size
+        Text(
+            "$n ${if (n == 1) "stop" else "stops"} changed so you can eat there \u00b7 " +
+                if (plan.foodAdds > 0) "adds about ${plan.foodAdds} min" else "no extra time",
+            Modifier.fillMaxWidth().padding(top = 10.dp).clip(MaterialTheme.shapes.large).background(app.charge.copy(alpha = 0.16f)).padding(14.dp),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+    trip.foodError?.let { Small(it, Modifier.padding(top = 10.dp, start = 6.dp), color = app.warn) }
+
     SectionTitle("Stops")
     TripCard {
         if (trip.fromGoogle) {
@@ -552,9 +693,14 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
                 textAlign = androidx.compose.ui.text.style.TextAlign.End,
             )
         }
-        StopRow({ Marker(true) }, trip.start?.name ?: if (trip.hereIsCar) "Where the car is" else "Current location", "Leave with ${plan.battery.firstOrNull()?.soc?.roundToInt() ?: 0}%")
+        StopRow({ Marker(true) }, trip.start?.name ?: if (trip.hereIsCar) "Where the car is" else "Current location", "Leave with ${plan.battery.firstOrNull()?.soc?.roundToInt() ?: 0}%", "Leave ${at(0.0)}")
+        var spent = 0
         plan.stops.forEach { s ->
             val st = s.charger.station
+            // Driving to here, any detours, and the charging before it.
+            spent += TripMath.detourMinutes(s)
+            val arrives = plan.road.minutes * s.charger.mile / plan.road.miles + spent
+            spent += s.minutes
             StopRow(
                 { Icon(Icons.Rounded.Bolt, null, tint = app.heat, modifier = Modifier.size(18.dp)) },
                 st.name,
@@ -565,9 +711,13 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
                     st.available?.let { free -> st.total?.let { "$free of $it plugs free when planned" } },
                     "Check that this Tesla site takes other cars.".takeIf { TripMath.networkKey(st.network) == "tesla" },
                 ).joinToString("\n"),
-            )
+                "Arrive ${at(arrives)} \u00b7 leave ${at(arrives + s.minutes)}",
+            ) {
+                plan.swapped[st.id]?.let { Small("Instead of $it") }
+                plan.food[st.id]?.let { StopFood(it, miles) }
+            }
         }
-        StopRow({ Marker(false) }, to.name, "Arrive with ${plan.arrive}%")
+        StopRow({ Marker(false) }, to.name, "Arrive with ${plan.arrive}%", "Arrive ${at(driving + charging)}")
     }
 
     if (trip.noKey) {
@@ -603,12 +753,42 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
 }
 
 @Composable
-private fun StopRow(mark: @Composable () -> Unit, title: String, detail: String) {
+private fun StopRow(mark: @Composable () -> Unit, title: String, detail: String, times: String, extra: @Composable ColumnScope.() -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
         Box(Modifier.width(20.dp).padding(top = 3.dp), contentAlignment = Alignment.TopCenter) { mark() }
         Column(Modifier.padding(start = 12.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             Small(detail)
+            Text(times, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            extra()
+        }
+    }
+}
+
+/** What's in walking distance of a stop; a tap opens the place in Google Maps. */
+@Composable
+private fun StopFood(food: List<io.github.alamo3.openblue.api.Food>, miles: Boolean) {
+    val context = LocalContext.current
+    if (food.isEmpty()) {
+        Small("No fast food within ${if (miles) "0.25 mi" else "400 m"}", Modifier.padding(top = 4.dp))
+        return
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(top = 8.dp).clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 12.dp, vertical = 4.dp),
+    ) {
+        food.take(3).forEach { f ->
+            val far = if (miles) "%.2f mi".format(f.miles) else "${(f.miles * 1609.344).roundToInt()} m"
+            Row(
+                Modifier.fillMaxWidth().clickable {
+                    val url = "https://www.google.com/maps/search/?api=1&query=${Uri.encode(f.name)}&query_place_id=${f.placeId}"
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                }.padding(vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(if (f.favorite) "${f.name} \u2605" else f.name, Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                Small("$far \u00b7 ${f.walkMinutes} min walk", color = AppTheme.colors.charge)
+            }
         }
     }
 }
