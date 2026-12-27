@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,7 +34,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Remove
@@ -244,8 +245,9 @@ private fun TripForm(vm: MainViewModel, trip: TripModel, findMe: () -> Unit) {
     // The map, straight under the two places. It's squeezed away rather than removed while typing,
     // since each new Google map counts against the key.
     LaunchedEffect(trip.previewKey) { trip.showPreview() }
-    TripMap(trip, Modifier.fillMaxWidth().padding(top = if (editing != 0) 0.dp else 10.dp).height(if (editing != 0) 0.dp else 300.dp).clip(MaterialTheme.shapes.extraLarge))
-    if (editing == 0) {
+    val searching = editing != 0 && (query.isNotBlank() || WindowInsets.isImeVisible)
+    TripMap(trip, Modifier.fillMaxWidth().padding(top = if (searching) 0.dp else 10.dp).height(if (searching) 0.dp else 300.dp).clip(MaterialTheme.shapes.extraLarge))
+    if (!searching) {
         trip.preview?.let { road ->
             val distance = if (vm.units.miles) "${road.miles.roundToInt()} mi" else "${(road.miles * 1.609344).roundToInt()} km"
             Small("$distance · ${driveTime(road.minutes)} driving", Modifier.padding(top = 8.dp, start = 6.dp))
@@ -256,18 +258,6 @@ private fun TripForm(vm: MainViewModel, trip: TripModel, findMe: () -> Unit) {
     Spacer(Modifier.height(16.dp))
     BigButton("Next: charging options", scheme.primary, scheme.onPrimary, enabled = trip.destination != null) {
         focus.clearFocus(); editing = 0; trip.choosing = true
-    }
-
-    if (trip.recents.isNotEmpty()) {
-        SectionTitle("Recent")
-        TripCard {
-            trip.recents.forEach { p ->
-                Row(Modifier.fillMaxWidth().clickable { trip.choose(p, isStart = false) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.History, null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                    Text(p.name, Modifier.padding(start = 14.dp), style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-                }
-            }
-        }
     }
 
     Small(
