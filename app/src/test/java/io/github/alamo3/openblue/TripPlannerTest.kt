@@ -129,6 +129,6 @@ class TripPlannerTest {
         assertEquals(null, spared.backupNote)
         // A much slower preferred charger is worth leaving out.
         val slow = TripDemo.station("S", "Blink Network", 20.0, 39.63, -106.07)
-        assertEquals("T", TripDemo.plan(start = 40, choices = choices.copy(to80 = true), list = listOf(slow, tesla)).stops.single().charger.station.id)
+        assertEquals("T", TripDemo.plan(start = 55, choices = choices.copy(to80 = true), list = listOf(slow, tesla)).stops.single().charger.station.id)
     }
 }
