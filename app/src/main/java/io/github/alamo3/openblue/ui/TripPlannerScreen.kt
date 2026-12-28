@@ -724,7 +724,11 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
                 st.name,
                 listOfNotNull(
                     "${distance(s.charger.mile)} in · arrive ${s.arrive}%, charge to ${s.leave}%",
-                    listOfNotNull("About ${s.minutes} min", st.network?.let { TripMath.networkLabel(it) }, st.maxKw?.let { "up to ${it.roundToInt()} kW" }).joinToString(" · "),
+                    listOfNotNull(
+                        "About ${s.minutes} min" + (s.peakKw?.let { " at up to ${it.roundToInt()} kW" } ?: ""),
+                        st.network?.let { TripMath.networkLabel(it) },
+                        st.maxKw?.let { "${it.roundToInt()} kW charger" },
+                    ).joinToString(" · "),
                     st.address,
                     st.available?.let { free -> st.total?.let { "$free of $it plugs free when planned" } },
                     "Check that this Tesla site takes other cars.".takeIf { TripMath.networkKey(st.network) == "tesla" },
