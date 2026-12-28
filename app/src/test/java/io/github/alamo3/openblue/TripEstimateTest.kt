@@ -128,3 +128,35 @@ class TripEstimateTest {
         assertNull(TripCost.of(TripDemo.plan(start = 100), 84.0, listOf(0.5), 0.2))
     }
 }
+
+class StaysTest {
+    private val road = Road((0..60).map { 35.0 to -100.0 + it * 0.1754 }, 600.0, 540.0, legs = listOf(300.0, 300.0))
+    private val chargers = TripMath.place(road, (1..14).map { TripDemo.station("S$it", "Electrify America", 350.0, 35.0, -100.0 + it * 40 / 600.0 * 60 * 0.1754) })
+
+    @Test fun aNightsChargeStartsTheNextDayFull() {
+        val stay = io.github.alamo3.openblue.api.Stay(road.waypointMiles.single(), "Hotel", 90)
+        val without = TripMath.plan(road, emptyList(), chargers, 90, TripChoices(), 84.0, 3.2, 70.0)
+        val with = TripMath.plan(road, emptyList(), chargers, 90, TripChoices(), 84.0, 3.2, 70.0, stays = listOf(stay))
+        assertEquals(300.0, road.waypointMiles.single(), 0.0)
+        val night = with.overnights.single()
+        assertEquals(90, night.leave)
+        assertTrue(night.arrive >= 15)
+        assertTrue(with.stops.size < without.stops.size)
+        assertTrue(with.battery.any { it.mile == 300.0 && it.soc >= 89.0 })
+    }
+
+    @Test fun chargingAtTheEndLetsTheLastLegEndLower() {
+        val short = Road((0..20).map { 35.0 to -100.0 + it * 0.0877 }, 100.0, 95.0)
+        val low = TripMath.plan(short, emptyList(), emptyList(), 60, TripChoices(reserve = 20, chargeAtEnd = true), 84.0, 3.2, 70.0)
+        val strict = TripMath.plan(short, emptyList(), emptyList(), 60, TripChoices(reserve = 20), 84.0, 3.2, 70.0)
+        assertTrue(low.problem == null && strict.problem != null)
+    }
+
+    @Test fun readsLegsBetweenStopsOnTheWay() {
+        val r = io.github.alamo3.openblue.api.TripServices.parseRoad(
+            Json.parseToJsonElement("""{"routes":[{"distance":32186.88,"duration":1800,"legs":[{"distance":16093.44},{"distance":16093.44}],"geometry":{"coordinates":[[-105.0,39.7],[-105.1,39.8]]}}]}"""),
+        )
+        assertEquals(listOf(10.0, 10.0), r.legs.map { Math.round(it * 1000) / 1000.0 })
+        assertEquals(10.0, r.waypointMiles.single(), 0.001)
+    }
+}

@@ -169,12 +169,13 @@ private fun TripForm(vm: MainViewModel, trip: TripModel, findMe: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val app = AppTheme.colors
     val focus = LocalFocusManager.current
-    /** Which end is being searched for: 0 none, 1 start, 2 destination. */
+    /** Which place is being searched for: 0 none, 1 start, 2 destination, 9 a new stop on the way, 10 and up a stop on the way. */
     var editing by remember { mutableStateOf(0) }
     var query by remember { mutableStateOf("") }
 
     fun pick(p: MainViewModel.Place) {
-        trip.choose(p, isStart = editing == 1)
+        if (editing >= 9) trip.chooseVia(p, if (editing == 9) trip.via.size else editing - 10)
+        else trip.choose(p, isStart = editing == 1)
         editing = 0
         query = ""
         vm.clearPlaces()
@@ -195,7 +196,29 @@ private fun TripForm(vm: MainViewModel, trip: TripModel, findMe: () -> Unit) {
     TripCard {
         Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                listOf(1, 2).forEach { end ->
+                listOf(1, 0, 2).forEach { end ->
+                    if (end == 0) {
+                        trip.via.forEachIndexed { i, v ->
+                            Row(Modifier.fillMaxWidth().clickable { open(10 + i) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(18.dp).clip(CircleShape).background(app.cool), contentAlignment = Alignment.Center) {
+                                    Text("${i + 1}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF0B0D0F))
+                                }
+                                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                    Small(if (v.overnight) "Stop on the way \u00b7 night here, charging to ${v.chargeTo}%" else "Stop on the way")
+                                    Text(v.place.name, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                                }
+                                OptionPill("Night", v.overnight, { trip.setOvernight(i, !v.overnight) })
+                                IconButton(onClick = { trip.removeVia(i); if (editing >= 10) editing = 0 }) { Icon(Icons.Rounded.Close, "Remove ${v.place.name}") }
+                            }
+                        }
+                        if (trip.via.size < 8) {
+                            Row(Modifier.fillMaxWidth().clickable { open(9) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Add, null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                                Text("Add a stop on the way", Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+                            }
+                        }
+                        return@forEach
+                    }
                     Row(Modifier.fillMaxWidth().clickable { open(end) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Marker(end == 1)
                         Column(Modifier.padding(start = 14.dp)) {
@@ -223,7 +246,7 @@ private fun TripForm(vm: MainViewModel, trip: TripModel, findMe: () -> Unit) {
         OutlinedTextField(
             value = query,
             onValueChange = { query = it; vm.clearPlaces(); trip.suggest(it) },
-            label = { Text(if (editing == 1) "Starting from" else "Where to?") },
+            label = { Text(if (editing == 1) "Starting from" else if (editing >= 9) "Stop on the way" else "Where to?") },
             singleLine = true,
             leadingIcon = { Icon(Icons.Rounded.Search, null) },
             trailingIcon = { if (vm.placeSearching) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) },
@@ -437,6 +460,7 @@ private fun ChargingChips(trip: TripModel) {
         OptionPill(if (choices.minKw == 0) "Any speed" else "${choices.minKw} kW and up", choices.minKw > 0, { trip.change(choices.copy(minKw = next[choices.minKw] ?: 0)) })
         OptionPill("Reliable sites first", choices.reliableFirst, { trip.change(choices.copy(reliableFirst = !choices.reliableFirst)) })
         OptionPill("Food nearby", choices.foodFirst, { trip.change(choices.copy(foodFirst = !choices.foodFirst)) })
+        OptionPill("Charger at destination", choices.chargeAtEnd, { trip.change(choices.copy(chargeAtEnd = !choices.chargeAtEnd)) })
         OptionPill("All options", false, { trip.choosing = true })
     }
 }
@@ -456,7 +480,7 @@ private fun TripMap(trip: TripModel, modifier: Modifier) {
     val pins = listOfNotNull(
         a?.let { MapPin("start", it.first, it.second, 2) },
         b?.let { MapPin("end", it.lat, it.lon, 3) },
-    )
+    ) + trip.via.mapIndexed { i, v -> MapPin("via$i", v.place.lat, v.place.lon, 1) }
     val fit = Triple(trip.previewKey, road != null, a != null)
     val key = trip.googleKey
     Box(modifier) {
@@ -700,7 +724,8 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
         val line = points.filterIndexed { i, _ -> i % every == 0 || i == points.lastIndex }
         val pins = remember(plan) {
             listOf(MapPin("start", points.first().first, points.first().second, 2), MapPin("end", points.last().first, points.last().second, 3)) +
-                plan.stops.map { MapPin(it.charger.station.id, it.charger.station.lat, it.charger.station.lon, 0) }
+                plan.stops.map { MapPin(it.charger.station.id, it.charger.station.lat, it.charger.station.lon, 0) } +
+                trip.via.mapIndexed { i, v -> MapPin("via$i", v.place.lat, v.place.lon, 1) }
         }
         Box(Modifier.fillMaxWidth().height(210.dp).clip(MaterialTheme.shapes.extraLarge)) {
             if (trip.fromGoogle && googleKey != null) {
@@ -722,10 +747,15 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
 
     val charging = plan.stops.sumOf { it.minutes }
     val driving = plan.minutes + plan.stops.sumOf { TripMath.detourMinutes(it) }
+    val events = remember(plan, trip.departs) { trip.timeline(plan) }
+    val total = remember(plan, trip.departs) { trip.totalMinutes(plan) }
     fun at(minutes: Double) = clock(trip.departs + (minutes * 60_000).toLong(), trip.departs)
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Stat("Total time", driveTime(driving + charging), Modifier.weight(1f))
+            Stat(
+                if (plan.overnights.isEmpty()) "Total time" else "Arrive", if (plan.overnights.isEmpty()) driveTime(driving + charging) else at(total), Modifier.weight(1f),
+                note = if (plan.overnights.isEmpty()) null else "${plan.overnights.size} ${if (plan.overnights.size == 1) "night" else "nights"} on the way",
+            )
             Stat("Driving", driveTime(driving), Modifier.weight(1f))
             Stat("Charging", if (plan.stops.isEmpty()) "None" else driveTime(charging.toDouble()), Modifier.weight(1f), if (plan.stops.isEmpty()) scheme.onSurface else app.heat)
         }
@@ -758,7 +788,12 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
     }
 
     fun openMaps() {
-        val url = TripMath.mapsUrl(trip.from, to.lat to to.lon, plan.stops)
+        val through = events.mapNotNull { e ->
+            e.stop?.let { plan.stops[it].charger.station.let { st -> st.lat to st.lon } }
+                ?: e.night?.let { n -> trip.via.getOrNull(plan.road.waypointMiles.indexOfFirst { kotlin.math.abs(it - plan.overnights[n].stay.mile) < 0.01 })?.place?.let { it.lat to it.lon } }
+                ?: e.via?.let { trip.via.getOrNull(it)?.place?.let { p -> p.lat to p.lon } }
+        }
+        val url = TripMath.mapsLink(trip.from, to.lat to to.lon, through)
         val gmaps = Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage("com.google.android.apps.maps")
         runCatching { context.startActivity(gmaps) }.onFailure { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
     }
@@ -802,13 +837,30 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
             )
         }
         StopRow({ Marker(true) }, trip.start?.name ?: if (trip.hereIsCar) "Where the car is" else "Current location", "Leave with ${plan.battery.firstOrNull()?.soc?.roundToInt() ?: 0}%", "Leave ${at(0.0)}")
-        var spent = 0
-        plan.stops.forEachIndexed { index, s ->
+        events.forEach { e ->
+            e.night?.let { n ->
+                val o = plan.overnights[n]
+                StopRow(
+                    { Icon(Icons.Rounded.Bolt, null, tint = app.cool, modifier = Modifier.size(18.dp)) },
+                    o.stay.name,
+                    "${distance(o.stay.mile)} in \u00b7 arrive ${o.arrive}%, charge overnight to ${o.leave}%",
+                    "Arrive ${at(e.arrive)} \u00b7 leave ${at(e.leave)}",
+                )
+                return@forEach
+            }
+            e.via?.let { v ->
+                StopRow(
+                    { Marker(true, app.cool) },
+                    trip.via.getOrNull(v)?.place?.name ?: "Stop on the way",
+                    "${distance(e.mile)} in",
+                    "Pass ${at(e.arrive)}",
+                )
+                return@forEach
+            }
+            val index = e.stop ?: return@forEach
+            val s = plan.stops[index]
             val st = s.charger.station
-            // Driving to here, any detours, and the charging before it.
-            spent += TripMath.detourMinutes(s)
-            val arrives = plan.minutes * s.charger.mile / plan.road.miles + spent
-            spent += s.minutes
+            val arrives = e.arrive
             StopRow(
                 { s.charger.grade?.let { GradeBadge(it) } ?: Icon(Icons.Rounded.Bolt, null, tint = app.heat, modifier = Modifier.size(18.dp)) },
                 st.name,
@@ -849,7 +901,10 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
                 plan.food[st.id]?.let { StopFood(it, miles) }
             }
         }
-        StopRow({ Marker(false) }, to.name, "Arrive with ${plan.arrive}%", "Arrive ${at(driving + charging)}")
+        StopRow({ Marker(false) }, to.name, "Arrive with ${plan.arrive}%", "Arrive ${at(total)}")
+        if (!trip.choices.chargeAtEnd && plan.overnights.isEmpty()) {
+            Small("Staying the night? Turn on Charger at destination and the planner can leave you lower on the last leg.", Modifier.padding(start = 32.dp, bottom = 8.dp))
+        }
         if (!trip.fromGoogle && plan.food.values.any { it.isNotEmpty() }) Small("Food \u00a9 OpenStreetMap contributors", Modifier.padding(bottom = 6.dp))
     }
 

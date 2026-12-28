@@ -48,17 +48,18 @@ class GoogleTrip(private val key: String, private val app: AppIdentity?) {
     }
 
     /** The driving route with current traffic: the road and its encoded line. */
-    suspend fun road(from: Pair<Double, Double>, to: Pair<Double, Double>): Road {
+    suspend fun road(from: Pair<Double, Double>, to: Pair<Double, Double>, via: List<Pair<Double, Double>> = emptyList()): Road {
         fun waypoint(p: Pair<Double, Double>) = buildJsonObject {
             putJsonObject("location") { putJsonObject("latLng") { put("latitude", p.first); put("longitude", p.second) } }
         }
         return parseRoad(
             post(
                 "https://routes.googleapis.com/directions/v2:computeRoutes",
-                "routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline",
+                "routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.legs.distanceMeters",
                 buildJsonObject {
                     put("origin", waypoint(from))
                     put("destination", waypoint(to))
+                    if (via.isNotEmpty()) put("intermediates", JsonArray(via.map { waypoint(it) }))
                     put("travelMode", "DRIVE")
                     put("routingPreference", "TRAFFIC_AWARE")
                     put("polylineQuality", "HIGH_QUALITY")
@@ -235,10 +236,12 @@ class GoogleTrip(private val key: String, private val app: AppIdentity?) {
             val route = (root["routes"] as? JsonArray)?.firstOrNull() as? JsonObject
                 ?: throw ApiException(null, "No driving route was found between those places.")
             val line = ((route["polyline"] as JsonObject)["encodedPolyline"] as JsonPrimitive).content
+            val legs = (route["legs"] as? JsonArray).orEmpty().mapNotNull { ((it as? JsonObject)?.get("distanceMeters") as? JsonPrimitive)?.content?.toDoubleOrNull()?.div(1609.344) }
             return Road(
                 points = decode(line),
                 miles = (route["distanceMeters"] as JsonPrimitive).content.toDouble() / 1609.344,
                 minutes = (route["duration"] as JsonPrimitive).content.removeSuffix("s").toDouble() / 60,
+                legs = legs.takeIf { it.size > 1 }.orEmpty(),
             )
         }
 
