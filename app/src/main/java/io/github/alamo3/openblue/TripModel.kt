@@ -192,6 +192,57 @@ class TripModel(
 
     /** When to leave, if not now. */
     var departAt by mutableStateOf<Long?>(null)
+    /** When to be there by, in place of a leave time; the plan then works out when to leave. */
+    var arriveBy by mutableStateOf<Long?>(null)
+    /** Charge levels chosen by hand for particular stops of the plan on screen. */
+    var leaves by mutableStateOf<Map<Int, Int>>(emptyMap())
+        private set
+    /** Stops (by charger) with a battery warm-up reminder set. */
+    var reminders by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    /** What the plan on screen was made from, so a stop's charge can change without asking the services again. */
+    private data class Inputs(
+        val road: Road, val heights: List<Pair<Double, Double>>, val chargers: List<io.github.alamo3.openblue.api.RouteCharger>,
+        val startCharge: Int, val choices: TripChoices, val packKwh: Double, val milesPerKwh: Double,
+        val tempF: Double?, val weather: List<io.github.alamo3.openblue.api.Conditions>,
+    )
+    private var inputs: Inputs? = null
+
+    /** Plans again with stop [index] charged to [level] percent, or back to the planner's own choice with null. */
+    fun chargeTo(index: Int, level: Int?) {
+        val i = inputs ?: return
+        val old = plan ?: return
+        leaves = (if (level == null) leaves - index else leaves + (index to level)).filterKeys { it <= index }
+        val made = TripMath.plan(i.road, i.heights, i.chargers, i.startCharge, i.choices, i.packKwh, i.milesPerKwh, i.tempF, i.weather, leaves)
+        plan = made.copy(food = old.food.filterKeys { id -> made.stops.any { it.charger.station.id == id } })
+        arriveBy?.let { departs = it - (totalMinutes(made) * 60_000).toLong() }
+    }
+
+    /** Driving, detours and charging, in minutes. */
+    fun totalMinutes(p: RoutePlan): Double = p.minutes + p.stops.sumOf { TripMath.detourMinutes(it) + it.minutes }
+
+    /** Minutes from leaving to getting to stop [index]. */
+    fun minutesTo(p: RoutePlan, index: Int): Double {
+        val s = p.stops[index]
+        val before = p.stops.take(index)
+        return p.minutes * s.charger.mile / p.road.miles + before.sumOf { it.minutes } + p.stops.take(index + 1).sumOf { TripMath.detourMinutes(it) }
+    }
+
+    /** Sets or clears the warm-up reminder for stop [index], 30 minutes before the planned arrival. */
+    fun remind(context: android.content.Context, index: Int, on: Boolean) {
+        val p = plan ?: return
+        val s = p.stops.getOrNull(index) ?: return
+        val id = s.charger.station.id
+        if (on) {
+            val at = departs + (minutesTo(p, index) * 60_000).toLong()
+            io.github.alamo3.openblue.work.WarmUpReminder.schedule(context, id, s.charger.station.name, at)
+            reminders = reminders + id
+        } else {
+            io.github.alamo3.openblue.work.WarmUpReminder.cancel(context, id)
+            reminders = reminders - id
+        }
+    }
     /** When the plan on screen sets off. */
     var departs by mutableStateOf(0L)
         private set
@@ -310,6 +361,7 @@ class TripModel(
 
     fun edit() {
         job?.cancel()
+        leaves = emptyMap()
         plan = null
         error = null
         loading = false
@@ -336,7 +388,9 @@ class TripModel(
                 val marks = TripMath.sample(road, 100)
                 val heights = attempt { services.heights(marks.map { it.second }) }
                     ?.let { h -> marks.map { it.first }.zip(h) }.orEmpty()
-                val leaving = departAt?.takeIf { it > System.currentTimeMillis() } ?: System.currentTimeMillis()
+                val by = arriveBy?.takeIf { it > System.currentTimeMillis() }
+                val leaving = by?.let { (it - TripMath.drivingMinutes(road, asked.speedOver) * 1.2 * 60_000).toLong().coerceAtLeast(System.currentTimeMillis()) }
+                    ?: departAt?.takeIf { it > System.currentTimeMillis() } ?: System.currentTimeMillis()
                 // The forecast for when the car gets to each point; the temperature now if there's none.
                 val minutes = TripMath.drivingMinutes(road, asked.speedOver)
                 val spots = TripMath.sample(road, TripWeather.POINTS)
@@ -361,6 +415,7 @@ class TripModel(
                 }
                 val now = System.currentTimeMillis()
                 val placed = TripMath.place(road, stations).map { it.copy(grade = io.github.alamo3.openblue.api.ChargerGrade.of(it.station, past, now)) }
+                inputs = Inputs(road, heights, placed, startCharge, asked, packKwh, milesPerKwh, temp, weather)
                 var made = TripMath.plan(road, heights, placed, startCharge, asked, packKwh, milesPerKwh, temp, weather)
                 foodError = null
                 // Food comes from Google, or else from OpenStreetMap: a search for each charger looked at.
@@ -380,7 +435,7 @@ class TripModel(
                 } catch (e: Exception) {
                     foodError = "Couldn't look up food near the stops. ${(e as? ApiException)?.message.orEmpty()}".trim()
                 }
-                departs = leaving
+                departs = by?.let { it - (totalMinutes(made) * 60_000).toLong() } ?: leaving
                 plan = made
             } catch (e: CancellationException) {
                 throw e
