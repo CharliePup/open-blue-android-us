@@ -117,6 +117,8 @@ data class TripChoices(
     val reliableFirst: Boolean = true,
     /** The driver can charge where they're going (a hotel or home), so the last leg may end lower. */
     val chargeAtEnd: Boolean = false,
+    /** As few stops as possible: charge each one to 90%, or to just enough to finish. */
+    val fewerStops: Boolean = false,
 )
 
 /**
@@ -483,6 +485,8 @@ object TripMath {
             val finish = needToEnd(next.mile, next.offMiles) + goal + 3
             val onward = usable.any { it.mile > next.mile + 5 && it.mile < segEnd - 1 }
             return when {
+                choices.fewerStops && finish <= 95 -> max(finish, arrive + 10)
+                choices.fewerStops -> 90.0
                 finish <= 80 && !choices.to80 -> max(finish, arrive + 10)
                 finish <= 80 -> 80.0
                 onward -> 80.0
@@ -539,7 +543,7 @@ object TripMath {
             var leave = plainLeave(next, arrive)
             // Past about 65% the car charges slowly, so when another stop is needed anyway, a shorter
             // stop and an earlier next one can be quicker than filling to 80%.
-            if (!choices.to80 && finish > 80 && usable.any { it.mile > next.mile + 5 && it.mile < segEnd - 1 }) {
+            if (!choices.to80 && !choices.fewerStops && finish > 80 && usable.any { it.mile > next.mile + 5 && it.mile < segEnd - 1 }) {
                 val tries = (listOf(55.0, 60.0, 65.0, 70.0, 75.0, 80.0) + listOfNotNull(finish.takeIf { it <= 95 }))
                     .filter { it >= arrive + 10 }
                 var best = tail(next.mile, next.offMiles, leave, stops.size + 1)?.let { it + stopCost(next, arrive, leave) }
@@ -628,6 +632,40 @@ object TripMath {
             overnights = overnights,
             problem = problem,
         )
+    }
+
+    /** A plan to offer beside the main one, with the choices that made it. */
+    data class Alternative(val label: String, val choices: TripChoices, val plan: RoutePlan)
+
+    /**
+     * Two other ways to make the trip from the same chargers: with fewer, longer stops, and on
+     * one network only (whichever of the most common ones is quickest). Plans that end up the
+     * same as [base], or can't make the trip, are left out.
+     */
+    fun alternatives(
+        base: RoutePlan, road: Road, heights: List<Pair<Double, Double>>, chargers: List<RouteCharger>, startSoc: Int, choices: TripChoices,
+        packKwh: Double, milesPerKwh: Double, tempF: Double?, weather: List<Conditions>, stays: List<Stay>,
+    ): List<Alternative> {
+        if (base.stops.isEmpty()) return emptyList()
+        fun same(a: RoutePlan, b: RoutePlan) = a.stops.map { it.charger.station.id to it.leave } == b.stops.map { it.charger.station.id to it.leave }
+        val out = mutableListOf<Alternative>()
+        val fewerChoices = choices.copy(fewerStops = true, to80 = false)
+        val fewer = plan(road, heights, chargers, startSoc, fewerChoices, packKwh, milesPerKwh, tempF, weather, stays = stays)
+        if (fewer.problem == null && !same(fewer, base) && fewer.stops.size <= base.stops.size) out += Alternative("Fewer stops", fewerChoices, fewer)
+        // The networks with the most usable chargers along the way.
+        val common = chargers.filter { allowed(it.station, choices) }.groupingBy { networkKey(it.station.network) }.eachCount()
+            .filterKeys { it != INDEPENDENT }.entries.sortedByDescending { it.value }.take(3).map { it.key }
+        val one = common.mapNotNull { key ->
+            val others = chargers.map { networkKey(it.station.network) }.toSet() + INDEPENDENT - key
+            val c = choices.copy(skip = choices.skip + others, backup = emptySet())
+            val p = plan(road, heights, chargers, startSoc, c, packKwh, milesPerKwh, tempF, weather, stays = stays)
+            if (p.problem != null) null else Triple(key, c, p)
+        }.minByOrNull { stopMinutes(it.third) }
+        if (one != null && !same(one.third, base) && out.none { same(it.plan, one.third) }) {
+            val name = chargers.firstOrNull { networkKey(it.station.network) == one.first }?.station?.network?.let { networkLabel(it) } ?: "One network"
+            out += Alternative("$name only", one.second, one.third)
+        }
+        return out
     }
 
     /** Google Maps' own link for directions, with the charging stops on the way. */
