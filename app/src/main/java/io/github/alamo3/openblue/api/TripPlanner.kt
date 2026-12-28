@@ -102,8 +102,6 @@ data class TripChoices(
     val to80: Boolean = false,
     val minKw: Int = 0,
     val skip: Set<String> = emptySet(),
-    /** When set, the only chargers (by station ID) to stop at, as for the cheapest plan. */
-    val only: Set<String> = emptySet(),
     /** Networks to stop at only when they're needed, or worth it. */
     val backup: Set<String> = emptySet(),
     /** Minutes each stop on a backup network has to save to be worth it. */
@@ -121,6 +119,8 @@ data class TripChoices(
     val chargeAtEnd: Boolean = false,
     /** As few stops as possible: charge each one to 90%, or to just enough to finish. */
     val fewerStops: Boolean = false,
+    /** When set, the only chargers (by station ID) to stop at, as for the cheapest plan. */
+    val only: Set<String> = emptySet(),
 )
 
 /**
