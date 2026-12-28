@@ -799,7 +799,7 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
     val total = remember(plan, trip.departs) { trip.totalMinutes(plan) }
     fun at(minutes: Double) = clock(trip.departs + (minutes * 60_000).toLong(), trip.departs)
     val cost = remember(plan) {
-        io.github.alamo3.openblue.api.TripCost.of(plan, vm.chargePrices.packKwh, vm.chargeLog.mapNotNull { it.paidPerKwh }, vm.chargePrices.away)
+        io.github.alamo3.openblue.api.TripCost.of(plan, vm.chargePrices.packKwh, trip.priceOf)
     }
     val tiles = buildList<@Composable (Modifier) -> Unit> {
         add { m ->
@@ -828,7 +828,7 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
             add { m ->
                 Stat(
                     Icons.Rounded.AttachMoney, "Cost", "\u2248 " + java.text.NumberFormat.getCurrencyInstance().apply { maximumFractionDigits = 0 }.format(c.total), m,
-                    note = c.kwhText + if (c.from == io.github.alamo3.openblue.api.TripCost.Source.PAID) " at public rates" else " at your away rate",
+                    note = c.kwhText + ", estimated per stop",
                 )
             }
         }
@@ -1081,7 +1081,7 @@ private fun PlanChoices(trip: TripModel) {
                 p.stops.isEmpty() -> "No stops"
                 o.choices.fewerStops && p.stops.size == 1 -> "1 stop to ${p.stops.single().leave}%"
                 else -> "${p.stops.size} ${if (p.stops.size == 1) "stop" else "stops"}" + if (i > 0 && minutes > fastest + 1) ", +${(minutes - fastest).roundToInt()} min" else ""
-            }
+            } + (o.saves?.let { ", saves \u2248 " + java.text.NumberFormat.getCurrencyInstance().apply { maximumFractionDigits = 0 }.format(it) } ?: "")
             Column(
                 Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
                     .background(if (on) accent else Color.Transparent)

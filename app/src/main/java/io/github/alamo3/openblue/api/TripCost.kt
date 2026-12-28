@@ -2,30 +2,26 @@ package io.github.alamo3.openblue.api
 
 import kotlin.math.roundToInt
 
-/** What the charging on a trip should cost. */
-data class TripCost(val kwh: Double, val perKwh: Double, val total: Double, val from: Source) {
-    enum class Source { PAID, AWAY_RATE }
+/** What the charging on a trip should cost, stop by stop. */
+data class TripCost(val kwh: Double, val total: Double, val stops: List<StopCost>) {
+    data class StopCost(val kwh: Double, val price: ChargePrice, val total: Double)
+
+    val perKwh: Double get() = if (kwh > 0) total / kwh else 0.0
 
     companion object {
-        /** Energy lost between a DC charger and the battery. */
-        private const val DC_LOSS = 0.95
-
-        /**
-         * The energy put in at every stop, priced at what public charges cost the driver lately
-         * (from what they typed in the charging log), or else at their away rate. Null when
-         * there's neither, or no stop.
-         */
-        fun of(plan: RoutePlan, packKwh: Double, paidPerKwh: List<Double>, awayRate: Double?): TripCost? {
+        /** The energy put in at every stop, each priced at what that charger is likely to cost. Null with no stop. */
+        fun of(plan: RoutePlan, packKwh: Double, price: (Station) -> ChargePrice): TripCost? {
             if (plan.stops.isEmpty()) return null
-            val kwh = plan.stops.sumOf { (it.leave - it.arrive).coerceAtLeast(0) / 100.0 * packKwh } / DC_LOSS
-            val recent = paidPerKwh.takeLast(10).filter { it in 0.05..2.0 }
-            val (rate, from) = when {
-                recent.isNotEmpty() -> recent.average() to Source.PAID
-                awayRate != null && awayRate > 0 -> awayRate to Source.AWAY_RATE
-                else -> return null
+            val stops = plan.stops.map { s ->
+                val kwh = (s.leave - s.arrive).coerceAtLeast(0) / 100.0 * packKwh
+                val p = price(s.charger.station)
+                StopCost(kwh / ChargePrice.DC_LOSS, p, p.cost(kwh))
             }
-            return TripCost(kwh, rate, kwh * rate, from)
+            return TripCost(stops.sumOf { it.kwh }, stops.sumOf { it.total }, stops)
         }
+
+        /** Just the total, for comparing plans. */
+        fun total(plan: RoutePlan, packKwh: Double, price: (Station) -> ChargePrice): Double = of(plan, packKwh, price)?.total ?: 0.0
     }
 
     val kwhText: String get() = "${kwh.roundToInt()} kWh"
