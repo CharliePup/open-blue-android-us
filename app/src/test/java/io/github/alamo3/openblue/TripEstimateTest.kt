@@ -2,6 +2,7 @@ package io.github.alamo3.openblue
 
 import io.github.alamo3.openblue.api.ChargeCurve
 import io.github.alamo3.openblue.api.Conditions
+import io.github.alamo3.openblue.api.TripCost
 import io.github.alamo3.openblue.api.TripLoad
 import io.github.alamo3.openblue.api.TripWeather
 import kotlinx.serialization.json.Json
@@ -105,5 +106,25 @@ class TripEstimateTest {
         assertEquals(100.0, found[1].mile, 0.0)
         // A time well past the forecast isn't guessed at.
         assertTrue(TripWeather.parse(reply, listOf(0.0 to 1_900_000_000_000L)).isEmpty())
+    }
+
+    @Test fun arrivalComesWithALikelyRange() {
+        val plan = TripDemo.plan()
+        assertTrue(plan.arriveLow < plan.arrive && plan.arrive < plan.arriveHigh)
+        val stop = plan.stops.single()
+        assertTrue(stop.arriveLow <= stop.arrive && stop.arrive <= stop.arriveHigh)
+        assertTrue(plan.battery.all { it.low <= it.soc && it.soc <= it.high })
+    }
+
+    @Test fun costUsesWhatPublicChargesCostYou() {
+        val plan = TripDemo.plan()
+        val stop = plan.stops.single()
+        val kwh = (stop.leave - stop.arrive) / 100.0 * 84 / 0.95
+        val paid = TripCost.of(plan, 84.0, listOf(0.48, 0.52), awayRate = 0.20)!!
+        assertEquals(TripCost.Source.PAID, paid.from)
+        assertEquals(kwh * 0.5, paid.total, 0.01)
+        assertEquals(TripCost.Source.AWAY_RATE, TripCost.of(plan, 84.0, emptyList(), 0.20)!!.from)
+        assertNull(TripCost.of(plan, 84.0, emptyList(), null))
+        assertNull(TripCost.of(TripDemo.plan(start = 100), 84.0, listOf(0.5), 0.2))
     }
 }

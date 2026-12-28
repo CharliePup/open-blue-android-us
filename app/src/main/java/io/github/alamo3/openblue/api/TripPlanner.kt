@@ -35,10 +35,13 @@ data class PlannedStop(
     val backup: RouteCharger? = null,
     val backupArrive: Int? = null,
     val backupMinutes: Int? = null,
+    /** The likely range of the charge on arrival, if the trip takes a little more or less energy than planned. */
+    val arriveLow: Int = arrive,
+    val arriveHigh: Int = arrive,
 )
 
-/** A point of the battery graph. */
-data class Level(val mile: Double, val soc: Double)
+/** A point of the battery graph, with the likely range around it. */
+data class Level(val mile: Double, val soc: Double, val low: Double = soc, val high: Double = soc)
 
 data class RoutePlan(
     val road: Road,
@@ -65,6 +68,9 @@ data class RoutePlan(
     val loadPct: Int = 0,
     /** The forecast along the way, when there was one: coldest and warmest, and the wind against the car. */
     val forecast: List<Conditions> = emptyList(),
+    /** The likely range of the charge at the destination. */
+    val arriveLow: Int = arrive,
+    val arriveHigh: Int = arrive,
     /** Why the plan can't keep the minimum, if it can't. */
     val problem: String? = null,
     /** Why a backup network is among the stops. */
@@ -102,6 +108,9 @@ data class TripChoices(
  * hills and temperature, and charging stops picked from the government's charger list.
  */
 object TripMath {
+    /** How far a leg's energy may be off: driving style, traffic, and the forecast being wrong. */
+    const val SPREAD = 0.1
+
     /** Lowest charge to arrive at a charger with. */
     private const val CHARGER_FLOOR = 10.0
     /** Minutes lost pulling in and plugging in, and for each mile off the route and back. */
@@ -420,9 +429,12 @@ object TripMath {
             for (i in 0..points) {
                 val m = mile + (to - mile) * i / points
                 val part = if (span > 0.01) (kwhAt(m) - k0) / span else i.toDouble() / points
-                battery += Level(m, soc - drop * part)
+                val used = drop * part
+                battery += Level(m, soc - used, soc - used * (1 + SPREAD), soc - used * (1 - SPREAD))
             }
         }
+        fun low(start: Double, end: Double) = (start - (start - end) * (1 + SPREAD)).roundToInt().coerceAtLeast(0)
+        fun high(start: Double, end: Double) = (start - (start - end) * (1 - SPREAD)).roundToInt()
 
         /** Miles of extra driving a charger's grade is worth when picking stops. */
         fun trust(c: RouteCharger): Double {
@@ -504,6 +516,7 @@ object TripMath {
             stops += PlannedStop(
                 next, from, to, chargeMinutes(from, to, packKwh, next.station.maxKw, next.station.network),
                 peakKw = ChargeCurve.peakKw(from, to, next.station.maxKw ?: 50.0, next.station.network, packKwh),
+                arriveLow = low(soc, arrive), arriveHigh = high(soc, arrive),
             )
             mile = next.mile
             off = next.offMiles
@@ -545,6 +558,8 @@ object TripMath {
             battery = battery,
             elevation = heights,
             arrive = last.roundToInt().coerceAtLeast(0),
+            arriveLow = low(soc, last),
+            arriveHigh = high(soc, last).coerceAtLeast(0),
             energyKwh = energy,
             climbFt = up.roundToInt(),
             dropFt = down.roundToInt(),

@@ -154,8 +154,8 @@ private fun TripCard(modifier: Modifier = Modifier, content: @Composable ColumnS
 }
 
 @Composable
-private fun Small(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
-    Text(text, modifier, style = MaterialTheme.typography.bodySmall, color = color)
+private fun Small(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines: Int = Int.MAX_VALUE) {
+    Text(text, modifier, style = MaterialTheme.typography.bodySmall, color = color, maxLines = maxLines)
 }
 
 @Composable
@@ -631,10 +631,11 @@ private fun driveTime(minutes: Double): String {
 }
 
 @Composable
-private fun Stat(label: String, value: String, modifier: Modifier, color: Color = MaterialTheme.colorScheme.onSurface) {
+private fun Stat(label: String, value: String, modifier: Modifier, color: Color = MaterialTheme.colorScheme.onSurface, note: String? = null) {
     Column(modifier.clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp)) {
         Small(label)
         Text(value, style = MaterialTheme.typography.titleLarge, color = color, maxLines = 1)
+        note?.let { Small(it, maxLines = 2) }
     }
 }
 
@@ -684,14 +685,26 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
             Stat("Driving", driveTime(driving), Modifier.weight(1f))
             Stat("Charging", if (plan.stops.isEmpty()) "None" else driveTime(charging.toDouble()), Modifier.weight(1f), if (plan.stops.isEmpty()) scheme.onSurface else app.heat)
         }
+        val cost = remember(plan) {
+            io.github.alamo3.openblue.api.TripCost.of(plan, vm.chargePrices.packKwh, vm.chargeLog.mapNotNull { it.paidPerKwh }, vm.chargePrices.away)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Stat("Distance", distance(plan.road.miles), Modifier.weight(1f))
-            Stat("Arrive with", "${plan.arrive}%", Modifier.weight(1f), if (plan.arrive >= trip.choices.reserve) app.charge else app.alert)
+            Stat(
+                "Arrive with", "${plan.arrive}%", Modifier.weight(1f), if (plan.arrive >= trip.choices.reserve) app.charge else app.alert,
+                note = if (plan.arriveHigh > plan.arriveLow) "Likely ${plan.arriveLow} to ${plan.arriveHigh}%" else null,
+            )
+            cost?.let { c ->
+                Stat(
+                    "Cost", "\u2248 " + java.text.NumberFormat.getCurrencyInstance().apply { maximumFractionDigits = 0 }.format(c.total), Modifier.weight(1f),
+                    note = c.kwhText + if (c.from == io.github.alamo3.openblue.api.TripCost.Source.PAID) " at what public charging cost you lately" else " at your away rate",
+                )
+            }
         }
     }
 
     TripCard {
-        Small("Battery along the way", Modifier.padding(vertical = 6.dp))
+        Small("Battery along the way \u00b7 the shaded band is the likely range", Modifier.padding(vertical = 6.dp))
         BatteryGraph(plan, trip.choices.reserve, miles)
         if (plan.elevation.size > 1) {
             Small("Elevation", Modifier.padding(top = 10.dp, bottom = 4.dp))
@@ -949,6 +962,21 @@ private fun BatteryGraph(plan: RoutePlan, reserve: Int, miles: Boolean) {
         )
         label("Arrive with $reserve%+", Offset(right, y(reserve.toDouble()) + 1.dp.toPx()), axis.copy(color = app.alert), 1f)
 
+        // The likely range: one shaded band per leg between stops.
+        val legs = mutableListOf<MutableList<io.github.alamo3.openblue.api.Level>>(mutableListOf())
+        plan.battery.forEachIndexed { i, l ->
+            val prev = plan.battery.getOrNull(i - 1)
+            if (prev != null && l.soc - prev.soc > 3 && l.mile - prev.mile < 0.01) legs += mutableListOf<io.github.alamo3.openblue.api.Level>()
+            legs.last() += l
+        }
+        legs.filter { it.size > 1 }.forEach { leg ->
+            val band = Path()
+            band.moveTo(x(leg.first().mile), y(leg.first().high))
+            leg.forEach { band.lineTo(x(it.mile), y(it.high)) }
+            leg.asReversed().forEach { band.lineTo(x(it.mile), y(it.low)) }
+            band.close()
+            drawPath(band, app.charge.copy(alpha = 0.18f))
+        }
         val path = Path()
         plan.battery.forEachIndexed { i, l ->
             val prev = plan.battery.getOrNull(i - 1)
