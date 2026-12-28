@@ -130,7 +130,7 @@ fun TripPlannerScreen(vm: MainViewModel, onBack: () -> Unit, onChargers: () -> U
     val step = if (trip.editingFavorites) 3 else if (plan != null) 2 else if (trip.choosing) 1 else 0
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(listOf("Plan a trip", "Charging options", "Your trip", "Favorite food")[step], ::goBack)
+        ScreenHeader(listOf("Plan a trip", "All options", "Your trip", "Favorite food")[step], ::goBack)
         Column(
             Modifier.fillMaxSize().verticalScroll(androidx.compose.runtime.key(step) { rememberScrollState() }).padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 120.dp),
         ) {
@@ -257,11 +257,22 @@ private fun TripForm(vm: MainViewModel, trip: TripModel, findMe: () -> Unit) {
         }
         trip.previewError?.let { Small(it, Modifier.padding(top = 8.dp, start = 6.dp), color = app.alert) }
     }
+    if (!searching) {
+        SectionTitle("When")
+        LeaveAt(trip)
+        BatteryCard(vm, trip)
+        ConditionsCard(trip)
+        ChargingChips(trip)
+    }
     trip.error?.let { Small(it, Modifier.padding(top = 12.dp), color = app.alert) }
     Spacer(Modifier.height(16.dp))
-    BigButton("Next: charging options", scheme.primary, scheme.onPrimary, enabled = trip.destination != null) {
-        focus.clearFocus(); editing = 0; trip.choosing = true
-    }
+    val st = vm.status?.let { CarStatus.from(it, vm.tempTable) }
+    val soc = trip.startSoc ?: st?.battery ?: 80
+    BigButton(
+        if (trip.loading) "Planning…" else "Plan route",
+        scheme.primary, scheme.onPrimary,
+        enabled = !trip.loading && trip.destination != null,
+    ) { focus.clearFocus(); editing = 0; trip.make(soc, vm.chargePrices.packKwh, vm.drivingEfficiency()) }
 
     Small(
         if (trip.usingGoogle) "What you type, and your start and destination, go to Google. Open-Meteo gets points along the route for hills and weather."
@@ -279,62 +290,15 @@ private fun TripOptions(vm: MainViewModel, trip: TripModel) {
     val app = AppTheme.colors
     Small("To ${trip.destination?.name.orEmpty()}", Modifier.padding(start = 6.dp))
 
-    // Battery
-    val st = vm.status?.let { CarStatus.from(it, vm.tempTable) }
-    val soc = trip.startSoc ?: st?.battery ?: 80
     val choices = trip.choices
-    SectionTitle("Battery")
+    SectionTitle("Charging stops")
     TripCard {
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Leaving with", style = MaterialTheme.typography.bodyLarge)
-                Small(
-                    when {
-                        trip.startSoc != null -> "Set by you"
-                        st?.battery == null -> "The car hasn't reported yet"
-                        st.updatedAt != null -> "From your car, ${relativeTime(st.updatedAt)}"
-                        else -> "From your car"
-                    },
-                )
-            }
-            IconButton(onClick = { trip.startSoc = (soc - 5).coerceAtLeast(5) }) { Icon(Icons.Rounded.Remove, "Less") }
-            Text("$soc%", style = MaterialTheme.typography.titleMedium)
-            IconButton(onClick = { trip.startSoc = (soc + 5).coerceAtMost(100) }) { Icon(Icons.Rounded.Add, "More") }
-        }
-        LeaveAt(trip)
-        Text("At your destination, arrive with at least", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 4.dp))
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(10, 20, 30, 40).forEach { OptionPill("$it%", choices.reserve == it, { trip.change(choices.copy(reserve = it)) }, Modifier.weight(1f)) }
-        }
-        Small("Charging stops along the way may go as low as 10%.")
-        Text("Charge at each stop up to", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 4.dp))
+        Text("Charge at each stop up to", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OptionPill("Just enough", !choices.to80, { trip.change(choices.copy(to80 = false)) }, Modifier.weight(1f))
             OptionPill("80%", choices.to80, { trip.change(choices.copy(to80 = true)) }, Modifier.weight(1f))
         }
-    }
-
-    // Conditions
-    SectionTitle("Conditions")
-    TripCard {
-        Text("Highway speed", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(0 to "At the limit", 5 to "+5 mph", 10 to "+10 mph").forEach { (over, label) ->
-                OptionPill(label, choices.speedOver == over, { trip.change(choices.copy(speedOver = over)) }, Modifier.weight(1f))
-            }
-        }
-        Small("Faster driving takes more energy; the planner uses the forecast wind and temperature for when you'll be there.")
-        Text("Carrying", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 12.dp))
-        FlowRow(
-            Modifier.padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            io.github.alamo3.openblue.api.TripLoad.entries.forEach { load ->
-                OptionPill(load.label, choices.load == load, { trip.change(choices.copy(load = load)) })
-            }
-        }
-        Small(choices.load.detail + if (choices.load.pct > 0) " · about +${choices.load.pct}% energy" else "", Modifier.padding(bottom = 8.dp))
+        Small("Just enough lets the planner pick each stop's level; past about 65% the car charges slowly.", Modifier.padding(bottom = 8.dp))
     }
 
     // Chargers
@@ -391,11 +355,90 @@ private fun TripOptions(vm: MainViewModel, trip: TripModel) {
 
     trip.error?.let { Small(it, Modifier.padding(top = 12.dp), color = app.alert) }
     Spacer(Modifier.height(16.dp))
-    BigButton(
-        if (trip.loading) "Planning…" else "Plan route",
-        scheme.primary, scheme.onPrimary,
-        enabled = !trip.loading && trip.destination != null,
-    ) { trip.make(soc, vm.chargePrices.packKwh, vm.drivingEfficiency()) }
+    BigButton("Done", scheme.primary, scheme.onPrimary) { trip.choosing = false }
+}
+
+/** The charge to leave with, and the least to arrive with. */
+@Composable
+private fun BatteryCard(vm: MainViewModel, trip: TripModel) {
+    val app = AppTheme.colors
+    val st = vm.status?.let { CarStatus.from(it, vm.tempTable) }
+    val soc = trip.startSoc ?: st?.battery ?: 80
+    val choices = trip.choices
+    SectionTitle("Battery")
+    TripCard {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Leave with", style = MaterialTheme.typography.bodyLarge)
+                Small(
+                    when {
+                        trip.startSoc != null -> "Set by you"
+                        st?.battery == null -> "The car hasn't reported yet"
+                        st.updatedAt != null -> "From your car, ${relativeTime(st.updatedAt)}"
+                        else -> "From your car"
+                    },
+                )
+            }
+            IconButton(onClick = { trip.startSoc = (soc - 5).coerceAtLeast(5) }) { Icon(Icons.Rounded.Remove, "Less") }
+            Text("$soc%", style = MaterialTheme.typography.headlineSmall, color = app.charge)
+            IconButton(onClick = { trip.startSoc = (soc + 5).coerceAtMost(100) }) { Icon(Icons.Rounded.Add, "More") }
+        }
+        Text("Arrive with at least", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 4.dp))
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(10, 20, 30, 40).forEach { OptionPill("$it%", choices.reserve == it, { trip.change(choices.copy(reserve = it)) }, Modifier.weight(1f)) }
+        }
+        Small("Stops never go below 10%.", Modifier.padding(bottom = 8.dp))
+    }
+}
+
+/** Speed and what the car carries. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ConditionsCard(trip: TripModel) {
+    val choices = trip.choices
+    SectionTitle("Conditions")
+    TripCard {
+        Text("Highway speed", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(0 to "At the limit", 5 to "+5 mph", 10 to "+10 mph").forEach { (over, label) ->
+                OptionPill(label, choices.speedOver == over, { trip.change(choices.copy(speedOver = over)) }, Modifier.weight(1f))
+            }
+        }
+        Small("The plan uses the forecast temperature and wind for when you'll be on each part of the road.")
+        Text("Carrying", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 12.dp))
+        FlowRow(
+            Modifier.padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            io.github.alamo3.openblue.api.TripLoad.entries.forEach { load ->
+                OptionPill(load.label, choices.load == load, { trip.change(choices.copy(load = load)) })
+            }
+        }
+        Small(choices.load.detail + if (choices.load.pct > 0) " · about +${choices.load.pct}% energy" else "", Modifier.padding(bottom = 8.dp))
+    }
+}
+
+/** One-tap charging choices; All options opens the rest. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChargingChips(trip: TripModel) {
+    val choices = trip.choices
+    SectionTitle("Charging")
+    val used = (TripMath.COMMON_NETWORKS + trip.seenNetworks).map { TripMath.networkKey(it) }.distinct().filter { it !in choices.skip }
+    val backups = used.count { it in choices.backup }
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OptionPill("${used.size} networks" + if (backups > 0) " · $backups backup" else "", false, { trip.choosing = true })
+        val next = mapOf(0 to 100, 100 to 150, 150 to 250, 250 to 0)
+        OptionPill(if (choices.minKw == 0) "Any speed" else "${choices.minKw} kW and up", choices.minKw > 0, { trip.change(choices.copy(minKw = next[choices.minKw] ?: 0)) })
+        OptionPill("Reliable sites first", choices.reliableFirst, { trip.change(choices.copy(reliableFirst = !choices.reliableFirst)) })
+        OptionPill("Food nearby", choices.foodFirst, { trip.change(choices.copy(foodFirst = !choices.foodFirst)) })
+        OptionPill("All options", false, { trip.choosing = true })
+    }
 }
 
 /** Google's map with a Google key, the free one without, showing the places and the route between them. */
@@ -502,14 +545,15 @@ private fun clock(at: Long, from: Long): String {
     else "${java.text.SimpleDateFormat("EEE", java.util.Locale.getDefault()).format(java.util.Date(at))} $time"
 }
 
-/** Leave now, or at a time picked here (tomorrow's, if that time has passed today). */
+/** Leave now, at a time picked here, or arrive by one (tomorrow's, if that time has passed today). */
 @Composable
 private fun LeaveAt(trip: TripModel) {
     val context = LocalContext.current
     val now = System.currentTimeMillis()
-    val set = trip.departAt?.takeIf { it > now }
-    fun pick() {
-        val c = java.util.Calendar.getInstance().apply { set?.let { timeInMillis = it } }
+    val leave = trip.departAt?.takeIf { it > now }
+    val arrive = trip.arriveBy?.takeIf { it > now }
+    fun pick(start: Long?, done: (Long) -> Unit) {
+        val c = java.util.Calendar.getInstance().apply { start?.let { timeInMillis = it } }
         android.app.TimePickerDialog(
             context,
             { _, hour, minute ->
@@ -519,15 +563,15 @@ private fun LeaveAt(trip: TripModel) {
                     set(java.util.Calendar.SECOND, 0)
                     if (timeInMillis < System.currentTimeMillis() - 60_000) add(java.util.Calendar.DAY_OF_YEAR, 1)
                 }
-                trip.departAt = t.timeInMillis
+                done(t.timeInMillis)
             },
             c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE), android.text.format.DateFormat.is24HourFormat(context),
         ).show()
     }
-    Text("Leaving at", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 4.dp))
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OptionPill("Now", set == null, { trip.departAt = null }, Modifier.weight(1f))
-        OptionPill(set?.let { clock(it, now) } ?: "Pick a time", set != null, { pick() }, Modifier.weight(1f))
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OptionPill("Leave now", leave == null && arrive == null, { trip.departAt = null; trip.arriveBy = null }, Modifier.weight(1f))
+        OptionPill(leave?.let { "Leave " + clock(it, now) } ?: "Leave at…", leave != null, { pick(leave) { trip.departAt = it; trip.arriveBy = null } }, Modifier.weight(1f))
+        OptionPill(arrive?.let { "By " + clock(it, now) } ?: "Arrive by…", arrive != null, { pick(arrive) { trip.arriveBy = it; trip.departAt = null } }, Modifier.weight(1f))
     }
 }
 
@@ -743,7 +787,10 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
     }
     trip.foodError?.let { Small(it, Modifier.padding(top = 10.dp, start = 6.dp), color = app.warn) }
 
+    var opened by remember(plan.road) { mutableStateOf<Int?>(null) }
+    opened?.let { i -> TripStopSheet(trip, plan, i, miles, vm.chargePrices.packKwh) { opened = null } }
     SectionTitle("Stops")
+    if (plan.stops.isNotEmpty()) Small("Tap a stop for its grade, plugs, charging curve and warm-up reminder.", Modifier.padding(start = 6.dp, bottom = 6.dp))
     TripCard {
         if (trip.fromGoogle) {
             // Google's attribution, as its policy words it.
@@ -756,7 +803,7 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
         }
         StopRow({ Marker(true) }, trip.start?.name ?: if (trip.hereIsCar) "Where the car is" else "Current location", "Leave with ${plan.battery.firstOrNull()?.soc?.roundToInt() ?: 0}%", "Leave ${at(0.0)}")
         var spent = 0
-        plan.stops.forEach { s ->
+        plan.stops.forEachIndexed { index, s ->
             val st = s.charger.station
             // Driving to here, any detours, and the charging before it.
             spent += TripMath.detourMinutes(s)
@@ -777,6 +824,7 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
                     "Check that this Tesla site takes other cars.".takeIf { TripMath.networkKey(st.network) == "tesla" },
                 ).joinToString("\n"),
                 "Arrive ${at(arrives)} \u00b7 leave ${at(arrives + s.minutes)}",
+                onClick = { opened = index },
             ) {
                 s.charger.grade?.let { g ->
                     Column(Modifier.padding(top = 4.dp)) {
@@ -879,8 +927,11 @@ private fun GradeBadge(grade: io.github.alamo3.openblue.api.ChargerGrade, size: 
 }
 
 @Composable
-private fun StopRow(mark: @Composable () -> Unit, title: String, detail: String, times: String, extra: @Composable ColumnScope.() -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+private fun StopRow(
+    mark: @Composable () -> Unit, title: String, detail: String, times: String, onClick: (() -> Unit)? = null,
+    extra: @Composable ColumnScope.() -> Unit = {},
+) {
+    Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 10.dp)) {
         Box(Modifier.width(20.dp).padding(top = 3.dp), contentAlignment = Alignment.TopCenter) { mark() }
         Column(Modifier.padding(start = 12.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall)

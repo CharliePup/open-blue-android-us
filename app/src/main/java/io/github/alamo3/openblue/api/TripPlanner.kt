@@ -315,9 +315,11 @@ object TripMath {
         milesPerKwh: Double,
         tempF: Double?,
         weather: List<Conditions> = emptyList(),
+        /** Charge levels the driver chose to leave particular stops with (by stop number). */
+        leaves: Map<Int, Int> = emptyMap(),
     ): RoutePlan {
         fun run(list: List<RouteCharger>, skip: Set<String>) =
-            planWith(road, heights, list, startSoc, choices.copy(skip = skip), packKwh, milesPerKwh, tempF, weather)
+            planWith(road, heights, list, startSoc, choices.copy(skip = skip), packKwh, milesPerKwh, tempF, weather, leaves = leaves)
         val backup = choices.backup - choices.skip
         if (backup.isEmpty()) return run(chargers, choices.skip)
 
@@ -355,6 +357,7 @@ object TripMath {
         weather: List<Conditions> = emptyList(),
         /** Chargers to use for particular stops (by stop number), when in reach. */
         pins: Map<Int, RouteCharger> = emptyMap(),
+        leaves: Map<Int, Int> = emptyMap(),
     ): RoutePlan {
         val mph = routeMph(road) + choices.speedOver
         val speed = TripWeather.speedPct(mph)
@@ -510,6 +513,7 @@ object TripMath {
                     if (best == null || total < best - 0.5) { best = total; leave = t }
                 }
             }
+            leaves[stops.size]?.let { leave = it.toDouble().coerceIn(min(arrive + 1, 100.0), 100.0) }
             trace(next.mile, arrive)
             val from = arrive.roundToInt().coerceAtLeast(0)
             val to = leave.roundToInt()
