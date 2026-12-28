@@ -67,6 +67,7 @@ class MainActivity : FragmentActivity() {
     /** Bumped when the widget asks to start climate (the app then checks the seats first). */
     private val climateRequests = androidx.compose.runtime.mutableIntStateOf(0)
     private val reportRequests = androidx.compose.runtime.mutableIntStateOf(0)
+    private val tripRequests = androidx.compose.runtime.mutableIntStateOf(0)
     private val costRequest = androidx.compose.runtime.mutableLongStateOf(0L)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,7 +78,7 @@ class MainActivity : FragmentActivity() {
         io.github.alamo3.openblue.ui.AppIcon.apply(this)
         setContent {
             OpenBlueTheme {
-                App(climateRequest = climateRequests.intValue, reportRequest = reportRequests.intValue, costRequest = costRequest.longValue)
+                App(climateRequest = climateRequests.intValue, reportRequest = reportRequests.intValue, costRequest = costRequest.longValue, tripRequest = tripRequests.intValue)
             }
         }
     }
@@ -97,6 +98,10 @@ class MainActivity : FragmentActivity() {
             intent.removeExtra(EXTRA_OPEN_REPORT)
             reportRequests.intValue++
         }
+        if (intent?.getBooleanExtra(EXTRA_OPEN_TRIP, false) == true) {
+            intent.removeExtra(EXTRA_OPEN_TRIP)
+            tripRequests.intValue++
+        }
         if (intent?.getBooleanExtra(EXTRA_START_CLIMATE, false) == true) {
             intent.removeExtra(EXTRA_START_CLIMATE)
             climateRequests.intValue++
@@ -107,11 +112,12 @@ class MainActivity : FragmentActivity() {
         const val EXTRA_START_CLIMATE = "io.github.alamo3.openblue.START_CLIMATE"
         const val EXTRA_CHARGE_COST = "io.github.alamo3.openblue.CHARGE_COST"
         const val EXTRA_OPEN_REPORT = "io.github.alamo3.openblue.OPEN_REPORT"
+        const val EXTRA_OPEN_TRIP = "io.github.alamo3.openblue.OPEN_TRIP"
     }
 }
 
 @Composable
-private fun App(vm: MainViewModel = viewModel(), climateRequest: Int = 0, reportRequest: Int = 0, costRequest: Long = 0L) {
+private fun App(vm: MainViewModel = viewModel(), climateRequest: Int = 0, reportRequest: Int = 0, costRequest: Long = 0L, tripRequest: Int = 0) {
     // From the widget: start climate with the last settings; seats that don't suit the weather
     // bring up the question below.
     LaunchedEffect(climateRequest) {
@@ -141,6 +147,11 @@ private fun App(vm: MainViewModel = viewModel(), climateRequest: Int = 0, report
             vm.openChargeCost(costRequest)
             if (stack.lastOrNull() != Route.ChargeLog) open(Route.ChargeLog)
         }
+    }
+
+    // From the trip under way's notification.
+    LaunchedEffect(tripRequest) {
+        if (tripRequest > 0 && stack.lastOrNull() != Route.Trip) open(Route.Trip)
     }
 
     // From the "report is ready" notification.

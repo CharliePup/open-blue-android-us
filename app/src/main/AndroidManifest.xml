@@ -281,6 +281,10 @@
                 android:resource="@xml/car_widget_info" />
         </receiver>
         <service
+            android:name=".work.LiveTripService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+        <service
             android:name=".sound.EngineSoundService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback|location" />

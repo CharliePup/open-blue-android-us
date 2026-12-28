@@ -228,6 +228,24 @@ class TripModel(
     /** Looks up food near a charger for the plan on screen. */
     private var eatsFor: (suspend (Station) -> List<io.github.alamo3.openblue.api.Food>)? = null
 
+    /** Starts following the plan on screen as it's driven. */
+    fun startTrip(context: android.content.Context) {
+        val p = plan ?: return
+        val i = inputs ?: return
+        val to = destination ?: return
+        val now = System.currentTimeMillis()
+        io.github.alamo3.openblue.work.LiveTripState.start(
+            context,
+            io.github.alamo3.openblue.work.LiveTripData(
+                plan = p,
+                inputs = io.github.alamo3.openblue.work.LiveInputs(i.chargers, i.heights, i.choices, i.packKwh, i.milesPerKwh, i.tempF, i.weather, i.stays),
+                destination = to.name,
+                departs = minOf(now, departs.takeIf { it > now - 3 * 3600_000L } ?: now),
+                trail = listOf(io.github.alamo3.openblue.api.Level(0.0, p.battery.firstOrNull()?.soc ?: 0.0)),
+            ),
+        )
+    }
+
     /** Shows option [index], looking up food near any stop it hasn't been looked up for. */
     fun choose(index: Int) {
         val o = options.getOrNull(index) ?: return

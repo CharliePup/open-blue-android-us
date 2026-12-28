@@ -47,6 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -118,6 +119,7 @@ fun TripPlannerScreen(vm: MainViewModel, onBack: () -> Unit, onChargers: () -> U
     }
 
     val plan = trip.plan
+    val live by io.github.alamo3.openblue.work.LiveTripState.trip.collectAsState()
     fun goBack() {
         when {
             trip.editingFavorites -> trip.editingFavorites = false
@@ -126,15 +128,17 @@ fun TripPlannerScreen(vm: MainViewModel, onBack: () -> Unit, onChargers: () -> U
             else -> onBack()
         }
     }
-    androidx.activity.compose.BackHandler(enabled = plan != null || trip.choosing || trip.editingFavorites) { goBack() }
-    val step = if (trip.editingFavorites) 3 else if (plan != null) 2 else if (trip.choosing) 1 else 0
+    androidx.activity.compose.BackHandler(enabled = live == null && (plan != null || trip.choosing || trip.editingFavorites)) { goBack() }
+    val step = if (live != null) 4 else if (trip.editingFavorites) 3 else if (plan != null) 2 else if (trip.choosing) 1 else 0
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(listOf("Plan a trip", "All options", "Your trip", "Favorite food")[step], ::goBack)
+        ScreenHeader(listOf("Plan a trip", "All options", "Your trip", "Favorite food", "On the road")[step], onBack = { if (live != null) onBack() else goBack() })
         Column(
             Modifier.fillMaxSize().verticalScroll(androidx.compose.runtime.key(step) { rememberScrollState() }).padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 120.dp),
         ) {
+            val driving = live
             when {
+                driving != null -> TripDriveScreen(vm, driving)
                 trip.editingFavorites -> Favorites(trip)
                 plan != null -> TripResult(vm, trip, plan, onChargers)
                 trip.choosing -> TripOptions(vm, trip)
@@ -810,6 +814,16 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
             Spacer(Modifier.width(8.dp))
             Text("Open in Google Maps", style = MaterialTheme.typography.labelLarge, color = scheme.onPrimary)
         }
+    }
+    if (vm.isUs) {
+        Row(
+            Modifier.fillMaxWidth().padding(top = 10.dp).clip(CircleShape).background(scheme.onSurface).pressable { trip.startTrip(context) }.padding(vertical = 15.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Start trip", style = MaterialTheme.typography.labelLarge, color = scheme.surface)
+        }
+        Small("Follows the trip as you drive, plans again if the battery or a stop changes, and shows the next stop on your lock screen.", Modifier.padding(top = 6.dp, start = 6.dp))
     }
     mapsButton()
 
