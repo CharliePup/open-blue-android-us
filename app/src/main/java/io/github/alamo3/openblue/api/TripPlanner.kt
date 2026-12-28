@@ -51,6 +51,16 @@ data class RoutePlan(
     val weatherPct: Int,
     val highwayPct: Int,
     val milesPerKwh: Double,
+    /** Driving time at the chosen speed, before any detour to a charger. */
+    val minutes: Double = road.minutes,
+    /** Average speed at the chosen speed. */
+    val mph: Int = 0,
+    /** Extra energy from wind and air, rain and the load, in percent. */
+    val windPct: Int = 0,
+    val rainPct: Int = 0,
+    val loadPct: Int = 0,
+    /** The forecast along the way, when there was one: coldest and warmest, and the wind against the car. */
+    val forecast: List<Conditions> = emptyList(),
     /** Why the plan can't keep the minimum, if it can't. */
     val problem: String? = null,
     /** Why a backup network is among the stops. */
@@ -76,6 +86,9 @@ data class TripChoices(
     val foodFirst: Boolean = false,
     /** when a change of charger adds no more than this many minutes. */
     val foodExtra: Int = 20,
+    /** How far above the route's own average speed the driver goes on the highway, in mph. */
+    val speedOver: Int = 0,
+    val load: TripLoad = TripLoad.NORMAL,
 )
 
 /**
@@ -164,22 +177,24 @@ object TripMath {
     }
 
     /** Extra use at highway speed, against a recent average that is mostly slower driving. */
-    fun highwayPct(road: Road): Int {
-        if (road.minutes <= 0) return 0
-        val mph = road.miles / (road.minutes / 60)
-        return ((mph - 45).coerceAtLeast(0.0) * 0.8).roundToInt().coerceAtMost(25)
+    fun highwayPct(road: Road): Int = TripWeather.speedPct(routeMph(road)).roundToInt()
+
+    fun weatherPct(tempF: Double?): Int = TripWeather.tempPct(tempF)
+
+    /** The route's own average speed, in mph. */
+    fun routeMph(road: Road): Double = if (road.minutes <= 0) 0.0 else road.miles / (road.minutes / 60)
+
+    /** Driving minutes when the highway part goes [over] mph faster than the route's average. */
+    fun drivingMinutes(road: Road, over: Int): Double {
+        val mph = routeMph(road)
+        if (over <= 0 || mph <= 0) return road.minutes
+        val highway = ((mph - 30) / 35).coerceIn(0.0, 1.0)
+        return road.minutes * (1 - highway) + road.minutes * highway * mph / (mph + over)
     }
 
-    fun weatherPct(tempF: Double?): Int = when {
-        tempF == null -> 0
-        tempF < 65 -> ((65 - tempF) * 0.35).roundToInt().coerceAtMost(30)
-        tempF > 85 -> ((tempF - 85) * 0.35).roundToInt().coerceAtMost(12)
-        else -> 0
-    }
-
-    /** kWh to lift (or regained lowering) a 2.1-tonne car by [feet]. */
-    private fun hillKwh(feet: Double): Double {
-        val kwh = 2100 * 9.81 * feet * 0.3048 / 3_600_000
+    /** kWh to lift (or regained lowering) a 2.1-tonne car, plus [extraKg], by [feet]. */
+    private fun hillKwh(feet: Double, extraKg: Int = 0): Double {
+        val kwh = (2100 + extraKg) * 9.81 * feet * 0.3048 / 3_600_000
         return if (feet >= 0) kwh / 0.9 else kwh * 0.7
     }
 
@@ -216,6 +231,7 @@ object TripMath {
         milesPerKwh: Double,
         tempF: Double?,
         anyFavorites: Boolean,
+        weather: List<Conditions> = emptyList(),
         eats: suspend (Station) -> List<Food>,
     ): RoutePlan {
         val backup = choices.backup - choices.skip
@@ -246,7 +262,7 @@ object TripMath {
                     val found = FoodMath.score(eats(c.station))
                     if (found <= score || found < chosenScore) continue
                     val trial = planWith(road = base.road, heights = heights, chargers = list.filterNot { it.station.id == c.station.id } + c,
-                        startSoc = startSoc, choices = choices, packKwh = packKwh, milesPerKwh = milesPerKwh, tempF = tempF, pins = pins + (k to c))
+                        startSoc = startSoc, choices = choices, packKwh = packKwh, milesPerKwh = milesPerKwh, tempF = tempF, weather = weather, pins = pins + (k to c))
                     if (trial.stops.getOrNull(k)?.charger?.station?.id != c.station.id) continue
                     if (trial.problem != null && current.problem == null) continue
                     if (stopMinutes(trial) - stopMinutes(current) > choices.foodExtra) continue
@@ -283,9 +299,10 @@ object TripMath {
         packKwh: Double,
         milesPerKwh: Double,
         tempF: Double?,
+        weather: List<Conditions> = emptyList(),
     ): RoutePlan {
         fun run(list: List<RouteCharger>, skip: Set<String>) =
-            planWith(road, heights, list, startSoc, choices.copy(skip = skip), packKwh, milesPerKwh, tempF)
+            planWith(road, heights, list, startSoc, choices.copy(skip = skip), packKwh, milesPerKwh, tempF, weather)
         val backup = choices.backup - choices.skip
         if (backup.isEmpty()) return run(chargers, choices.skip)
 
@@ -320,12 +337,16 @@ object TripMath {
         packKwh: Double,
         milesPerKwh: Double,
         tempF: Double?,
+        weather: List<Conditions> = emptyList(),
         /** Chargers to use for particular stops (by stop number), when in reach. */
         pins: Map<Int, RouteCharger> = emptyMap(),
     ): RoutePlan {
-        val highway = highwayPct(road)
-        val weather = weatherPct(tempF)
-        val perMile = (1 + highway / 100.0) * (1 + weather / 100.0) / milesPerKwh
+        val mph = routeMph(road) + choices.speedOver
+        val speed = TripWeather.speedPct(mph)
+        val load = choices.load
+        val extraKg = load.extraKg
+        // Without a forecast, the temperature now is used everywhere.
+        val flatTemp = TripWeather.tempPct(tempF)
 
         // Cumulative energy and height at a fine step along the route.
         val n = 400
@@ -342,12 +363,29 @@ object TripMath {
         var up = 0.0
         var down = 0.0
         var hill = 0.0
+        val along = if (weather.isEmpty()) emptyList() else sample(road, n + 1).map { it.second }
+        var tempSum = 0.0
+        var airSum = 0.0
+        var rainSum = 0.0
+        var flatKwh = 0.0
         for (i in 1..n) {
             val rise = height(i * step) - height((i - 1) * step)
             if (rise > 0) up += rise else down -= rise
-            hill += hillKwh(rise)
-            used[i] = used[i - 1] + step * perMile + hillKwh(rise)
+            hill += hillKwh(rise, extraKg)
+            val c = if (weather.isEmpty()) null else TripWeather.at(weather, (i - 0.5) * step)
+            val temp = c?.let { TripWeather.tempPct(it.tempF) } ?: flatTemp
+            val air = c?.let {
+                val heading = TripWeather.bearing(along[i - 1], along[i])
+                TripWeather.airPct(mph, TripWeather.headwind(it.windMph, it.windFrom, heading), it.tempF)
+            } ?: 0.0
+            val rain = c?.let { TripWeather.rainPct(it.rainMm) } ?: 0.0
+            tempSum += temp; airSum += air; rainSum += rain
+            val mile = step * (1 + speed / 100) * (1 + temp / 100.0) * (1 + air / 100) * (1 + rain / 100) * (1 + load.pct / 100.0) / milesPerKwh
+            flatKwh += mile
+            used[i] = used[i - 1] + mile + hillKwh(rise, extraKg)
         }
+        // The average cost of a mile, for getting to chargers off the route.
+        val perMile = flatKwh / road.miles.coerceAtLeast(0.1)
         fun kwhAt(mile: Double): Double {
             val x = (mile / road.miles * n).coerceIn(0.0, n.toDouble())
             val i = x.toInt().coerceAtMost(n - 1)
@@ -463,7 +501,7 @@ object TripMath {
         trace(road.miles, last)
 
         val energy = used[n] + stops.sumOf { it.charger.offMiles * 2.6 * perMile }
-        val flat = road.miles * perMile
+        val flat = flatKwh
         return RoutePlan(
             road = road,
             stops = stops,
@@ -474,10 +512,16 @@ object TripMath {
             climbFt = up.roundToInt(),
             dropFt = down.roundToInt(),
             climbPct = if (flat > 0) (hill / flat * 100).roundToInt() else 0,
-            tempF = tempF,
-            weatherPct = weather,
-            highwayPct = highway,
+            tempF = weather.takeIf { it.isNotEmpty() }?.map { it.tempF }?.average() ?: tempF,
+            weatherPct = (tempSum / n).roundToInt(),
+            highwayPct = speed.roundToInt(),
             milesPerKwh = milesPerKwh,
+            minutes = drivingMinutes(road, choices.speedOver),
+            mph = mph.roundToInt(),
+            windPct = (airSum / n).roundToInt(),
+            rainPct = (rainSum / n).roundToInt(),
+            loadPct = load.pct,
+            forecast = weather,
             problem = problem,
         )
     }
@@ -535,6 +579,10 @@ class TripServices {
         val temps = places.mapNotNull { p -> (((p as? JsonObject)?.get("current") as? JsonObject)?.get("temperature_2m") as? JsonPrimitive)?.doubleOrNull }
         return if (temps.isEmpty()) null else temps.average()
     }
+
+    /** The hourly forecast where the car will be at each of [marks] (milepost, time), for points [at]. */
+    suspend fun forecast(at: List<Pair<Double, Double>>, marks: List<Pair<Double, Long>>): List<Conditions> =
+        TripWeather.parse(get(TripWeather.forecastUrl(at)), marks)
 
     /** Places to eat within walking distance of a point (OpenStreetMap data, through Overpass). */
     suspend fun eateries(lat: Double, lon: Double): List<Eatery> {

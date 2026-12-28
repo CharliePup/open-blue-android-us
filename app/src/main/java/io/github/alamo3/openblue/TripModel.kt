@@ -12,6 +12,8 @@ import io.github.alamo3.openblue.api.Road
 import io.github.alamo3.openblue.api.RoutePlan
 import io.github.alamo3.openblue.api.Station
 import io.github.alamo3.openblue.api.TripChoices
+import io.github.alamo3.openblue.api.TripLoad
+import io.github.alamo3.openblue.api.TripWeather
 import io.github.alamo3.openblue.api.TripMath
 import io.github.alamo3.openblue.api.TripServices
 import io.github.alamo3.openblue.data.SecureStore
@@ -131,7 +133,11 @@ class TripModel(
     }
 
     var choices by mutableStateOf(
-        TripChoices(store.tripReserve, store.tripTo80, store.tripMinKw, store.tripSkip, store.tripBackup, store.tripBackupSaves, store.tripFoodFirst, store.tripFoodExtra),
+        TripChoices(
+            store.tripReserve, store.tripTo80, store.tripMinKw, store.tripSkip, store.tripBackup, store.tripBackupSaves, store.tripFoodFirst, store.tripFoodExtra,
+            speedOver = store.tripSpeedOver,
+            load = TripLoad.entries.firstOrNull { it.name == store.tripLoad } ?: TripLoad.NORMAL,
+        ),
     )
         private set
 
@@ -288,6 +294,8 @@ class TripModel(
         store.tripBackupSaves = next.backupSaves
         store.tripFoodFirst = next.foodFirst
         store.tripFoodExtra = next.foodExtra
+        store.tripSpeedOver = next.speedOver
+        store.tripLoad = next.load.name
     }
 
     fun swap() {
@@ -326,7 +334,14 @@ class TripModel(
                 val marks = TripMath.sample(road, 100)
                 val heights = attempt { services.heights(marks.map { it.second }) }
                     ?.let { h -> marks.map { it.first }.zip(h) }.orEmpty()
-                val temp = attempt { services.temperature(TripMath.sample(road, 5).map { it.second }) }
+                val leaving = departAt?.takeIf { it > System.currentTimeMillis() } ?: System.currentTimeMillis()
+                // The forecast for when the car gets to each point; the temperature now if there's none.
+                val minutes = TripMath.drivingMinutes(road, asked.speedOver)
+                val spots = TripMath.sample(road, TripWeather.POINTS)
+                val weather = attempt {
+                    services.forecast(spots.map { it.second }, spots.map { (mile, _) -> mile to leaving + (minutes * 1.15 * mile / road.miles * 60_000).toLong() })
+                }.orEmpty()
+                val temp = if (weather.isNotEmpty()) weather.map { it.tempF }.average() else attempt { services.temperature(TripMath.sample(road, 5).map { it.second }) }
                 val key = store.stationKey
                 val stations: List<Station> = if (google != null) google.chargers(road, asked.minKw) else if (key == null) emptyList() else {
                     val every = maxOf(1, road.points.size / 600)
@@ -337,7 +352,7 @@ class TripModel(
                 seenNetworks = stations.filter { google == null && it.isDc }.mapNotNull { it.network }.distinct()
                 from = start?.let { origin }
                 val placed = TripMath.place(road, stations)
-                var made = TripMath.plan(road, heights, placed, startCharge, asked, packKwh, milesPerKwh, temp)
+                var made = TripMath.plan(road, heights, placed, startCharge, asked, packKwh, milesPerKwh, temp, weather)
                 foodError = null
                 // Food comes from Google, or else from OpenStreetMap: a search for each charger looked at.
                 val favorite = favorites
@@ -348,7 +363,7 @@ class TripModel(
                 )
                 try {
                     if (asked.foodFirst) {
-                        made = TripMath.preferFood(made, placed, heights, startCharge, asked, packKwh, milesPerKwh, temp, favorite.isNotEmpty()) { eats(it) }
+                        made = TripMath.preferFood(made, placed, heights, startCharge, asked, packKwh, milesPerKwh, temp, favorite.isNotEmpty(), weather) { eats(it) }
                     }
                     made = made.copy(food = made.stops.associate { it.charger.station.id to eats(it.charger.station) })
                 } catch (e: CancellationException) {
@@ -356,7 +371,7 @@ class TripModel(
                 } catch (e: Exception) {
                     foodError = "Couldn't look up food near the stops. ${(e as? ApiException)?.message.orEmpty()}".trim()
                 }
-                departs = departAt?.takeIf { it > System.currentTimeMillis() } ?: System.currentTimeMillis()
+                departs = leaving
                 plan = made
             } catch (e: CancellationException) {
                 throw e

@@ -60,7 +60,7 @@ class FoodTest {
         val base = TripDemo.plan(choices = choices, list = list)
         val eats: suspend (Station) -> List<Food> = { food[it.id].orEmpty() }
         return base to runBlocking {
-            TripMath.preferFood(base, TripMath.place(TripDemo.road, list), TripDemo.heights, 72, choices, 84.0, 3.2, 28.0, true, eats)
+            TripMath.preferFood(base, TripMath.place(TripDemo.road, list), TripDemo.heights, 72, choices, 84.0, 3.2, 28.0, true, eats = eats)
         }
     }
 
