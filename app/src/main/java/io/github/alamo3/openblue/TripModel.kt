@@ -136,6 +136,7 @@ class TripModel(
         TripChoices(
             store.tripReserve, store.tripTo80, store.tripMinKw, store.tripSkip, store.tripBackup, store.tripBackupSaves, store.tripFoodFirst, store.tripFoodExtra,
             speedOver = store.tripSpeedOver,
+            reliableFirst = store.tripReliableFirst,
             load = TripLoad.entries.firstOrNull { it.name == store.tripLoad } ?: TripLoad.NORMAL,
         ),
     )
@@ -296,6 +297,7 @@ class TripModel(
         store.tripFoodExtra = next.foodExtra
         store.tripSpeedOver = next.speedOver
         store.tripLoad = next.load.name
+        store.tripReliableFirst = next.reliableFirst
     }
 
     fun swap() {
@@ -351,7 +353,14 @@ class TripModel(
                 fromGoogle = google != null
                 seenNetworks = stations.filter { google == null && it.isDc }.mapNotNull { it.network }.distinct()
                 from = start?.let { origin }
-                val placed = TripMath.place(road, stations)
+                // Each charger's grade, from what Google reports and the driver's own fast charges there.
+                val past = store.chargeLog.sessions.mapNotNull { c ->
+                    val lat = c.lat ?: return@mapNotNull null
+                    val lon = c.lon ?: return@mapNotNull null
+                    if (c.level != 3) null else io.github.alamo3.openblue.api.PastCharge(lat, lon, c.end, c.from, c.to, c.kw)
+                }
+                val now = System.currentTimeMillis()
+                val placed = TripMath.place(road, stations).map { it.copy(grade = io.github.alamo3.openblue.api.ChargerGrade.of(it.station, past, now)) }
                 var made = TripMath.plan(road, heights, placed, startCharge, asked, packKwh, milesPerKwh, temp, weather)
                 foodError = null
                 // Food comes from Google, or else from OpenStreetMap: a search for each charger looked at.
