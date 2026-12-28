@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,6 +35,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AttachMoney
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.BatteryStd
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Terrain
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MyLocation
@@ -63,6 +72,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -702,12 +713,43 @@ private fun driveTime(minutes: Double): String {
     return if (m < 60) "$m min" else "${m / 60} h ${"%02d".format(m % 60)}"
 }
 
+/** A rounded, tinted square with an icon in it, as on CharlieEV's tiles. */
 @Composable
-private fun Stat(label: String, value: String, modifier: Modifier, color: Color = MaterialTheme.colorScheme.onSurface, note: String? = null) {
-    Column(modifier.clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp)) {
-        Small(label)
-        Text(value, style = MaterialTheme.typography.titleLarge, color = color, maxLines = 1)
-        note?.let { Small(it, maxLines = 2) }
+private fun Badge(icon: ImageVector, tint: Color, size: androidx.compose.ui.unit.Dp = 40.dp) {
+    Box(
+        Modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(tint.copy(alpha = 0.18f)),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, Modifier.size(size * 0.55f), tint = tint) }
+}
+
+/** One figure of the trip: an icon, its name, the value and an optional note. */
+@Composable
+private fun Stat(
+    icon: ImageVector, label: String, value: String, modifier: Modifier,
+    color: Color = MaterialTheme.colorScheme.onSurface, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant, note: String? = null,
+) {
+    Row(
+        modifier.clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Badge(icon, tint)
+        Column(Modifier.padding(start = 12.dp)) {
+            Small(label, maxLines = 1)
+            Text(value, style = MaterialTheme.typography.titleLarge, color = color, maxLines = 1)
+            note?.let { Small(it, maxLines = 2) }
+        }
+    }
+}
+
+/** A heading inside a card, with its icon. */
+@Composable
+private fun CardHeading(icon: ImageVector, tint: Color, title: String, subtitle: String? = null, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Badge(icon, tint, 36.dp)
+        Column(Modifier.padding(start = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            subtitle?.let { Small(it) }
+        }
     }
 }
 
@@ -756,38 +798,59 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
     val events = remember(plan, trip.departs) { trip.timeline(plan) }
     val total = remember(plan, trip.departs) { trip.totalMinutes(plan) }
     fun at(minutes: Double) = clock(trip.departs + (minutes * 60_000).toLong(), trip.departs)
-    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val cost = remember(plan) {
+        io.github.alamo3.openblue.api.TripCost.of(plan, vm.chargePrices.packKwh, vm.chargeLog.mapNotNull { it.paidPerKwh }, vm.chargePrices.away)
+    }
+    val tiles = buildList<@Composable (Modifier) -> Unit> {
+        add { m ->
             Stat(
-                if (plan.overnights.isEmpty()) "Total time" else "Arrive", if (plan.overnights.isEmpty()) driveTime(driving + charging) else at(total), Modifier.weight(1f),
+                Icons.Rounded.Schedule, if (plan.overnights.isEmpty()) "Total time" else "Arrive",
+                if (plan.overnights.isEmpty()) driveTime(driving + charging) else at(total), m,
                 note = if (plan.overnights.isEmpty()) null else "${plan.overnights.size} ${if (plan.overnights.size == 1) "night" else "nights"} on the way",
             )
-            Stat("Driving", driveTime(driving), Modifier.weight(1f))
-            Stat("Charging", if (plan.stops.isEmpty()) "None" else driveTime(charging.toDouble()), Modifier.weight(1f), if (plan.stops.isEmpty()) scheme.onSurface else app.heat)
         }
-        val cost = remember(plan) {
-            io.github.alamo3.openblue.api.TripCost.of(plan, vm.chargePrices.packKwh, vm.chargeLog.mapNotNull { it.paidPerKwh }, vm.chargePrices.away)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Stat("Distance", distance(plan.road.miles), Modifier.weight(1f))
+        add { m -> Stat(Icons.Rounded.DirectionsCar, "Driving", driveTime(driving), m, tint = app.cool) }
+        add { m ->
             Stat(
-                "Arrive with", "${plan.arrive}%", Modifier.weight(1f), if (plan.arrive >= trip.choices.reserve) app.charge else app.alert,
+                Icons.Rounded.Bolt, "Charging", if (plan.stops.isEmpty()) "None" else driveTime(charging.toDouble()), m,
+                if (plan.stops.isEmpty()) scheme.onSurface else app.heat, tint = app.heat,
+            )
+        }
+        add { m -> Stat(Icons.Rounded.Route, "Distance", distance(plan.road.miles), m) }
+        add { m ->
+            val good = plan.arrive >= trip.choices.reserve
+            Stat(
+                Icons.Rounded.BatteryStd, "Arrive with", "${plan.arrive}%", m, if (good) app.charge else app.alert, if (good) app.charge else app.alert,
                 note = if (plan.arriveHigh > plan.arriveLow) "Likely ${plan.arriveLow} to ${plan.arriveHigh}%" else null,
             )
-            cost?.let { c ->
+        }
+        cost?.let { c ->
+            add { m ->
                 Stat(
-                    "Cost", "\u2248 " + java.text.NumberFormat.getCurrencyInstance().apply { maximumFractionDigits = 0 }.format(c.total), Modifier.weight(1f),
-                    note = c.kwhText + if (c.from == io.github.alamo3.openblue.api.TripCost.Source.PAID) " at what public charging cost you lately" else " at your away rate",
+                    Icons.Rounded.AttachMoney, "Cost", "\u2248 " + java.text.NumberFormat.getCurrencyInstance().apply { maximumFractionDigits = 0 }.format(c.total), m,
+                    note = c.kwhText + if (c.from == io.github.alamo3.openblue.api.TripCost.Source.PAID) " at public rates" else " at your away rate",
                 )
+            }
+        }
+    }
+    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        tiles.chunked(2).forEach { pair ->
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { it(Modifier.weight(1f).fillMaxHeight()) }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
 
     TripCard {
-        Small("Battery along the way \u00b7 the shaded band is the likely range", Modifier.padding(vertical = 6.dp))
+        CardHeading(
+            Icons.Rounded.BatteryChargingFull, app.charge, "Battery along the way", "Shaded band is the likely range",
+            Modifier.padding(top = 8.dp, bottom = 6.dp),
+        )
         BatteryGraph(plan, trip.choices.reserve, miles)
         if (plan.elevation.size > 1) {
-            Small("Elevation", Modifier.padding(top = 10.dp, bottom = 4.dp))
+            Box(Modifier.fillMaxWidth().padding(top = 10.dp).height(1.dp).background(app.hairline))
+            CardHeading(Icons.Rounded.Terrain, app.cool, "Elevation", modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
             ElevationGraph(plan, miles)
         }
         Spacer(Modifier.height(8.dp))
@@ -1003,7 +1066,12 @@ private fun PlanChoices(trip: TripModel) {
     val options = trip.options
     if (options.size < 2) return
     val scheme = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    val accent = AppTheme.colors.cool
+    val onAccent = if (accent.luminance() > 0.35f) Color(0xFF0B1620) else Color.White
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(18.dp)).background(scheme.surfaceContainer).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         val fastest = trip.totalMinutes(options.first().plan)
         options.forEachIndexed { i, o ->
             val on = i == trip.chosen
@@ -1015,14 +1083,15 @@ private fun PlanChoices(trip: TripModel) {
                 else -> "${p.stops.size} ${if (p.stops.size == 1) "stop" else "stops"}" + if (i > 0 && minutes > fastest + 1) ", +${(minutes - fastest).roundToInt()} min" else ""
             }
             Column(
-                Modifier.weight(1f).clip(MaterialTheme.shapes.large)
-                    .background(if (on) scheme.onSurface else scheme.surfaceContainer)
+                Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                    .background(if (on) accent else Color.Transparent)
                     .clickable { trip.choose(i) }.padding(10.dp),
             ) {
-                val ink = if (on) scheme.surface else scheme.onSurface
-                Text(o.label, style = MaterialTheme.typography.labelMedium, color = ink, maxLines = 1)
+                val ink = if (on) onAccent else scheme.onSurface
+                val soft = if (on) onAccent else scheme.onSurfaceVariant
+                Text(o.label, style = MaterialTheme.typography.labelMedium, color = soft, maxLines = 2)
                 Text(driveTime(minutes), style = MaterialTheme.typography.titleMedium, color = ink, maxLines = 1)
-                Text(detail, style = MaterialTheme.typography.bodySmall, color = if (on) scheme.surface else scheme.onSurfaceVariant, maxLines = 2)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = soft, maxLines = 2)
             }
         }
     }
