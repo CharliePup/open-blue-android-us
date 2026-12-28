@@ -292,6 +292,8 @@ class GoogleTrip(private val key: String, private val app: AppIdentity?) {
             val free = usable.mapNotNull { number(it.third, "availableCount")?.toInt() }
             val total = usable.sumOf { number(it.third, "count")?.toInt() ?: 0 }
             val kw = usable.mapNotNull { it.second }.maxOrNull()
+            val updated = usable.mapNotNull { (it.third["availabilityLastUpdateTime"] as? JsonPrimitive)?.contentOrNull }
+                .mapNotNull { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }.maxOrNull()
             return Station(
                 id = (o["id"] as? JsonPrimitive)?.contentOrNull ?: return null,
                 name = name,
@@ -311,6 +313,7 @@ class GoogleTrip(private val key: String, private val app: AppIdentity?) {
                     Charger(null, "${number(p, "count")?.toInt() ?: 1} × $type", listOf(Connector(listOf(type), rate, null, null)), null)
                 },
                 dc = fastOnly || (kw?.let { it >= 50 } ?: usable.any { it.first == "CCS" }),
+                statusAt = updated,
             )
         }
 

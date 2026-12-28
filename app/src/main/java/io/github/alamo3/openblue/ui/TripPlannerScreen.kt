@@ -340,6 +340,13 @@ private fun TripOptions(vm: MainViewModel, trip: TripModel) {
     // Chargers
     SectionTitle("Chargers")
     TripCard {
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text("Reliable sites first", style = MaterialTheme.typography.bodyLarge)
+                Small("Lean toward chargers graded A or B, from plugs out of service and your own charges there.")
+            }
+            androidx.compose.material3.Switch(choices.reliableFirst, { trip.change(choices.copy(reliableFirst = it)) })
+        }
         Text("Slowest charger (kW)", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(0 to "Any", 100 to "100+", 150 to "150+", 250 to "250+").forEach { (kw, label) ->
@@ -743,7 +750,7 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
             val arrives = plan.minutes * s.charger.mile / plan.road.miles + spent
             spent += s.minutes
             StopRow(
-                { Icon(Icons.Rounded.Bolt, null, tint = app.heat, modifier = Modifier.size(18.dp)) },
+                { s.charger.grade?.let { GradeBadge(it) } ?: Icon(Icons.Rounded.Bolt, null, tint = app.heat, modifier = Modifier.size(18.dp)) },
                 st.name,
                 listOfNotNull(
                     "${distance(s.charger.mile)} in · arrive ${s.arrive}%, charge to ${s.leave}%",
@@ -758,6 +765,25 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
                 ).joinToString("\n"),
                 "Arrive ${at(arrives)} \u00b7 leave ${at(arrives + s.minutes)}",
             ) {
+                s.charger.grade?.let { g ->
+                    Column(Modifier.padding(top = 4.dp)) {
+                        g.reasons.take(3).forEach { r -> Small("${if (r.good) "\u25CF" else "\u25CB"} ${r.text}", color = if (r.good) app.charge else app.warn) }
+                    }
+                }
+                s.backup?.let { b ->
+                    val way = b.mile - s.charger.mile
+                    val where = when {
+                        kotlin.math.abs(way) < 1 -> "nearby"
+                        way > 0 -> "${distance(way)} on"
+                        else -> "${distance(-way)} back"
+                    }
+                    val name = b.station.network?.let { TripMath.networkLabel(it) } ?: b.station.name
+                    Small(
+                        "If it's busy or broken: $name, $where" + (b.grade?.let { " · grade ${it.letter}" } ?: "") +
+                            (b.backupArriveText(s)) + (s.backupMinutes?.let { m -> if (m > 0) " · about +$m min" else " · no extra time" } ?: ""),
+                        Modifier.padding(top = 4.dp),
+                    )
+                }
                 plan.swapped[st.id]?.let { Small("Instead of $it") }
                 plan.food[st.id]?.let { StopFood(it, miles) }
             }
@@ -817,6 +843,26 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
         else "Estimates, not a guarantee. Times leave out traffic and any wait at a charger. Check a charger is working before you rely on it. Route © OpenStreetMap contributors, weather and elevation by Open-Meteo, chargers from the US Department of Energy.",
         Modifier.padding(top = 10.dp, start = 6.dp, end = 6.dp),
     )
+}
+
+/** "Arrive with 18%" for a backup, from the plan. */
+private fun io.github.alamo3.openblue.api.RouteCharger.backupArriveText(stop: io.github.alamo3.openblue.api.PlannedStop): String =
+    stop.backupArrive?.let { " · arrive $it%" } ?: ""
+
+/** A charger's grade, A to F, coloured from good to bad. */
+@Composable
+private fun GradeBadge(grade: io.github.alamo3.openblue.api.ChargerGrade, size: androidx.compose.ui.unit.Dp = 20.dp) {
+    val app = AppTheme.colors
+    val color = when (grade.letter) {
+        'A' -> app.charge
+        'B' -> app.cool
+        'C' -> app.warn
+        'D' -> app.heat
+        else -> app.alert
+    }
+    Box(Modifier.size(size).clip(RoundedCornerShape(6.dp)).background(color), contentAlignment = Alignment.Center) {
+        Text(grade.letter.toString(), style = MaterialTheme.typography.labelMedium, color = Color(0xFF0B0D0F))
+    }
 }
 
 @Composable

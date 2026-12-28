@@ -22,7 +22,7 @@ import kotlin.math.roundToInt
 data class Road(val points: List<Pair<Double, Double>>, val miles: Double, val minutes: Double)
 
 /** A fast charger placed along the route. */
-data class RouteCharger(val station: Station, val mile: Double, val offMiles: Double)
+data class RouteCharger(val station: Station, val mile: Double, val offMiles: Double, val grade: ChargerGrade? = null)
 
 data class PlannedStop(
     val charger: RouteCharger,
@@ -31,6 +31,10 @@ data class PlannedStop(
     val minutes: Int,
     /** The fastest the car charges during this stop, from the car's own curve and the charger's limit. */
     val peakKw: Double? = null,
+    /** Another charger to use if this one is broken or busy, the charge on getting there, and the minutes it adds. */
+    val backup: RouteCharger? = null,
+    val backupArrive: Int? = null,
+    val backupMinutes: Int? = null,
 )
 
 /** A point of the battery graph. */
@@ -89,6 +93,8 @@ data class TripChoices(
     /** How far above the route's own average speed the driver goes on the highway, in mph. */
     val speedOver: Int = 0,
     val load: TripLoad = TripLoad.NORMAL,
+    /** Lean toward chargers graded A or B, and away from D and F. */
+    val reliableFirst: Boolean = true,
 )
 
 /**
@@ -418,6 +424,12 @@ object TripMath {
             }
         }
 
+        /** Miles of extra driving a charger's grade is worth when picking stops. */
+        fun trust(c: RouteCharger): Double {
+            val g = c.grade ?: return 0.0
+            if (!choices.reliableFirst) return 0.0
+            return ((g.score - 80) * 0.6).coerceIn(-30.0, 8.0)
+        }
         /** The next charger from [at]: far along, quick, and close to the road. */
         fun pick(at: Double, atOff: Double, charge: Double, index: Int, pinned: Boolean): RouteCharger? {
             val reach = usable.filter { it.mile > at + 5 && charge - spend(at, it.mile, atOff, it.offMiles) >= CHARGER_FLOOR }
@@ -425,7 +437,7 @@ object TripMath {
             val furthest = reach.maxOf { it.mile }
             val pin = if (pinned) pins[index]?.let { p -> reach.firstOrNull { it.station.id == p.station.id } } else null
             return pin ?: reach.filter { it.mile >= furthest - max(25.0, (furthest - at) * 0.25) }
-                .maxBy { it.mile - at + min(it.station.maxKw ?: 50.0, 250.0) / 8 - it.offMiles * 6 }
+                .maxBy { it.mile - at + min(it.station.maxKw ?: 50.0, 250.0) / 8 - it.offMiles * 6 + trust(it) }
         }
         /** The charge to leave [next] with on the plain rule: just enough, or else 80%. */
         fun plainLeave(next: RouteCharger, arrive: Double): Double {
@@ -499,6 +511,31 @@ object TripMath {
         }
         val last = soc - needToEnd(mile, off)
         trace(road.miles, last)
+
+        // A backup for each stop: another site within reach of the one before, that still gets the car on.
+        for (k in stops.indices) {
+            val s = stops[k]
+            val prevMile = if (k == 0) 0.0 else stops[k - 1].charger.mile
+            val prevOff = if (k == 0) 0.0 else stops[k - 1].charger.offMiles
+            val prevLeave = if (k == 0) startSoc.toDouble() else stops[k - 1].leave.toDouble()
+            val nextMile = stops.getOrNull(k + 1)?.charger?.mile ?: road.miles
+            val choicesHere = chargers.filter { c ->
+                allowed(c.station, choices.copy(minKw = 0)) && c.station.id != s.charger.station.id &&
+                    milesBetween(c.station.lat to c.station.lon, s.charger.station.lat to s.charger.station.lon) > 0.3 &&
+                    c.mile > prevMile + 1 && c.mile < nextMile - 1 && c.mile in (s.charger.mile - 40)..(s.charger.mile + 25) &&
+                    prevLeave - spend(prevMile, c.mile, prevOff, c.offMiles) >= 5
+            }
+            val alt = choicesHere.maxByOrNull { c ->
+                (c.grade?.score ?: 75) / 4.0 - kotlin.math.abs(c.mile - s.charger.mile) / 3 - c.offMiles * 4 + min(c.station.maxKw ?: 50.0, 250.0) / 25
+            } ?: continue
+            val arrive = (prevLeave - spend(prevMile, alt.mile, prevOff, alt.offMiles)).roundToInt()
+            // Charging there to the same level, plus any extra to make up for stopping earlier.
+            val need = (s.leave + (spend(prevMile, s.charger.mile, prevOff, s.charger.offMiles) - spend(prevMile, alt.mile, prevOff, alt.offMiles)).coerceAtLeast(0.0))
+                .roundToInt().coerceAtMost(100)
+            val extra = chargeMinutes(arrive.coerceAtLeast(0), need.coerceAtLeast(arrive + 1), packKwh, alt.station.maxKw, alt.station.network) +
+                detourMinutes(PlannedStop(alt, 0, 0, 0)) - s.minutes - detourMinutes(s)
+            stops[k] = s.copy(backup = alt, backupArrive = arrive, backupMinutes = extra)
+        }
 
         val energy = used[n] + stops.sumOf { it.charger.offMiles * 2.6 * perMile }
         val flat = flatKwh

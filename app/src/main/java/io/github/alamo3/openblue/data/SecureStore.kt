@@ -210,6 +210,9 @@ class SecureStore(private val prefs: SharedPreferences) {
                 // Public once both Home and Work are saved and the car is at neither.
                 public = carAtHome == false && carAtWork == false,
                 kw = st.chargeKw?.takeIf { st.charging },
+                // Only away from home, and only to grade chargers in the trip planner.
+                lat = lastLocation?.lat?.takeIf { carAtHome != true && it != 0.0 },
+                lon = lastLocation?.lon?.takeIf { carAtHome != true && lastLocation?.lat != 0.0 },
             ),
             chargePrices,
         )
@@ -265,6 +268,9 @@ class SecureStore(private val prefs: SharedPreferences) {
     var tripBackupSaves: Int
         get() = prefs.getInt("tripBackupSaves", 20)
         set(v) = prefs.edit().putInt("tripBackupSaves", v).apply()
+    var tripReliableFirst: Boolean
+        get() = prefs.getBoolean("tripReliableFirst", true)
+        set(v) = prefs.edit().putBoolean("tripReliableFirst", v).apply()
     var tripSpeedOver: Int
         get() = prefs.getInt("tripSpeedOver", 0)
         set(v) = prefs.edit().putInt("tripSpeedOver", v).apply()

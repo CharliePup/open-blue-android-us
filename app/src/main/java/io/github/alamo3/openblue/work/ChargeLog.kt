@@ -29,6 +29,9 @@ data class ChargeSession(
     val paid: Double? = null,
     /** The levels were corrected by hand, so later reports mustn't pull them back. */
     val fixed: Boolean = false,
+    /** Where a charge away from home happened, so the trip planner can tell how that charger did. */
+    val lat: Double? = null,
+    val lon: Double? = null,
 ) {
     val place: ChargePlace get() = when {
         home -> ChargePlace.HOME
@@ -55,7 +58,12 @@ data class ChargeSession(
 }
 
 @Serializable
-data class ChargeReading(val at: Long, val battery: Int, val plugged: Boolean, val charging: Boolean, val dc: Boolean, val home: Boolean, val kw: Double? = null, val public: Boolean = false)
+data class ChargeReading(
+    val at: Long, val battery: Int, val plugged: Boolean, val charging: Boolean, val dc: Boolean, val home: Boolean, val kw: Double? = null, val public: Boolean = false,
+    /** The car's position, kept only away from home. */
+    val lat: Double? = null,
+    val lon: Double? = null,
+)
 
 @Serializable
 data class ChargeLogState(val last: ChargeReading? = null, val sessions: List<ChargeSession> = emptyList())
@@ -98,12 +106,19 @@ object ChargeLog {
         }
         val open = state.sessions.lastOrNull()?.takeIf { it.end == last.at && last.plugged }
         val session = if (open != null) {
-            open.copy(end = now.at, to = if (open.fixed) maxOf(open.to, now.battery) else now.battery, dc = open.dc || now.dc, kw = listOfNotNull(open.kw, now.kw, last.kw).maxOrNull())
+            open.copy(
+                end = now.at, to = if (open.fixed) maxOf(open.to, now.battery) else now.battery, dc = open.dc || now.dc, kw = listOfNotNull(open.kw, now.kw, last.kw).maxOrNull(),
+                lat = open.lat ?: now.lat.takeUnless { open.home }, lon = open.lon ?: now.lon.takeUnless { open.home },
+            )
         } else {
             // Where it charged: the car was at the place it reported while plugged in.
             val at = if (now.plugged || now.charging) now else last
             val rate = if (at.home) prices.home else if (at.public) null else prices.away
-            ChargeSession(last.at, now.at, maxOf(last.battery, corrected?.to ?: 0), now.battery, at.home, now.dc || last.dc, prices.packKwh, rate, kw = listOfNotNull(now.kw, last.kw).maxOrNull(), public = !at.home && at.public)
+            ChargeSession(
+                last.at, now.at, maxOf(last.battery, corrected?.to ?: 0), now.battery, at.home, now.dc || last.dc, prices.packKwh, rate,
+                kw = listOfNotNull(now.kw, last.kw).maxOrNull(), public = !at.home && at.public,
+                lat = at.lat.takeUnless { at.home }, lon = at.lon.takeUnless { at.home },
+            )
         }
         val sessions = (if (open != null) state.sessions.dropLast(1) else state.sessions) + session
         return ChargeLogState(now, sessions.takeLast(KEEP))

@@ -115,6 +115,8 @@ data class Station(
     /** Set where the source says outright whether there's fast charging (the US list). */
     val dc: Boolean? = null,
     val hours: String? = null,
+    /** When the live plug status was last updated, if the source says. */
+    val statusAt: Long? = null,
 ) {
     /** Free chargers, all busy, or unknown/out of order (for the map pin colour). */
     val state: Int
