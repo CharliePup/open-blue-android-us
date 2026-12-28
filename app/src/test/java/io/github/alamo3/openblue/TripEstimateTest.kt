@@ -160,3 +160,24 @@ class StaysTest {
         assertEquals(10.0, r.waypointMiles.single(), 0.001)
     }
 }
+
+class AlternativesTest {
+    private val road = Road((0..60).map { 35.0 to -100.0 + it * 0.1754 }, 600.0, 540.0)
+    private val chargers = TripMath.place(
+        road,
+        (1..14).flatMap { listOf(
+            TripDemo.station("E$it", "Electrify America", 350.0, 35.0, -100.0 + it * 40 / 600.0 * 60 * 0.1754),
+            TripDemo.station("T$it", "Tesla", 250.0, 35.0005, -100.0 + it * 40 / 600.0 * 60 * 0.1754),
+        ) },
+    )
+
+    @Test fun offersFewerStopsAndOneNetwork() {
+        val base = TripMath.plan(road, emptyList(), chargers, 90, TripChoices(), 84.0, 3.2, 70.0)
+        val alts = TripMath.alternatives(base, road, emptyList(), chargers, 90, TripChoices(), 84.0, 3.2, 70.0, emptyList(), emptyList())
+        val fewer = alts.firstOrNull { it.label == "Fewer stops" }
+        if (fewer != null) assertTrue(fewer.plan.stops.size <= base.stops.size && fewer.plan.stops.all { it.leave <= 95 })
+        val one = alts.firstOrNull { it.label.endsWith("only") }
+        if (one != null) assertTrue(one.plan.stops.map { TripMath.networkKey(it.charger.station.network) }.toSet().size == 1)
+        assertTrue(alts.isNotEmpty())
+    }
+}

@@ -219,6 +219,33 @@ class TripModel(
     )
     private var inputs: Inputs? = null
 
+    /** The plans offered side by side: the planner's own first, then fewer stops and one network. */
+    data class Option(val label: String, val choices: TripChoices, val plan: RoutePlan)
+    var options by mutableStateOf<List<Option>>(emptyList())
+        private set
+    var chosen by mutableStateOf(0)
+        private set
+    /** Looks up food near a charger for the plan on screen. */
+    private var eatsFor: (suspend (Station) -> List<io.github.alamo3.openblue.api.Food>)? = null
+
+    /** Shows option [index], looking up food near any stop it hasn't been looked up for. */
+    fun choose(index: Int) {
+        val o = options.getOrNull(index) ?: return
+        chosen = index
+        leaves = emptyMap()
+        inputs = inputs?.copy(choices = o.choices)
+        plan = o.plan
+        val eats = eatsFor ?: return
+        val missing = o.plan.stops.map { it.charger.station }.filter { it.id !in o.plan.food }
+        if (missing.isEmpty()) return
+        scope.launch {
+            val found = missing.mapNotNull { st -> attempt { eats(st) }?.let { st.id to it } }.toMap()
+            val withFood = o.plan.copy(food = o.plan.food + found)
+            options = options.mapIndexed { i, x -> if (i == index) x.copy(plan = withFood) else x }
+            if (chosen == index) plan = withFood
+        }
+    }
+
     /** Plans again with stop [index] charged to [level] percent, or back to the planner's own choice with null. */
     fun chargeTo(index: Int, level: Int?) {
         val i = inputs ?: return
@@ -226,6 +253,7 @@ class TripModel(
         leaves = (if (level == null) leaves - index else leaves + (index to level)).filterKeys { it <= index }
         val made = TripMath.plan(i.road, i.heights, i.chargers, i.startCharge, i.choices, i.packKwh, i.milesPerKwh, i.tempF, i.weather, leaves, i.stays)
         plan = made.copy(food = old.food.filterKeys { id -> made.stops.any { it.charger.station.id == id } })
+        options = options.mapIndexed { k, o -> if (k == chosen) o.copy(plan = plan!!) else o }
         arriveBy?.let { departs = it - (totalMinutes(made) * 60_000).toLong() }
     }
 
@@ -416,6 +444,8 @@ class TripModel(
     fun edit() {
         job?.cancel()
         leaves = emptyMap()
+        options = emptyList()
+        chosen = 0
         plan = null
         error = null
         loading = false
@@ -492,6 +522,11 @@ class TripModel(
                     foodError = "Couldn't look up food near the stops. ${(e as? ApiException)?.message.orEmpty()}".trim()
                 }
                 departs = by?.let { it - (totalMinutes(made, leaving) * 60_000).toLong() } ?: leaving
+                eatsFor = { st -> eats(st) }
+                options = listOf(Option("Fastest", asked, made)) +
+                    TripMath.alternatives(made, road, heights, placed, startCharge, asked, packKwh, milesPerKwh, temp, weather, stays)
+                        .map { Option(it.label, it.choices, it.plan) }
+                chosen = 0
                 plan = made
             } catch (e: CancellationException) {
                 throw e

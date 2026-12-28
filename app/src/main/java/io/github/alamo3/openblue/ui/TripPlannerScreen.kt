@@ -716,6 +716,8 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
     val to = trip.destination ?: return
     fun distance(mi: Double) = if (miles) "${mi.roundToInt()} mi" else "${(mi * 1.609344).roundToInt()} km"
 
+    PlanChoices(trip)
+
     // Google's terms only allow its routes and places on a Google map.
     val googleKey = trip.googleKey
     if (!trip.fromGoogle || googleKey != null) {
@@ -978,6 +980,37 @@ private fun GradeBadge(grade: io.github.alamo3.openblue.api.ChargerGrade, size: 
     }
     Box(Modifier.size(size).clip(RoundedCornerShape(6.dp)).background(color), contentAlignment = Alignment.Center) {
         Text(grade.letter.toString(), style = MaterialTheme.typography.labelMedium, color = Color(0xFF0B0D0F))
+    }
+}
+
+/** The plans side by side: fastest, fewer stops, one network. */
+@Composable
+private fun PlanChoices(trip: TripModel) {
+    val options = trip.options
+    if (options.size < 2) return
+    val scheme = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        val fastest = trip.totalMinutes(options.first().plan)
+        options.forEachIndexed { i, o ->
+            val on = i == trip.chosen
+            val p = o.plan
+            val minutes = trip.totalMinutes(p)
+            val detail = when {
+                p.stops.isEmpty() -> "No stops"
+                o.choices.fewerStops && p.stops.size == 1 -> "1 stop to ${p.stops.single().leave}%"
+                else -> "${p.stops.size} ${if (p.stops.size == 1) "stop" else "stops"}" + if (i > 0 && minutes > fastest + 1) ", +${(minutes - fastest).roundToInt()} min" else ""
+            }
+            Column(
+                Modifier.weight(1f).clip(MaterialTheme.shapes.large)
+                    .background(if (on) scheme.onSurface else scheme.surfaceContainer)
+                    .clickable { trip.choose(i) }.padding(10.dp),
+            ) {
+                val ink = if (on) scheme.surface else scheme.onSurface
+                Text(o.label, style = MaterialTheme.typography.labelMedium, color = ink, maxLines = 1)
+                Text(driveTime(minutes), style = MaterialTheme.typography.titleMedium, color = ink, maxLines = 1)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = if (on) scheme.surface else scheme.onSurfaceVariant, maxLines = 2)
+            }
+        }
     }
 }
 
