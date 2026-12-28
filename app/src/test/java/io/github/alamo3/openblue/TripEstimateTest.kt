@@ -3,6 +3,7 @@ package io.github.alamo3.openblue
 import io.github.alamo3.openblue.api.ChargeCurve
 import io.github.alamo3.openblue.api.Conditions
 import io.github.alamo3.openblue.api.TripCost
+import io.github.alamo3.openblue.api.ChargePrice
 import io.github.alamo3.openblue.api.TripLoad
 import io.github.alamo3.openblue.api.TripWeather
 import kotlinx.serialization.json.Json
@@ -116,16 +117,14 @@ class TripEstimateTest {
         assertTrue(plan.battery.all { it.low <= it.soc && it.soc <= it.high })
     }
 
-    @Test fun costUsesWhatPublicChargesCostYou() {
+    @Test fun costPricesEachStop() {
         val plan = TripDemo.plan()
         val stop = plan.stops.single()
-        val kwh = (stop.leave - stop.arrive) / 100.0 * 84 / 0.95
-        val paid = TripCost.of(plan, 84.0, listOf(0.48, 0.52), awayRate = 0.20)!!
-        assertEquals(TripCost.Source.PAID, paid.from)
-        assertEquals(kwh * 0.5, paid.total, 0.01)
-        assertEquals(TripCost.Source.AWAY_RATE, TripCost.of(plan, 84.0, emptyList(), 0.20)!!.from)
-        assertNull(TripCost.of(plan, 84.0, emptyList(), null))
-        assertNull(TripCost.of(TripDemo.plan(start = 100), 84.0, listOf(0.5), 0.2))
+        val kwh = (stop.leave - stop.arrive) / 100.0 * 84
+        val cost = TripCost.of(plan, 84.0) { ChargePrice(0.50, 1.0, ChargePrice.Source.NETWORK) }!!
+        assertEquals(kwh / 0.95 * 0.5 + 1.0, cost.total, 0.01)
+        assertEquals(ChargePrice.Source.NETWORK, cost.stops.single().price.from)
+        assertNull(TripCost.of(TripDemo.plan(start = 100), 84.0) { ChargePrice(0.5, 0.0, ChargePrice.Source.AVERAGE) })
     }
 }
 
@@ -171,13 +170,21 @@ class AlternativesTest {
         ) },
     )
 
-    @Test fun offersFewerStopsAndOneNetwork() {
+    @Test fun offersFewerStopsAndCheapest() {
+        // Electrify America priced high, Tesla low: the cheapest plan should stop only at the cheap ones.
+        val price = { s: io.github.alamo3.openblue.api.Station ->
+            ChargePrice(if (s.network == "Tesla") 0.35 else 0.70, 0.0, ChargePrice.Source.NETWORK)
+        }
         val base = TripMath.plan(road, emptyList(), chargers, 90, TripChoices(), 84.0, 3.2, 70.0)
-        val alts = TripMath.alternatives(base, road, emptyList(), chargers, 90, TripChoices(), 84.0, 3.2, 70.0, emptyList(), emptyList())
+        val alts = TripMath.alternatives(base, road, emptyList(), chargers, 90, TripChoices(), 84.0, 3.2, 70.0, emptyList(), emptyList(), price)
         val fewer = alts.firstOrNull { it.label == "Fewer stops" }
         if (fewer != null) assertTrue(fewer.plan.stops.size <= base.stops.size && fewer.plan.stops.all { it.leave <= 95 })
-        val one = alts.firstOrNull { it.label.endsWith("only") }
-        if (one != null) assertTrue(one.plan.stops.map { TripMath.networkKey(it.charger.station.network) }.toSet().size == 1)
-        assertTrue(alts.isNotEmpty())
+        assertTrue(alts.none { it.label.endsWith("only") })
+        val cheap = alts.firstOrNull { it.label == "Cheapest (estimated)" }
+        assertTrue(base.stops.any { it.charger.station.network == "Electrify America" })
+        assertTrue(cheap != null)
+        assertTrue(cheap!!.plan.stops.all { it.charger.station.network == "Tesla" })
+        assertTrue(cheap.saves!! >= TripMath.CHEAP_SAVES)
+        assertTrue(cheap.choices.only.isNotEmpty())
     }
 }

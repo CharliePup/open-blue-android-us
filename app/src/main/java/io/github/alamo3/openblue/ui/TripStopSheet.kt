@@ -96,6 +96,18 @@ internal fun TripStopSheet(trip: TripModel, plan: RoutePlan, index: Int, miles: 
                     }
                 }
                 CurveChart(stop.arrive, stop.leave, st.maxKw ?: 50.0, st.network, packKwh)
+                val price = trip.priceOf(st)
+                val money = java.text.NumberFormat.getCurrencyInstance()
+                val added = (stop.leave - stop.arrive).coerceAtLeast(0) / 100.0 * packKwh
+                Text(
+                    "About ${money.format(price.perKwh)} per kWh, so \u2248 ${money.apply { maximumFractionDigits = 0 }.format(price.cost(added))} for this charge" +
+                        (if (price.sessionFee > 0) ", with a ${java.text.NumberFormat.getCurrencyInstance().format(price.sessionFee)} session fee" else "") + ".",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    "Estimated from ${price.from.text}. Prices change with the time of day and memberships.",
+                    style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant,
+                )
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Charge to", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                     IconButton(onClick = { trip.chargeTo(index, (stop.leave - 5).coerceAtLeast(stop.arrive + 1)) }) { Icon(Icons.Rounded.Remove, "Less") }

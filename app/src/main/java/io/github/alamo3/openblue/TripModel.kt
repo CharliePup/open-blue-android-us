@@ -220,7 +220,11 @@ class TripModel(
     private var inputs: Inputs? = null
 
     /** The plans offered side by side: the planner's own first, then fewer stops and one network. */
-    data class Option(val label: String, val choices: TripChoices, val plan: RoutePlan)
+    data class Option(val label: String, val choices: TripChoices, val plan: RoutePlan, val saves: Double? = null)
+
+    /** What each charger is likely to cost, from the driver's own log, the station and its network. */
+    var priceOf: (Station) -> io.github.alamo3.openblue.api.ChargePrice = { io.github.alamo3.openblue.api.ChargePrice.of(it, emptyList(), null) }
+        private set
     var options by mutableStateOf<List<Option>>(emptyList())
         private set
     var chosen by mutableStateOf(0)
@@ -516,6 +520,14 @@ class TripModel(
                     if (c.level != 3) null else io.github.alamo3.openblue.api.PastCharge(lat, lon, c.end, c.from, c.to, c.kw)
                 }
                 val now = System.currentTimeMillis()
+                val paid = store.chargeLog.sessions.mapNotNull { c ->
+                    val per = c.paidPerKwh ?: return@mapNotNull null
+                    io.github.alamo3.openblue.api.PaidCharge(c.lat ?: return@mapNotNull null, c.lon ?: return@mapNotNull null, per)
+                }
+                val recent = store.chargeLog.sessions.mapNotNull { it.paidPerKwh }.takeLast(10).filter { it in 0.05..2.0 }
+                val yours = recent.takeIf { it.isNotEmpty() }?.average() ?: store.chargePrices.away?.takeIf { it > 0 }
+                val price = { st: Station -> io.github.alamo3.openblue.api.ChargePrice.of(st, paid, yours) }
+                priceOf = price
                 val placed = TripMath.place(road, stations).map { it.copy(grade = io.github.alamo3.openblue.api.ChargerGrade.of(it.station, past, now)) }
                 val stays = road.waypointMiles.zip(via).filter { it.second.overnight }
                     .map { (mile, v) -> io.github.alamo3.openblue.api.Stay(mile, v.place.name, v.chargeTo) }
@@ -542,8 +554,8 @@ class TripModel(
                 departs = by?.let { it - (totalMinutes(made, leaving) * 60_000).toLong() } ?: leaving
                 eatsFor = { st -> eats(st) }
                 options = listOf(Option("Fastest", asked, made)) +
-                    TripMath.alternatives(made, road, heights, placed, startCharge, asked, packKwh, milesPerKwh, temp, weather, stays)
-                        .map { Option(it.label, it.choices, it.plan) }
+                    TripMath.alternatives(made, road, heights, placed, startCharge, asked, packKwh, milesPerKwh, temp, weather, stays, price)
+                        .map { Option(it.label, it.choices, it.plan, it.saves) }
                 chosen = 0
                 plan = made
             } catch (e: CancellationException) {

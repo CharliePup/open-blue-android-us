@@ -119,6 +119,8 @@ data class TripChoices(
     val chargeAtEnd: Boolean = false,
     /** As few stops as possible: charge each one to 90%, or to just enough to finish. */
     val fewerStops: Boolean = false,
+    /** When set, the only chargers (by station ID) to stop at, as for the cheapest plan. */
+    val only: Set<String> = emptySet(),
 )
 
 /**
@@ -158,6 +160,7 @@ object TripMath {
     fun allowed(s: Station, c: TripChoices): Boolean {
         if (!s.isDc) return false
         if (networkKey(s.network) in c.skip) return false
+        if (c.only.isNotEmpty() && s.id !in c.only) return false
         if (c.minKw > 0 && (s.maxKw ?: 0.0) < c.minKw) return false
         val plugs = s.chargers.flatMap { it.connectors }.flatMap { it.types }
         return plugs.isEmpty() || plugs.any { it == "CCS" || it.startsWith("Tesla") }
@@ -635,16 +638,22 @@ object TripMath {
     }
 
     /** A plan to offer beside the main one, with the choices that made it. */
-    data class Alternative(val label: String, val choices: TripChoices, val plan: RoutePlan)
+    /** Another plan; [saves] is how much less its charging should cost than the fastest plan's. */
+    data class Alternative(val label: String, val choices: TripChoices, val plan: RoutePlan, val saves: Double? = null)
+
+    /** The cheapest plan is offered only when it saves at least this much, and adds no more than [CHEAP_EXTRA] minutes. */
+    const val CHEAP_SAVES = 3.0
+    const val CHEAP_EXTRA = 90.0
 
     /**
-     * Two other ways to make the trip from the same chargers: with fewer, longer stops, and on
-     * one network only (whichever of the most common ones is quickest). Plans that end up the
+     * Two other ways to make the trip from the same chargers: with fewer, longer stops, and the
+     * cheapest, from what each charger is likely to cost ([price]). Plans that end up the
      * same as [base], or can't make the trip, are left out.
      */
     fun alternatives(
         base: RoutePlan, road: Road, heights: List<Pair<Double, Double>>, chargers: List<RouteCharger>, startSoc: Int, choices: TripChoices,
         packKwh: Double, milesPerKwh: Double, tempF: Double?, weather: List<Conditions>, stays: List<Stay>,
+        price: ((Station) -> ChargePrice)? = null,
     ): List<Alternative> {
         if (base.stops.isEmpty()) return emptyList()
         fun same(a: RoutePlan, b: RoutePlan) = a.stops.map { it.charger.station.id to it.leave } == b.stops.map { it.charger.station.id to it.leave }
@@ -652,18 +661,26 @@ object TripMath {
         val fewerChoices = choices.copy(fewerStops = true, to80 = false)
         val fewer = plan(road, heights, chargers, startSoc, fewerChoices, packKwh, milesPerKwh, tempF, weather, stays = stays)
         if (fewer.problem == null && !same(fewer, base) && fewer.stops.size <= base.stops.size) out += Alternative("Fewer stops", fewerChoices, fewer)
-        // The networks with the most usable chargers along the way.
-        val common = chargers.filter { allowed(it.station, choices) }.groupingBy { networkKey(it.station.network) }.eachCount()
-            .filterKeys { it != INDEPENDENT }.entries.sortedByDescending { it.value }.take(3).map { it.key }
-        val one = common.mapNotNull { key ->
-            val others = chargers.map { networkKey(it.station.network) }.toSet() + INDEPENDENT - key
-            val c = choices.copy(skip = choices.skip + others, backup = emptySet())
-            val p = plan(road, heights, chargers, startSoc, c, packKwh, milesPerKwh, tempF, weather, stays = stays)
-            if (p.problem != null) null else Triple(key, c, p)
-        }.minByOrNull { stopMinutes(it.third) }
-        if (one != null && !same(one.third, base) && out.none { same(it.plan, one.third) }) {
-            val name = chargers.firstOrNull { networkKey(it.station.network) == one.first }?.station?.network?.let { networkLabel(it) } ?: "One network"
-            out += Alternative("$name only", one.second, one.third)
+        // The cheapest way: only chargers at or under a price, tried at each price there is along
+        // the way, normal and with fewer stops, priced stop by stop.
+        if (price != null) {
+            val rate = chargers.associate { it.station.id to price(it.station).perKwh }
+            fun cost(p: RoutePlan) = TripCost.total(p, packKwh, price)
+            val minutes = { p: RoutePlan -> p.minutes + stopMinutes(p) }
+            val baseCost = cost(base)
+            val caps = rate.values.filter { it > 0 }.distinct().sorted().let { all -> if (all.size <= 6) all else (0 until 6).map { all[it * (all.size - 1) / 5] }.distinct() }
+            val cheap = caps.flatMap { cap ->
+                val under = chargers.filter { (rate[it.station.id] ?: Double.MAX_VALUE) <= cap + 1e-9 }.map { it.station.id }.toSet()
+                listOf(choices, fewerChoices).map { it.copy(only = under, backup = emptySet()) }
+                    .map { c -> c to plan(road, heights, chargers, startSoc, c, packKwh, milesPerKwh, tempF, weather, stays = stays) }
+            }.filter { (_, p) -> p.problem == null && p.stops.isNotEmpty() && minutes(p) <= minutes(base) + CHEAP_EXTRA }
+                .minWithOrNull(compareBy<Pair<TripChoices, RoutePlan>> { (it.second.let(::cost) * 2).roundToInt() }.thenBy { minutes(it.second) })
+            if (cheap != null) {
+                val saves = baseCost - cost(cheap.second)
+                if (saves >= CHEAP_SAVES && !same(cheap.second, base) && out.none { same(it.plan, cheap.second) }) {
+                    out += Alternative("Cheapest (estimated)", cheap.first, cheap.second, saves)
+                }
+            }
         }
         return out
     }
