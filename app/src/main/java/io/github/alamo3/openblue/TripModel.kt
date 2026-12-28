@@ -67,6 +67,13 @@ class TripModel(
     /** A null start means wherever the phone is now. */
     var start by mutableStateOf<MainViewModel.Place?>(null)
     var destination by mutableStateOf<MainViewModel.Place?>(null)
+
+    /** A stop on the way, and whether the night is spent there, charging. */
+    data class Via(val place: MainViewModel.Place, val overnight: Boolean = false, val chargeTo: Int = 90)
+    var via by mutableStateOf<List<Via>>(emptyList())
+
+    fun removeVia(index: Int) { via = via.filterIndexed { i, _ -> i != index } }
+    fun setOvernight(index: Int, on: Boolean) { via = via.mapIndexed { i, v -> if (i == index) v.copy(overnight = on) else v } }
     /** The phone's (or else the car's) position, and which of the two it is. */
     var here by mutableStateOf<Pair<Double, Double>?>(null)
     var hereIsCar by mutableStateOf(false)
@@ -87,12 +94,14 @@ class TripModel(
 
     /** To about a hundred metres, so a wandering position doesn't count as a new trip. */
     private fun routeKey(a: Pair<Double, Double>, b: Pair<Double, Double>) =
-        "%.3f,%.3f,%.3f,%.3f,%b".format(java.util.Locale.US, a.first, a.second, b.first, b.second, store.activeGoogleKey != null)
+        "%.3f,%.3f,%.3f,%.3f,%b".format(java.util.Locale.US, a.first, a.second, b.first, b.second, store.activeGoogleKey != null) +
+            via.joinToString("") { ";%.3f,%.3f".format(java.util.Locale.US, it.place.lat, it.place.lon) }
 
     private suspend fun route(a: Pair<Double, Double>, b: Pair<Double, Double>): Road {
         val key = routeKey(a, b)
         fetched?.let { (k, at, road) -> if (k == key && System.currentTimeMillis() - at < ROUTE_FRESH_MS) return road }
-        val road = store.activeGoogleKey?.let { GoogleTrip(it, identity) }?.road(a, b) ?: TripServices().road(a, b)
+        val points = via.map { it.place.lat to it.place.lon }
+        val road = store.activeGoogleKey?.let { GoogleTrip(it, identity) }?.road(a, b, points) ?: TripServices().road(a, b, points)
         fetched = Triple(key, System.currentTimeMillis(), road)
         return road
     }
@@ -206,6 +215,7 @@ class TripModel(
         val road: Road, val heights: List<Pair<Double, Double>>, val chargers: List<io.github.alamo3.openblue.api.RouteCharger>,
         val startCharge: Int, val choices: TripChoices, val packKwh: Double, val milesPerKwh: Double,
         val tempF: Double?, val weather: List<io.github.alamo3.openblue.api.Conditions>,
+        val stays: List<io.github.alamo3.openblue.api.Stay>,
     )
     private var inputs: Inputs? = null
 
@@ -214,20 +224,59 @@ class TripModel(
         val i = inputs ?: return
         val old = plan ?: return
         leaves = (if (level == null) leaves - index else leaves + (index to level)).filterKeys { it <= index }
-        val made = TripMath.plan(i.road, i.heights, i.chargers, i.startCharge, i.choices, i.packKwh, i.milesPerKwh, i.tempF, i.weather, leaves)
+        val made = TripMath.plan(i.road, i.heights, i.chargers, i.startCharge, i.choices, i.packKwh, i.milesPerKwh, i.tempF, i.weather, leaves, i.stays)
         plan = made.copy(food = old.food.filterKeys { id -> made.stops.any { it.charger.station.id == id } })
         arriveBy?.let { departs = it - (totalMinutes(made) * 60_000).toLong() }
     }
 
-    /** Driving, detours and charging, in minutes. */
-    fun totalMinutes(p: RoutePlan): Double = p.minutes + p.stops.sumOf { TripMath.detourMinutes(it) + it.minutes }
+    /** One thing that happens on the way, with minutes from leaving to getting there and to setting off again. */
+    data class Event(val mile: Double, val arrive: Double, val leave: Double, val stop: Int? = null, val night: Int? = null, val via: Int? = null)
+
+    /**
+     * Charging stops, nights and the other stops on the way, in order, with their times. A night
+     * ends at 8 in the morning (the next day's, unless the car gets in after midnight).
+     */
+    fun timeline(p: RoutePlan, leaving: Long = departs): List<Event> {
+        val viaMiles = p.road.waypointMiles
+        val nightAt = p.overnights.map { it.stay.mile }
+        val raw = p.stops.mapIndexed { i, s -> Event(s.charger.mile, 0.0, 0.0, stop = i) } +
+            p.overnights.mapIndexed { i, o -> Event(o.stay.mile, 0.0, 0.0, night = i) } +
+            viaMiles.mapIndexedNotNull { i, m -> if (nightAt.any { kotlin.math.abs(it - m) < 0.01 }) null else Event(m, 0.0, 0.0, via = i) }
+        var extra = 0.0
+        return raw.sortedBy { it.mile }.map { e ->
+            val drive = p.minutes * e.mile / p.road.miles.coerceAtLeast(0.1)
+            val stop = e.stop?.let { p.stops[it] }
+            if (stop != null) extra += TripMath.detourMinutes(stop)
+            val arrive = drive + extra
+            val stay = when {
+                stop != null -> stop.minutes.toDouble()
+                e.night != null -> restMinutes(leaving + (arrive * 60_000).toLong())
+                else -> 0.0
+            }
+            extra += stay
+            e.copy(arrive = arrive, leave = arrive + stay)
+        }
+    }
+
+    /** Minutes from getting in at [at] to 8 the next morning. */
+    private fun restMinutes(at: Long): Double {
+        val c = java.util.Calendar.getInstance().apply { timeInMillis = at }
+        val morning = (c.clone() as java.util.Calendar).apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 8); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0)
+            if (c.get(java.util.Calendar.HOUR_OF_DAY) >= 4) add(java.util.Calendar.DAY_OF_YEAR, 1)
+        }
+        return ((morning.timeInMillis - at) / 60_000.0).coerceAtLeast(6 * 60.0)
+    }
+
+    /** Driving, detours, charging and nights, in minutes. */
+    fun totalMinutes(p: RoutePlan, leaving: Long = departs): Double {
+        val events = timeline(p, leaving)
+        val tail = p.minutes * (1 - (events.lastOrNull()?.mile ?: 0.0) / p.road.miles.coerceAtLeast(0.1))
+        return (events.lastOrNull()?.leave ?: 0.0) + tail
+    }
 
     /** Minutes from leaving to getting to stop [index]. */
-    fun minutesTo(p: RoutePlan, index: Int): Double {
-        val s = p.stops[index]
-        val before = p.stops.take(index)
-        return p.minutes * s.charger.mile / p.road.miles + before.sumOf { it.minutes } + p.stops.take(index + 1).sumOf { TripMath.detourMinutes(it) }
-    }
+    fun minutesTo(p: RoutePlan, index: Int): Double = timeline(p).firstOrNull { it.stop == index }?.arrive ?: 0.0
 
     /** Sets or clears the warm-up reminder for stop [index], 30 minutes before the planned arrival. */
     fun remind(context: android.content.Context, index: Int, on: Boolean) {
@@ -307,10 +356,14 @@ class TripModel(
         private set
 
     /** Makes [p] the start or destination, first asking Google where it is if need be. */
-    fun choose(p: MainViewModel.Place, isStart: Boolean) {
-        fun set(place: MainViewModel.Place) {
-            if (isStart) start = place else destination = place
-        }
+    fun choose(p: MainViewModel.Place, isStart: Boolean) = choose(p) { if (isStart) start = it else destination = it }
+
+    /** Makes [p] stop [index] on the way; an index past the end adds it. */
+    fun chooseVia(p: MainViewModel.Place, index: Int) = choose(p) { place ->
+        via = if (index < via.size) via.mapIndexed { i, v -> if (i == index) v.copy(place = place) else v } else via + Via(place)
+    }
+
+    private fun choose(p: MainViewModel.Place, set: (MainViewModel.Place) -> Unit) {
         suggestions = emptyList()
         val id = p.placeId
         val key = store.activeGoogleKey
@@ -357,6 +410,7 @@ class TripModel(
         if (a == null || b == null) return
         start = b
         destination = a
+        via = via.reversed()
     }
 
     fun edit() {
@@ -415,8 +469,10 @@ class TripModel(
                 }
                 val now = System.currentTimeMillis()
                 val placed = TripMath.place(road, stations).map { it.copy(grade = io.github.alamo3.openblue.api.ChargerGrade.of(it.station, past, now)) }
-                inputs = Inputs(road, heights, placed, startCharge, asked, packKwh, milesPerKwh, temp, weather)
-                var made = TripMath.plan(road, heights, placed, startCharge, asked, packKwh, milesPerKwh, temp, weather)
+                val stays = road.waypointMiles.zip(via).filter { it.second.overnight }
+                    .map { (mile, v) -> io.github.alamo3.openblue.api.Stay(mile, v.place.name, v.chargeTo) }
+                inputs = Inputs(road, heights, placed, startCharge, asked, packKwh, milesPerKwh, temp, weather, stays)
+                var made = TripMath.plan(road, heights, placed, startCharge, asked, packKwh, milesPerKwh, temp, weather, stays = stays)
                 foodError = null
                 // Food comes from Google, or else from OpenStreetMap: a search for each charger looked at.
                 val favorite = favorites
@@ -427,7 +483,7 @@ class TripModel(
                 )
                 try {
                     if (asked.foodFirst) {
-                        made = TripMath.preferFood(made, placed, heights, startCharge, asked, packKwh, milesPerKwh, temp, favorite.isNotEmpty(), weather) { eats(it) }
+                        made = TripMath.preferFood(made, placed, heights, startCharge, asked, packKwh, milesPerKwh, temp, favorite.isNotEmpty(), weather, stays) { eats(it) }
                     }
                     made = made.copy(food = made.stops.associate { it.charger.station.id to eats(it.charger.station) })
                 } catch (e: CancellationException) {
@@ -435,7 +491,7 @@ class TripModel(
                 } catch (e: Exception) {
                     foodError = "Couldn't look up food near the stops. ${(e as? ApiException)?.message.orEmpty()}".trim()
                 }
-                departs = by?.let { it - (totalMinutes(made) * 60_000).toLong() } ?: leaving
+                departs = by?.let { it - (totalMinutes(made, leaving) * 60_000).toLong() } ?: leaving
                 plan = made
             } catch (e: CancellationException) {
                 throw e

@@ -18,8 +18,20 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** A driven route: its line as (latitude, longitude), length and driving time. */
-data class Road(val points: List<Pair<Double, Double>>, val miles: Double, val minutes: Double)
+/**
+ * A driven route: its line as (latitude, longitude), length and driving time. With stops on the
+ * way, [legs] holds the miles of each part between them.
+ */
+data class Road(val points: List<Pair<Double, Double>>, val miles: Double, val minutes: Double, val legs: List<Double> = emptyList()) {
+    /** The mileposts of the stops on the way, in order. */
+    val waypointMiles: List<Double> get() = legs.dropLast(1).runningReduce { a, b -> a + b }
+}
+
+/** A night at a stop on the way, charging there (Level 2 at a hotel, or at home) to [chargeTo] percent. */
+data class Stay(val mile: Double, val name: String, val chargeTo: Int = 90)
+
+/** What the plan does at a night's stay: the charge on getting there and on leaving in the morning. */
+data class Overnight(val stay: Stay, val arrive: Int, val leave: Int)
 
 /** A fast charger placed along the route. */
 data class RouteCharger(val station: Station, val mile: Double, val offMiles: Double, val grade: ChargerGrade? = null)
@@ -71,6 +83,8 @@ data class RoutePlan(
     /** The likely range of the charge at the destination. */
     val arriveLow: Int = arrive,
     val arriveHigh: Int = arrive,
+    /** Nights at stops on the way, in order. */
+    val overnights: List<Overnight> = emptyList(),
     /** Why the plan can't keep the minimum, if it can't. */
     val problem: String? = null,
     /** Why a backup network is among the stops. */
@@ -101,6 +115,8 @@ data class TripChoices(
     val load: TripLoad = TripLoad.NORMAL,
     /** Lean toward chargers graded A or B, and away from D and F. */
     val reliableFirst: Boolean = true,
+    /** The driver can charge where they're going (a hotel or home), so the last leg may end lower. */
+    val chargeAtEnd: Boolean = false,
 )
 
 /**
@@ -247,6 +263,7 @@ object TripMath {
         tempF: Double?,
         anyFavorites: Boolean,
         weather: List<Conditions> = emptyList(),
+        stays: List<Stay> = emptyList(),
         eats: suspend (Station) -> List<Food>,
     ): RoutePlan {
         val backup = choices.backup - choices.skip
@@ -277,7 +294,7 @@ object TripMath {
                     val found = FoodMath.score(eats(c.station))
                     if (found <= score || found < chosenScore) continue
                     val trial = planWith(road = base.road, heights = heights, chargers = list.filterNot { it.station.id == c.station.id } + c,
-                        startSoc = startSoc, choices = choices, packKwh = packKwh, milesPerKwh = milesPerKwh, tempF = tempF, weather = weather, pins = pins + (k to c))
+                        startSoc = startSoc, choices = choices, packKwh = packKwh, milesPerKwh = milesPerKwh, tempF = tempF, weather = weather, stays = stays, pins = pins + (k to c))
                     if (trial.stops.getOrNull(k)?.charger?.station?.id != c.station.id) continue
                     if (trial.problem != null && current.problem == null) continue
                     if (stopMinutes(trial) - stopMinutes(current) > choices.foodExtra) continue
@@ -317,9 +334,10 @@ object TripMath {
         weather: List<Conditions> = emptyList(),
         /** Charge levels the driver chose to leave particular stops with (by stop number). */
         leaves: Map<Int, Int> = emptyMap(),
+        stays: List<Stay> = emptyList(),
     ): RoutePlan {
         fun run(list: List<RouteCharger>, skip: Set<String>) =
-            planWith(road, heights, list, startSoc, choices.copy(skip = skip), packKwh, milesPerKwh, tempF, weather, leaves = leaves)
+            planWith(road, heights, list, startSoc, choices.copy(skip = skip), packKwh, milesPerKwh, tempF, weather, leaves = leaves, stays = stays)
         val backup = choices.backup - choices.skip
         if (backup.isEmpty()) return run(chargers, choices.skip)
 
@@ -358,6 +376,7 @@ object TripMath {
         /** Chargers to use for particular stops (by stop number), when in reach. */
         pins: Map<Int, RouteCharger> = emptyMap(),
         leaves: Map<Int, Int> = emptyMap(),
+        stays: List<Stay> = emptyList(),
     ): RoutePlan {
         val mph = routeMph(road) + choices.speedOver
         val speed = TripWeather.speedPct(mph)
@@ -413,8 +432,13 @@ object TripMath {
         /** Charge spent from [a] to [b], including getting to and from a charger off the route. */
         fun spend(a: Double, b: Double, offA: Double = 0.0, offB: Double = 0.0) =
             pct(kwhAt(b) - kwhAt(a) + (offA + offB) * 1.3 * perMile)
-        /** The most charge needed, from [mile], to reach the end: a summit can need more than the finish does. */
-        fun needToEnd(mile: Double, off: Double): Double = spend(mile, road.miles, off)
+        // The trip is planned a day at a time: each night's stay ends a part, and the car leaves it charged.
+        val nights = stays.filter { it.mile > 1 && it.mile < road.miles - 1 }.sortedBy { it.mile }
+        /** Where the part being planned ends, and the least charge to get there with. */
+        var segEnd = road.miles
+        var goal = choices.reserve.toDouble()
+        /** The charge needed, from [mile], to reach the end of this part. */
+        fun needToEnd(mile: Double, off: Double): Double = spend(mile, segEnd, off)
 
         val usable = chargers.filter { allowed(it.station, choices) && it.mile > 1 && it.mile < road.miles - 1 }
         val stops = mutableListOf<PlannedStop>()
@@ -447,7 +471,7 @@ object TripMath {
         }
         /** The next charger from [at]: far along, quick, and close to the road. */
         fun pick(at: Double, atOff: Double, charge: Double, index: Int, pinned: Boolean): RouteCharger? {
-            val reach = usable.filter { it.mile > at + 5 && charge - spend(at, it.mile, atOff, it.offMiles) >= CHARGER_FLOOR }
+            val reach = usable.filter { it.mile > at + 5 && it.mile < segEnd - 1 && charge - spend(at, it.mile, atOff, it.offMiles) >= CHARGER_FLOOR }
             if (reach.isEmpty()) return null
             val furthest = reach.maxOf { it.mile }
             val pin = if (pinned) pins[index]?.let { p -> reach.firstOrNull { it.station.id == p.station.id } } else null
@@ -456,8 +480,8 @@ object TripMath {
         }
         /** The charge to leave [next] with on the plain rule: just enough, or else 80%. */
         fun plainLeave(next: RouteCharger, arrive: Double): Double {
-            val finish = needToEnd(next.mile, next.offMiles) + choices.reserve + 3
-            val onward = usable.any { it.mile > next.mile + 5 }
+            val finish = needToEnd(next.mile, next.offMiles) + goal + 3
+            val onward = usable.any { it.mile > next.mile + 5 && it.mile < segEnd - 1 }
             return when {
                 finish <= 80 && !choices.to80 -> max(finish, arrive + 10)
                 finish <= 80 -> 80.0
@@ -475,7 +499,7 @@ object TripMath {
             var c = charge
             var total = 0.0
             var n = count
-            while (c - needToEnd(m, o) < choices.reserve) {
+            while (c - needToEnd(m, o) < goal) {
                 if (n >= 12) return null
                 val next = pick(m, o, c, n, pinned = false) ?: return null
                 val arrive = c - spend(m, next.mile, o, next.offMiles)
@@ -486,24 +510,36 @@ object TripMath {
             return total
         }
 
+        val overnights = mutableListOf<Overnight>()
+        for (part in 0..nights.size) {
+        val night = nights.getOrNull(part)
+        segEnd = night?.mile ?: road.miles
+        // A night's stay or a destination with a charger only has to be reached with a little to spare.
+        goal = when {
+            night != null -> CHARGER_FLOOR + 5
+            choices.chargeAtEnd -> CHARGER_FLOOR
+            else -> choices.reserve.toDouble()
+        }
         while (true) {
             val atEnd = soc - needToEnd(mile, off)
-            if (atEnd >= choices.reserve) break
+            if (atEnd >= goal) break
             val next = if (stops.size >= 12) null else pick(mile, off, soc, stops.size, pinned = true)
             if (next == null) {
-                problem = if (atEnd >= 0) {
-                    "You'd arrive below your ${choices.reserve}% minimum, and no charger matching your filters helps."
+                problem = if (night != null && atEnd >= 0) {
+                    "You'd reach ${night.name} with less than ${goal.roundToInt()}%, and no charger matching your filters helps."
+                } else if (atEnd >= 0) {
+                    "You'd arrive below your ${goal.roundToInt()}% minimum, and no charger matching your filters helps."
                 } else {
                     "You can't reach the end with the chargers that match your filters. Try a lower speed or more networks."
                 }
                 break
             }
             val arrive = soc - spend(mile, next.mile, off, next.offMiles)
-            val finish = needToEnd(next.mile, next.offMiles) + choices.reserve + 3
+            val finish = needToEnd(next.mile, next.offMiles) + goal + 3
             var leave = plainLeave(next, arrive)
             // Past about 65% the car charges slowly, so when another stop is needed anyway, a shorter
             // stop and an earlier next one can be quicker than filling to 80%.
-            if (!choices.to80 && finish > 80 && usable.any { it.mile > next.mile + 5 }) {
+            if (!choices.to80 && finish > 80 && usable.any { it.mile > next.mile + 5 && it.mile < segEnd - 1 }) {
                 val tries = (listOf(55.0, 60.0, 65.0, 70.0, 75.0, 80.0) + listOfNotNull(finish.takeIf { it <= 95 }))
                     .filter { it >= arrive + 10 }
                 var best = tail(next.mile, next.offMiles, leave, stops.size + 1)?.let { it + stopCost(next, arrive, leave) }
@@ -526,16 +562,27 @@ object TripMath {
             off = next.offMiles
             soc = leave
         }
+        if (night != null) {
+            val there = soc - needToEnd(mile, off)
+            trace(night.mile, there)
+            val morning = maxOf(night.chargeTo.toDouble(), there)
+            overnights += Overnight(night, there.roundToInt().coerceAtLeast(0), morning.roundToInt())
+            mile = night.mile
+            off = 0.0
+            soc = morning
+        }
+        }
         val last = soc - needToEnd(mile, off)
         trace(road.miles, last)
 
         // A backup for each stop: another site within reach of the one before, that still gets the car on.
         for (k in stops.indices) {
             val s = stops[k]
-            val prevMile = if (k == 0) 0.0 else stops[k - 1].charger.mile
-            val prevOff = if (k == 0) 0.0 else stops[k - 1].charger.offMiles
-            val prevLeave = if (k == 0) startSoc.toDouble() else stops[k - 1].leave.toDouble()
-            val nextMile = stops.getOrNull(k + 1)?.charger?.mile ?: road.miles
+            val night = overnights.lastOrNull { it.stay.mile < s.charger.mile && (k == 0 || it.stay.mile > stops[k - 1].charger.mile) }
+            val prevMile = night?.stay?.mile ?: if (k == 0) 0.0 else stops[k - 1].charger.mile
+            val prevOff = if (night != null || k == 0) 0.0 else stops[k - 1].charger.offMiles
+            val prevLeave = night?.leave?.toDouble() ?: if (k == 0) startSoc.toDouble() else stops[k - 1].leave.toDouble()
+            val nextMile = minOf(stops.getOrNull(k + 1)?.charger?.mile ?: road.miles, overnights.firstOrNull { it.stay.mile > s.charger.mile }?.stay?.mile ?: road.miles)
             val choicesHere = chargers.filter { c ->
                 allowed(c.station, choices.copy(minKw = 0)) && c.station.id != s.charger.station.id &&
                     milesBetween(c.station.lat to c.station.lon, s.charger.station.lat to s.charger.station.lon) > 0.3 &&
@@ -578,18 +625,21 @@ object TripMath {
             rainPct = (rainSum / n).roundToInt(),
             loadPct = load.pct,
             forecast = weather,
+            overnights = overnights,
             problem = problem,
         )
     }
 
     /** Google Maps' own link for directions, with the charging stops on the way. */
-    fun mapsUrl(from: Pair<Double, Double>?, to: Pair<Double, Double>, stops: List<PlannedStop>): String = buildString {
+    fun mapsUrl(from: Pair<Double, Double>?, to: Pair<Double, Double>, stops: List<PlannedStop>): String =
+        mapsLink(from, to, stops.map { it.charger.station.lat to it.charger.station.lon })
+
+    /** Google Maps' own link for directions through [via], in order (it takes up to 9). */
+    fun mapsLink(from: Pair<Double, Double>?, to: Pair<Double, Double>, via: List<Pair<Double, Double>>): String = buildString {
         append("https://www.google.com/maps/dir/?api=1&travelmode=driving")
         from?.let { append("&origin=${it.first},${it.second}") }
         append("&destination=${to.first},${to.second}")
-        if (stops.isNotEmpty()) {
-            append("&waypoints=" + stops.take(9).joinToString("%7C") { "${it.charger.station.lat},${it.charger.station.lon}" })
-        }
+        if (via.isNotEmpty()) append("&waypoints=" + via.take(9).joinToString("%7C") { "${it.first},${it.second}" })
     }
 }
 
@@ -607,11 +657,11 @@ class TripServices {
         }
     }
 
-    /** OpenStreetMap routing (routing.openstreetmap.de). */
-    suspend fun road(from: Pair<Double, Double>, to: Pair<Double, Double>): Road = parseRoad(
+    /** OpenStreetMap routing (routing.openstreetmap.de), through any stops on the way. */
+    suspend fun road(from: Pair<Double, Double>, to: Pair<Double, Double>, via: List<Pair<Double, Double>> = emptyList()): Road = parseRoad(
         get(
             "https://routing.openstreetmap.de/routed-car/route/v1/driving/" +
-                "${from.second},${from.first};${to.second},${to.first}?overview=full&geometries=geojson&steps=false",
+                (listOf(from) + via + to).joinToString(";") { "${it.second},${it.first}" } + "?overview=full&geometries=geojson&steps=false",
         ),
     )
 
@@ -734,10 +784,12 @@ class TripServices {
             val route = ((root as? JsonObject)?.get("routes") as? JsonArray)?.firstOrNull() as? JsonObject
                 ?: throw ApiException(null, "No driving route was found between those places.")
             val line = (route["geometry"] as JsonObject)["coordinates"] as JsonArray
+            val legs = (route["legs"] as? JsonArray).orEmpty().mapNotNull { ((it as? JsonObject)?.get("distance") as? JsonPrimitive)?.doubleOrNull?.div(1609.344) }
             return Road(
                 points = line.map { val p = it as JsonArray; (p[1] as JsonPrimitive).doubleOrNull!! to (p[0] as JsonPrimitive).doubleOrNull!! },
                 miles = (route["distance"] as JsonPrimitive).doubleOrNull!! / 1609.344,
                 minutes = (route["duration"] as JsonPrimitive).doubleOrNull!! / 60,
+                legs = legs.takeIf { it.size > 1 }.orEmpty(),
             )
         }
     }
