@@ -22,6 +22,7 @@ android {
         versionName = "0.1.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
         // Self-updates come from the repository whose CI built this APK.
         buildConfigField("String", "UPDATE_REPO", "\"${System.getenv("GITHUB_REPOSITORY") ?: "hirenpathak/open-blue-android-us"}\"")
+        buildConfigField("boolean", "BETA", "false")
         // Filament ships native libraries; modern phones only need arm64.
         ndk { abiFilters += listOf("arm64-v8a") }
     }
@@ -46,6 +47,14 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = if (signingStore != null) signingConfigs.getByName("stable") else signingConfigs.getByName("debug")
+        }
+        // A test build that installs beside the main app: its own app id and name, the same code and
+        // shrinking as release, and no self-updates (those would install the main app). Pull requests build this.
+        create("beta") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".beta"
+            versionNameSuffix = "-beta"
+            buildConfigField("boolean", "BETA", "true")
         }
     }
 

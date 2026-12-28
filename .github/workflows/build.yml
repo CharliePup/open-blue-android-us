@@ -45,15 +45,20 @@ jobs:
             echo "::warning::No signing key secret set; APK is signed with a throwaway debug key (updates will need an uninstall first)."
           fi
 
+      # Pull requests build the beta: "My IONIQ 5 Beta", which installs beside the main app, so a test
+      # build that crashes leaves the main app (and its updater) working. main builds the release.
       - name: Build
         env:
           OPENBLUE_KEYSTORE_PASSWORD: ${{ secrets.OPENBLUE_KEYSTORE_PASSWORD }}
-        run: .github/scripts/gradle.sh assembleRelease
+          VARIANT: ${{ github.event_name == 'pull_request' && 'beta' || 'release' }}
+        run: .github/scripts/gradle.sh assemble${VARIANT^}
 
       - name: Collect APK
+        env:
+          VARIANT: ${{ github.event_name == 'pull_request' && 'beta' || 'release' }}
         run: |
-          cp app/build/outputs/apk/release/app-release.apk OpenBlue.apk
-          cp wear/build/outputs/apk/release/wear-release.apk OpenBlueWatch.apk
+          cp app/build/outputs/apk/$VARIANT/app-$VARIANT.apk OpenBlue.apk
+          cp wear/build/outputs/apk/$VARIANT/wear-$VARIANT.apk OpenBlueWatch.apk
           # What the app's updater reads to decide whether there's something newer.
           jq -n --argjson code "$GITHUB_RUN_NUMBER" --arg name "0.1.$GITHUB_RUN_NUMBER" --arg commit "$GITHUB_SHA" \
             --arg message "$(git log -1 --format=%s)" --arg sha "$(sha256sum OpenBlue.apk | cut -d' ' -f1)" \
@@ -64,7 +69,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: OpenBlue-apk
+          name: ${{ github.event_name == 'pull_request' && 'OpenBlue-beta-apk' || 'OpenBlue-apk' }}
           path: |
             OpenBlue.apk
             OpenBlueWatch.apk

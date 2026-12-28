@@ -26,7 +26,8 @@ data class Release(
     val sha256: String = "",
     val size: Long = 0,
 ) {
-    val isNewer: Boolean get() = versionCode > BuildConfig.VERSION_CODE
+    /** A test build never offers an update: the release would install as the main app beside it. */
+    val isNewer: Boolean get() = !BuildConfig.BETA && versionCode > BuildConfig.VERSION_CODE
 }
 
 /**

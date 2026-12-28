@@ -21,6 +21,7 @@ android {
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "0.1.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
         buildConfigField("String", "UPDATE_REPO", "\"${System.getenv("GITHUB_REPOSITORY") ?: "hirenpathak/open-blue-android-us"}\"")
+        buildConfigField("boolean", "BETA", "false")
     }
     signingConfigs {
         if (signingStore != null) {
@@ -38,6 +39,13 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = if (signingStore != null) signingConfigs.getByName("stable") else signingConfigs.getByName("debug")
+        }
+        // Pairs with the phone app's beta build: same id suffix, same key.
+        create("beta") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".beta"
+            versionNameSuffix = "-beta"
+            buildConfigField("boolean", "BETA", "true")
         }
     }
     sourceSets["main"].kotlin.srcDir("../shared/src")

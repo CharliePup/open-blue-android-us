@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The test build's name, so it can be told apart from the main app it installs beside. -->
+<resources>
+    <string name="app_name">My IONIQ 5 Beta</string>
+    <string name="widget_name">Your car (beta)</string>
+</resources>

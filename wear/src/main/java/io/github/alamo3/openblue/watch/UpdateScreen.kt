@@ -50,6 +50,12 @@ fun UpdateScreen() {
     }
     LaunchedEffect(Unit) {
         Updater.installError.value = null
+        if (BuildConfig.BETA) {
+            // An update would install the main watch app beside this test build.
+            error = "This is a test build. New test builds come from the pull request on GitHub."
+            busy = null
+            return@LaunchedEffect
+        }
         runCatching { withContext(Dispatchers.IO) { Updater.check() } }
             .onSuccess { release = it }
             .onFailure { error = "Couldn't check: ${it.message}" }

@@ -25,7 +25,7 @@ object AppIcon {
         isEv6(context) -> "My EV6"
         isKia(context) -> "My Kia"
         else -> "My IONIQ 5"
-    }
+    } + if (io.github.alamo3.openblue.BuildConfig.BETA) " Beta" else ""
 
     /** The maker's badge on the icon: off to start with on the IONIQ 5 logo, on with the EV6's, which was drawn with it. */
     fun emblem(context: Context): Boolean {
