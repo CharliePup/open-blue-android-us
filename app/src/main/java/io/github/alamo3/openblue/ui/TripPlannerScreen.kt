@@ -314,6 +314,29 @@ private fun TripOptions(vm: MainViewModel, trip: TripModel) {
         }
     }
 
+    // Conditions
+    SectionTitle("Conditions")
+    TripCard {
+        Text("Highway speed", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(0 to "At the limit", 5 to "+5 mph", 10 to "+10 mph").forEach { (over, label) ->
+                OptionPill(label, choices.speedOver == over, { trip.change(choices.copy(speedOver = over)) }, Modifier.weight(1f))
+            }
+        }
+        Small("Faster driving takes more energy; the planner uses the forecast wind and temperature for when you'll be there.")
+        Text("Carrying", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 12.dp))
+        FlowRow(
+            Modifier.padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            io.github.alamo3.openblue.api.TripLoad.entries.forEach { load ->
+                OptionPill(load.label, choices.load == load, { trip.change(choices.copy(load = load)) })
+            }
+        }
+        Small(choices.load.detail + if (choices.load.pct > 0) " · about +${choices.load.pct}% energy" else "", Modifier.padding(bottom = 8.dp))
+    }
+
     // Chargers
     SectionTitle("Chargers")
     TripCard {
@@ -646,7 +669,7 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
     }
 
     val charging = plan.stops.sumOf { it.minutes }
-    val driving = plan.road.minutes + plan.stops.sumOf { TripMath.detourMinutes(it) }
+    val driving = plan.minutes + plan.stops.sumOf { TripMath.detourMinutes(it) }
     fun at(minutes: Double) = clock(trip.departs + (minutes * 60_000).toLong(), trip.departs)
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -717,7 +740,7 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
             val st = s.charger.station
             // Driving to here, any detours, and the charging before it.
             spent += TripMath.detourMinutes(s)
-            val arrives = plan.road.minutes * s.charger.mile / plan.road.miles + spent
+            val arrives = plan.minutes * s.charger.mile / plan.road.miles + spent
             spent += s.minutes
             StopRow(
                 { Icon(Icons.Rounded.Bolt, null, tint = app.heat, modifier = Modifier.size(18.dp)) },
@@ -755,21 +778,42 @@ private fun TripResult(vm: MainViewModel, trip: TripModel, plan: RoutePlan, onCh
     TripCard {
         val per = if (miles) "%.1f mi/kWh".format(plan.milesPerKwh) else "%.1f km/kWh".format(plan.milesPerKwh * 1.609344)
         Factor("Your recent driving", null, per)
-        if (plan.highwayPct > 0) Factor("Highway speed", null, "+${plan.highwayPct}%", app.heat)
+        val speedLabel = if (plan.mph > 0) "About ${if (miles) "${plan.mph} mph" else "${(plan.mph * 1.609344).roundToInt()} km/h"} average" else null
+        if (plan.highwayPct > 0) Factor("Highway speed", speedLabel, "+${plan.highwayPct}%", app.heat)
         val feet = if (miles) "%,d ft up, %,d ft down".format(plan.climbFt, plan.dropFt)
         else "%,d m up, %,d m down".format((plan.climbFt * 0.3048).roundToInt(), (plan.dropFt * 0.3048).roundToInt())
         if (plan.elevation.size > 1) Factor("Hills", feet, "${if (plan.climbPct >= 0) "+" else ""}${plan.climbPct}%", if (plan.climbPct > 0) app.heat else app.charge)
-        plan.tempF?.let { f ->
-            val shown = if (vm.units.fahrenheit) "${f.roundToInt()}°F" else "${((f - 32) / 1.8).roundToInt()}°C"
-            Factor(if (f < 65) "Cold weather" else if (f > 85) "Heat" else "Mild weather", "$shown along the route now", "+${plan.weatherPct}%", if (plan.weatherPct > 0) app.heat else app.charge)
+        fun temp(f: Double) = if (vm.units.fahrenheit) "${f.roundToInt()}°F" else "${((f - 32) / 1.8).roundToInt()}°C"
+        val forecast = plan.forecast
+        if (forecast.isNotEmpty()) {
+            val first = forecast.first()
+            val last = forecast.last()
+            val hour = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
+            val detail = if ((last.tempF - first.tempF).roundToInt() == 0) "${temp(first.tempF)} forecast along the way"
+            else "${temp(first.tempF)} at ${hour.format(java.util.Date(first.at))}, ${if (last.tempF > first.tempF) "rising" else "falling"} to ${temp(last.tempF)}"
+            val f = forecast.map { it.tempF }.average()
+            Factor(if (f < 65) "Cold weather" else if (f > 85) "Heat" else "Mild weather", detail, "${if (plan.weatherPct >= 0) "+" else ""}${plan.weatherPct}%", if (plan.weatherPct > 0) app.heat else app.charge)
+            val wind = forecast.maxBy { it.windMph }
+            if (wind.windMph >= 5 || plan.windPct != 0) {
+                Factor(
+                    "Wind from the ${io.github.alamo3.openblue.api.TripWeather.compass(wind.windFrom)}",
+                    "Up to ${if (miles) "${wind.windMph.roundToInt()} mph" else "${(wind.windMph * 1.609344).roundToInt()} km/h"}, with cold air denser to push through",
+                    "${if (plan.windPct >= 0) "+" else ""}${plan.windPct}%",
+                    if (plan.windPct > 0) app.heat else app.charge,
+                )
+            }
+            if (plan.rainPct > 0) Factor("Rain or snow", "Wet roads", "+${plan.rainPct}%", app.heat)
+        } else plan.tempF?.let { f ->
+            Factor(if (f < 65) "Cold weather" else if (f > 85) "Heat" else "Mild weather", "${temp(f)} along the route now", "+${plan.weatherPct}%", if (plan.weatherPct > 0) app.heat else app.charge)
         }
+        if (plan.loadPct > 0) Factor("What you carry", trip.choices.load.label, "+${plan.loadPct}%", app.heat)
         Factor("Energy for the trip", null, "${plan.energyKwh.roundToInt()} kWh")
     }
 
     mapsButton()
     BigButton("Change trip", scheme.surfaceContainer, scheme.onSurface) { trip.edit() }
     Small(
-        if (trip.fromGoogle) "Estimates, not a guarantee. Drive time uses traffic when planned and leaves out waits at chargers. Route and chargers from Google Maps, weather and elevation by Open-Meteo."
+        if (trip.fromGoogle) "Estimates, not a guarantee. Drive time uses traffic when planned and leaves out waits at chargers. Route and chargers from Google Maps, forecast and elevation by Open-Meteo."
         else "Estimates, not a guarantee. Times leave out traffic and any wait at a charger. Check a charger is working before you rely on it. Route © OpenStreetMap contributors, weather and elevation by Open-Meteo, chargers from the US Department of Energy.",
         Modifier.padding(top = 10.dp, start = 6.dp, end = 6.dp),
     )

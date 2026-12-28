@@ -265,6 +265,12 @@ class SecureStore(private val prefs: SharedPreferences) {
     var tripBackupSaves: Int
         get() = prefs.getInt("tripBackupSaves", 20)
         set(v) = prefs.edit().putInt("tripBackupSaves", v).apply()
+    var tripSpeedOver: Int
+        get() = prefs.getInt("tripSpeedOver", 0)
+        set(v) = prefs.edit().putInt("tripSpeedOver", v).apply()
+    var tripLoad: String
+        get() = prefs.getString("tripLoad", null) ?: "NORMAL"
+        set(v) = prefs.edit().putString("tripLoad", v).apply()
     var tripSkip: Set<String>
         get() = read("tripSkip")?.split(',')?.filter { it.isNotEmpty() }?.toSet().orEmpty()
         set(v) = write("tripSkip", v.joinToString(",").ifEmpty { null })

@@ -1,6 +1,10 @@
 package io.github.alamo3.openblue
 
 import io.github.alamo3.openblue.api.ChargeCurve
+import io.github.alamo3.openblue.api.Conditions
+import io.github.alamo3.openblue.api.TripLoad
+import io.github.alamo3.openblue.api.TripWeather
+import kotlinx.serialization.json.Json
 import io.github.alamo3.openblue.api.Road
 import io.github.alamo3.openblue.api.TripChoices
 import io.github.alamo3.openblue.api.TripMath
@@ -49,5 +53,57 @@ class TripEstimateTest {
         val full = TripMath.plan(road, emptyList(), chargers, 90, TripChoices(to80 = true), 84.0, 3.2, 70.0)
         assertNull(quick.problem)
         assertTrue(TripMath.stopMinutes(quick) <= TripMath.stopMinutes(full))
+    }
+
+    /** A flat road due east, 200 miles at 65 mph. */
+    private val east = Road((0..40).map { 35.0 to -100.0 + it * 0.0882 }, 200.0, 185.0)
+
+    private fun eastPlan(weather: List<Conditions> = emptyList(), choices: TripChoices = TripChoices()) =
+        TripMath.plan(east, emptyList(), emptyList(), 100, choices, 84.0, 3.4, 60.0, weather)
+
+    @Test fun windAgainstTheCarCostsAndWindBehindHelps() {
+        fun wind(from: Double) = (0..4).map { Conditions(it * 50.0, 60.0, 20.0, from) }
+        val calm = eastPlan(wind(0.0).map { it.copy(windMph = 0.0) })
+        val head = eastPlan(wind(90.0))  // from the east, into the car's face
+        val tail = eastPlan(wind(270.0))
+        assertTrue(head.energyKwh > calm.energyKwh * 1.08)
+        assertTrue(tail.energyKwh < calm.energyKwh * 0.95)
+        assertTrue(head.windPct > 0 && tail.windPct < 0)
+        assertEquals("east", TripWeather.compass(90.0))
+        assertEquals(90.0, TripWeather.bearing(35.0 to -100.0, 35.0 to -99.0), 1.0)
+    }
+
+    @Test fun eachPartOfTheRouteUsesItsOwnForecast() {
+        val cold = eastPlan((0..4).map { Conditions(it * 50.0, 20.0) })
+        val split = eastPlan((0..4).map { Conditions(it * 50.0, if (it < 2) 20.0 else 65.0) })
+        val mild = eastPlan((0..4).map { Conditions(it * 50.0, 65.0) })
+        assertTrue(cold.energyKwh > split.energyKwh && split.energyKwh > mild.energyKwh)
+        assertTrue(cold.weatherPct > split.weatherPct)
+    }
+
+    @Test fun goingFasterTakesMoreEnergyAndLessTime() {
+        val limit = eastPlan()
+        val fast = eastPlan(choices = TripChoices(speedOver = 10))
+        assertTrue(fast.energyKwh > limit.energyKwh * 1.05)
+        assertTrue(fast.minutes < limit.minutes)
+        assertEquals(75, fast.mph)
+    }
+
+    @Test fun aTrailerTakesMuchMore() {
+        assertTrue(eastPlan(choices = TripChoices(load = TripLoad.TRAILER)).energyKwh > eastPlan().energyKwh * 1.35)
+    }
+
+    @Test fun readsTheHourNearestEachPoint() {
+        val reply = Json.parseToJsonElement(
+            """[{"hourly":{"time":[1800000000,1800003600],"temperature_2m":[30.0,34.0],"wind_speed_10m":[10.0,12.0],"wind_direction_10m":[180.0,190.0],"precipitation":[0.0,0.4]}},
+               {"hourly":{"time":[1800000000,1800003600],"temperature_2m":[40.0,44.0],"wind_speed_10m":[5.0,6.0],"wind_direction_10m":[0.0,10.0],"precipitation":[0.0,0.0]}}]""",
+        )
+        val found = TripWeather.parse(reply, listOf(0.0 to 1_800_000_000_000L, 100.0 to 1_800_003_000_000L))
+        assertEquals(2, found.size)
+        assertEquals(30.0, found[0].tempF, 0.0)
+        assertEquals(44.0, found[1].tempF, 0.0)
+        assertEquals(100.0, found[1].mile, 0.0)
+        // A time well past the forecast isn't guessed at.
+        assertTrue(TripWeather.parse(reply, listOf(0.0 to 1_900_000_000_000L)).isEmpty())
     }
 }
